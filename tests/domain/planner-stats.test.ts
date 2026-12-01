@@ -1,7 +1,8 @@
 import { planDay } from '@/domain/planner'
 import { computeStats, shanghaiDate, studyStreak, weeklyTrend } from '@/domain/stats'
-import type { AttemptSelfGradedEvent } from '@/domain/events'
-import { ids, submitted } from './fixtures'
+import type { AttemptSelfGradedEvent, PlanChangedEvent } from '@/domain/events'
+import { projectEvents } from '@/domain/projection'
+import { finalized, ids, submitted } from './fixtures'
 
 describe('Shanghai study days', () => {
   it('uses Asia/Shanghai rather than UTC day', () => {
@@ -24,10 +25,29 @@ describe('shared effective-attempt statistics', () => {
 describe('deterministic planner', () => {
   it('allocates unique new and unmastered wrong questions without padding', () => {
     const plan = { plan_id: ids.plan, exam_date: '2027-01-01', subject_ids: ['accounting' as const], daily_new_questions: 3, daily_review_questions: 3, plan_version: 1, exam_schedule: [{ exam_id: ids.session, scheduled_date: '2026-11-30' }] }
-    const result = planDay({ plan, currentQuestionIds: ['q1', 'q2', 'q3'], attemptedQuestionIds: ['q3'], unmasteredQuestionIds: ['q3'], completedExamIds: [], today: '2026-12-01' })
+    const result = planDay({ plan, currentQuestionIds: ['q1', 'q2', 'q3'], attemptedQuestionIds: ['q3'], unmasteredQuestionIds: ['q3'], projection: projectEvents([]), today: '2026-12-01' })
     expect(result.new_question_ids).toEqual(['q1', 'q2'])
     expect(result.review_question_ids).toEqual(['q3'])
     expect(result.exams).toEqual([{ exam_id: ids.session, status: 'overdue' }])
     expect(result.exams).toHaveLength(1)
+  })
+
+  it('derives today and overdue exam completion from adopted final projections', () => {
+    const attempt = submitted({ payload: { session_id: ids.session, mode: 'exam' } })
+    const final = finalized({ payload: { exam_id: ids.session } })
+    const projection = projectEvents([final, attempt])
+    for (const scheduled_date of ['2026-12-01', '2026-11-30']) {
+      const plan = { plan_id: ids.plan, exam_date: '2027-01-01', subject_ids: ['accounting' as const], daily_new_questions: 0, daily_review_questions: 0, plan_version: 1, exam_schedule: [{ exam_id: ids.session, scheduled_date }] }
+      expect(planDay({ plan, currentQuestionIds: [], attemptedQuestionIds: [], unmasteredQuestionIds: [], projection, today: '2026-12-01' }).exams).toEqual([])
+    }
+  })
+
+  it('orders real complete plan.changed snapshots by timestamp then event id', () => {
+    const common = { ...submitted(), aggregate_id: ids.plan, event_type: 'plan.changed' as const }
+    const low = { ...common, event_id: '10000000-0000-4000-8000-000000000030', payload: { plan_id: ids.plan, exam_date: '2027-01-01', subject_ids: ['accounting' as const], daily_new_questions: 1, daily_review_questions: 2, plan_version: 1, exam_schedule: [] } }
+    const high = { ...low, event_id: '20000000-0000-4000-8000-000000000030', payload: { ...low.payload, plan_version: 2, daily_new_questions: 9 } }
+    for (const events of [[low, high], [high, low]]) expect(projectEvents(events).plans[ids.plan]?.plan_version).toBe(2)
+    const newer = { ...low, event_id: '00000000-0000-4000-8000-000000000030', client_at: '2026-12-02T00:00:00.000Z', payload: { ...low.payload, plan_version: 3 } }
+    expect(projectEvents([high as PlanChangedEvent, newer as PlanChangedEvent]).plans[ids.plan]?.plan_version).toBe(3)
   })
 })

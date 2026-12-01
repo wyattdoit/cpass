@@ -1,5 +1,6 @@
 import { StudyEventSchema, createEvent } from '@/domain/events'
-import { base, ids, submitted, finalized } from './fixtures'
+import { eventHash, verifyEventHash } from '@/domain/canonical'
+import { base, ids, submitted, finalized, checkpoint } from './fixtures'
 
 describe('study event schemas', () => {
   it('accepts six strict event types and both readable schema versions', () => {
@@ -16,7 +17,7 @@ describe('study event schemas', () => {
       { ...common, event_type: 'attempt.self_graded', aggregate_id: ids.question, payload: { attempt_id: ids.attempt, self_score: 1, max_score: 10, rubric_results: [] } },
       { ...common, event_type: 'favorite.changed', aggregate_id: ids.question, payload: { favorite: true, question_version: 1, content_hash: 'a'.repeat(64) } },
       { ...common, event_type: 'plan.changed', aggregate_id: ids.plan, payload: { plan_id: ids.plan, exam_date: '2027-01-01', subject_ids: ['accounting'], daily_new_questions: 1, daily_review_questions: 1, plan_version: 1, exam_schedule: [] } },
-      { ...common, event_type: 'session.checkpointed', aggregate_id: ids.session, payload: { bank_release: 'a'.repeat(64), subject_id: 'accounting', position: 0, checkpoint_client_at: base.client_at, remaining_ms: 1, questions: [{ question_id: ids.question, version: 1, content_hash: 'a'.repeat(64), duration_ms: 0, draft: null }] } },
+      checkpoint(),
     ]
     for (const event of variants) expect(StudyEventSchema.safeParse(event).success).toBe(true)
   })
@@ -49,5 +50,16 @@ describe('study event schemas', () => {
     const event = await createEvent({ ...submitted(), event_hash: undefined, event_id: ids.attempt } as never)
     expect(event.event_hash).toMatch(/^[0-9a-f]{64}$/)
     expect(StudyEventSchema.parse(event)).toEqual(event)
+  })
+
+  it('normalizes trimmed subjective text before hashing and verifies the stored event', async () => {
+    const source = submitted({ payload: { question_type: 'subjective', answer: { text: '  作答内容  ' }, correct: null, score: 0 } })
+    const { event_hash: _hash, server_at: _server, ...input } = source
+    void _hash
+    void _server
+    const event = await createEvent(input)
+    expect(event.payload).toMatchObject({ answer: { text: '作答内容' } })
+    expect(await verifyEventHash(event)).toBe(true)
+    expect(event.event_hash).not.toBe(await eventHash({ ...event, payload: { ...event.payload, answer: { text: '  作答内容  ' } } }))
   })
 })

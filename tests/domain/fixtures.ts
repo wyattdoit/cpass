@@ -1,5 +1,5 @@
 import type { Question } from '@/domain/content'
-import type { StudyEvent } from '@/domain/events'
+import type { AttemptSubmittedEvent, SessionCheckpointedEvent, SessionFinalizedEvent } from '@/domain/events'
 
 export const ids = {
   user: '10000000-0000-4000-8000-000000000001',
@@ -18,15 +18,15 @@ export const base = {
   event_hash: '0'.repeat(64),
 }
 
-export function submitted(overrides: Record<string, unknown> = {}): StudyEvent {
+export function submitted(overrides: Record<string, unknown> = {}): AttemptSubmittedEvent {
   const { payload: payloadOverrides, ...eventOverrides } = overrides
   const eventId = (eventOverrides.event_id as string | undefined) ?? ids.attempt
   return {
     ...base,
-    ...eventOverrides,
     event_id: eventId,
-    event_type: 'attempt.submitted',
     aggregate_id: ids.question,
+    ...eventOverrides,
+    event_type: 'attempt.submitted',
     payload: {
       attempt_id: eventId,
       question_version: 1,
@@ -43,10 +43,10 @@ export function submitted(overrides: Record<string, unknown> = {}): StudyEvent {
       duration_ms: 1000,
       ...((payloadOverrides as Record<string, unknown> | undefined) ?? {}),
     },
-  } as StudyEvent
+  } as AttemptSubmittedEvent
 }
 
-export function finalized(overrides: Record<string, unknown> = {}): StudyEvent {
+export function finalized(overrides: Record<string, unknown> = {}): SessionFinalizedEvent {
   const { payload: payloadOverrides, ...eventOverrides } = overrides
   return {
     ...base,
@@ -57,13 +57,39 @@ export function finalized(overrides: Record<string, unknown> = {}): StudyEvent {
     payload: {
       bank_release: 'b'.repeat(64),
       subject_id: 'accounting',
-      questions: [{ question_id: ids.question, version: 1, content_hash: 'a'.repeat(64), duration_ms: 1000, answer: { status: 'answered', attempt_id: ids.attempt } }],
+      mode: 'exam',
+      exam_id: '10000000-0000-4000-8000-000000000008',
+      config_version: 1,
+      questions: [{ question_id: ids.question, version: 1, content_hash: 'a'.repeat(64), duration_ms: 1000, answer: { status: 'answered', attempt_id: ids.attempt, answer: { selected_option: 'A' } } }],
       position: 0,
       final_reason: 'manual',
       final_at: '2026-12-01T00:00:00.000Z',
       ...((payloadOverrides as Record<string, unknown> | undefined) ?? {}),
     },
-  } as StudyEvent
+  } as SessionFinalizedEvent
+}
+
+export function checkpoint(overrides: Record<string, unknown> = {}): SessionCheckpointedEvent {
+  const { payload: payloadOverrides, ...eventOverrides } = overrides
+  return {
+    ...base,
+    event_id: '10000000-0000-4000-8000-000000000020',
+    ...eventOverrides,
+    event_type: 'session.checkpointed',
+    aggregate_id: ids.session,
+    payload: {
+      bank_release: 'b'.repeat(64),
+      subject_id: 'accounting',
+      mode: 'practice',
+      exam_id: null,
+      config_version: null,
+      questions: [{ question_id: ids.question, version: 1, content_hash: 'a'.repeat(64), duration_ms: 0, draft: null }],
+      position: 0,
+      checkpoint_client_at: '2026-12-01T00:00:00.000Z',
+      remaining_ms: 0,
+      ...((payloadOverrides as Record<string, unknown> | undefined) ?? {}),
+    },
+  } as SessionCheckpointedEvent
 }
 
 export const question: Question = {

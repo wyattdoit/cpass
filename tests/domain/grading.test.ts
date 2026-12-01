@@ -17,4 +17,7 @@ describe('grading', () => {
       { question_id: 'c', question_type: 'subjective', max_score: 10, answer: { text: '  ' } },
     ])).toMatchObject({ score: 10, max_score: 30, answered: 1, unanswered: ['b', 'c'], pending_self_grading: 0 })
   })
+  it('treats an empty multiple choice selection as unanswered', () => {
+    expect(gradeExam([{ question_id: 'd', question_type: 'multiple_choice', max_score: 10, answer: { selected_options: [] }, correct_answer: ['A'] }])).toMatchObject({ answered: 0, unanswered: ['d'], score: 0, max_score: 10 })
+  })
 })

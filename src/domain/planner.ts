@@ -1,11 +1,12 @@
 import type { Plan } from './events'
+import type { Projection } from './projection'
 
 export interface PlannerInput {
   plan: Plan
   currentQuestionIds: readonly string[]
   attemptedQuestionIds: readonly string[]
   unmasteredQuestionIds: readonly string[]
-  completedExamIds: readonly string[]
+  projection: Projection
   today: string
 }
 
@@ -29,7 +30,7 @@ export function planDay(input: PlannerInput): DayPlan {
   const reviews = [...new Set(input.unmasteredQuestionIds)]
     .filter((id) => current.has(id) && !allocated.has(id))
     .slice(0, input.plan.daily_review_questions)
-  const completed = new Set(input.completedExamIds)
+  const completed = new Set(Object.values(input.projection.sessions).flatMap((session) => session.status === 'finalized' && session.final?.mode === 'exam' && session.final.exam_id !== null ? [session.final.exam_id] : []))
   const exams = input.plan.exam_schedule
     .filter((item) => item.scheduled_date <= input.today && !completed.has(item.exam_id))
     .map((item) => ({ exam_id: item.exam_id, status: item.scheduled_date < input.today ? 'overdue' as const : 'today' as const }))

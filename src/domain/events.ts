@@ -24,6 +24,12 @@ export const UtcMillisecondSchema = z.iso.datetime({ offset: false, precision: 3
   message: 'client_at must be a UTC timestamp with exactly milliseconds',
 })
 
+export const SupabaseTimestampSchema = z.string().refine((value) => {
+  if (!/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}(?::?\d{2})?)$/.test(value)) return false
+  const normalized = value.replace(' ', 'T').replace(/(\.\d{3})\d+/, '$1').replace(/([+-]\d{2})(\d{2})?$/, (_, hours: string, minutes: string | undefined) => `${hours}:${minutes ?? '00'}`)
+  return !Number.isNaN(Date.parse(normalized))
+}, { message: 'server_at must be a valid timestamptz representation' })
+
 const answerText = z.string().trim().min(1).refine((value) => countUnicodeCodePoints(value) <= MAX_SUBJECTIVE_ANSWER_CODE_POINTS, {
   message: `subjective answer must contain at most ${MAX_SUBJECTIVE_ANSWER_CODE_POINTS} Unicode code points`,
 })
@@ -38,7 +44,7 @@ export const AttemptAnswerSchema = z.discriminatedUnion('kind', [
 // only in legacy code. New code should use these three explicit answer variants.
 export const AnswerSchema = z.union([
   z.object({ selected_option: z.string().min(1) }).strict(),
-  z.object({ selected_options: z.array(z.string().min(1)).min(1) }).strict(),
+  z.object({ selected_options: z.array(z.string().min(1)).refine((items) => new Set(items).size === items.length, 'selected option ids must be unique') }).strict(),
   z.object({ text: answerText }).strict(),
 ])
 export type AttemptAnswer = z.infer<typeof AnswerSchema>
@@ -74,7 +80,7 @@ export const AttemptSubmittedPayloadSchema = z.object({
     context.addIssue({ code: 'custom', message: 'objective result and score must agree' })
   }
   if (payload.mode === 'exam' && payload.session_id === null) context.addIssue({ code: 'custom', message: 'exam attempts require session_id' })
-  if (payload.mode === 'practice' && payload.session_id !== null) context.addIssue({ code: 'custom', message: 'practice attempts cannot reference an exam session' })
+  if ('selected_options' in payload.answer && payload.answer.selected_options.length === 0) context.addIssue({ code: 'custom', message: 'empty multiple-choice selections are unanswered and cannot create attempts' })
 })
 
 export const RubricResultSchema = z.object({ rubric_id: z.string().min(1), score: z.number().int().nonnegative() }).strict()
@@ -107,6 +113,19 @@ const sessionBase = {
   bank_release: ContentHashSchema,
   subject_id: SubjectIdSchema,
   position: z.number().int().nonnegative(),
+  mode: z.enum(['practice', 'exam']),
+  exam_id: UuidSchema.nullable(),
+  config_version: z.number().int().positive().nullable(),
+}
+
+function validateSessionMode(payload: { mode: 'practice' | 'exam'; exam_id: string | null; config_version: number | null }, context: z.RefinementCtx): void {
+  const valid = payload.mode === 'exam' ? payload.exam_id !== null && payload.config_version !== null : payload.exam_id === null && payload.config_version === null
+  if (!valid) context.addIssue({ code: 'custom', message: 'practice sessions require null exam metadata; exam sessions require exam_id and config_version' })
+}
+
+function validateUniqueQuestions(questions: readonly { question_id: string }[], context: z.RefinementCtx): void {
+  const ids = questions.map((question) => question.question_id)
+  if (new Set(ids).size !== ids.length) context.addIssue({ code: 'custom', message: 'session question ids must be unique' })
 }
 
 export const SessionCheckpointedPayloadSchema = z.object({
@@ -116,10 +135,12 @@ export const SessionCheckpointedPayloadSchema = z.object({
   remaining_ms: z.number().int().nonnegative(),
 }).strict().superRefine((payload, context) => {
   if (payload.position >= payload.questions.length) context.addIssue({ code: 'custom', message: 'position must reference a session question' })
+  validateSessionMode(payload, context)
+  validateUniqueQuestions(payload.questions, context)
 })
 
 export const FinalAnswerSchema = z.discriminatedUnion('status', [
-  z.object({ status: z.literal('answered'), attempt_id: UuidSchema, answer: AnswerSchema.optional() }).strict(),
+  z.object({ status: z.literal('answered'), attempt_id: UuidSchema, answer: AnswerSchema }).strict(),
   z.object({ status: z.literal('unanswered') }).strict(),
 ])
 export const FinalizedQuestionSchema = z.object({ ...sessionQuestion, answer: FinalAnswerSchema }).strict()
@@ -130,10 +151,12 @@ export const SessionFinalizedPayloadSchema = z.object({
   final_at: UtcMillisecondSchema,
 }).strict().superRefine((payload, context) => {
   if (payload.position >= payload.questions.length) context.addIssue({ code: 'custom', message: 'position must reference a session question' })
+  validateSessionMode(payload, context)
   const ids = payload.questions.map((question) => question.question_id)
   if (new Set(ids).size !== ids.length) context.addIssue({ code: 'custom', message: 'session question ids must be unique' })
   const attempts = payload.questions.flatMap((question) => question.answer.status === 'answered' ? [question.answer.attempt_id] : [])
   if (new Set(attempts).size !== attempts.length) context.addIssue({ code: 'custom', message: 'finalized attempt ids must be unique' })
+  if (payload.questions.some((question) => question.answer.status === 'answered' && 'selected_options' in question.answer.answer && question.answer.answer.selected_options.length === 0)) context.addIssue({ code: 'custom', message: 'empty selections must use unanswered' })
 })
 
 export const FavoriteChangedPayloadSchema = z.object({
@@ -161,7 +184,7 @@ const envelope = {
   schema_version: SchemaVersionSchema,
   device_id: UuidSchema,
   client_at: UtcMillisecondSchema,
-  server_at: UtcMillisecondSchema.optional(),
+  server_at: SupabaseTimestampSchema.optional(),
 }
 
 export const AttemptSubmittedSchema = z.object({ ...envelope, event_type: z.literal('attempt.submitted'), aggregate_id: UuidSchema, payload: AttemptSubmittedPayloadSchema }).strict().superRefine((event, context) => {
@@ -205,8 +228,8 @@ export function parseStudyEvent(input: unknown): StudyEvent {
 
 export async function createEvent(input: NewStudyEvent): Promise<StudyEvent> {
   const { eventHash } = await import('./canonical')
-  const event = { ...input, event_hash: await eventHash(input) }
-  return StudyEventSchema.parse(event)
+  const normalized = StudyEventSchema.parse({ ...input, event_hash: '0'.repeat(64) })
+  return StudyEventSchema.parse({ ...normalized, event_hash: await eventHash(normalized) })
 }
 
 export const createAttemptSubmitted = (input: Omit<AttemptSubmittedEvent, 'event_hash' | 'server_at'>) => createEvent(input)

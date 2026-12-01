@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } 
 import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
 
+import { StudyEventSchema } from '@/domain/events'
 import {
   ChapterSourceSchema,
   ExamConfigSchema,
@@ -10,6 +11,7 @@ import {
   QuestionSchema,
   SubjectFileSchema,
   SUBJECT_IDS,
+  buildSyntheticSessionEvent,
   canonicalizeMultipleChoiceAnswer,
   countUnicodeCodePoints,
   isSafeBankFileName,
@@ -409,6 +411,18 @@ describe('会话序列化上限', () => {
         expect(result.byteLength).toBeLessThanOrEqual(4 * 1024 * 1024)
       }
     }
+  })
+
+  it('binds the real 100-question final schema to final answers and rejects over-4MiB input', () => {
+    const serialized = buildSyntheticSessionEvent({ questionCount: 100, answerCodePoints: 5000, answerCodePoint: '😀', kind: 'finalized' })
+    const event = JSON.parse(serialized) as { payload: { questions: { answer: { answer: { text: string } } }[] } }
+    expect(StudyEventSchema.safeParse(event).success).toBe(true)
+    expect(event.payload.questions).toHaveLength(100)
+    expect(countUnicodeCodePoints(event.payload.questions[0]?.answer.answer.text ?? '')).toBe(5000)
+    const oversized = structuredClone(event)
+    oversized.payload.questions[0]!.answer.answer.text = '😀'.repeat(1_100_000)
+    expect(utf8ByteLength(JSON.stringify(oversized))).toBeGreaterThan(4 * 1024 * 1024)
+    expect(StudyEventSchema.safeParse(oversized).success).toBe(false)
   })
 
   it('第 101 题或每题多一个字符时明确拒绝', () => {

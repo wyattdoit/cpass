@@ -1,7 +1,7 @@
 import { projectEvents } from '@/domain/projection'
 import { computeStats } from '@/domain/stats'
-import type { SessionCheckpointedEvent, StudyEvent } from '@/domain/events'
-import { finalized, ids, submitted } from './fixtures'
+import type { StudyEvent } from '@/domain/events'
+import { finalized, ids, submitted, checkpoint } from './fixtures'
 
 function examPair() {
   const attempt = submitted({ payload: { session_id: ids.session, mode: 'exam' } })
@@ -18,28 +18,35 @@ describe('deterministic projection', () => {
   it.each([false, true])('counts only the earliest valid finalization (reverse=%s)', (reverse) => {
     const a = submitted({ payload: { session_id: ids.session, mode: 'exam' } })
     const af = finalized()
-    const b = submitted({ event_id: '20000000-0000-4000-8000-000000000005', client_at: '2026-12-01T00:01:00.000Z', payload: { session_id: ids.session, mode: 'exam', answer: { selected_option: 'B' }, correct: false, score: 0 } })
-    const bf = finalized({ event_id: '20000000-0000-4000-8000-000000000010', client_at: '2026-12-01T00:01:00.000Z', payload: { final_at: '2026-12-01T00:01:00.000Z', questions: [{ question_id: ids.question, version: 1, content_hash: 'a'.repeat(64), duration_ms: 1, answer: { status: 'answered', attempt_id: b.event_id } }] } })
+    const b = submitted({ event_id: '20000000-0000-4000-8000-000000000005', device_id: '20000000-0000-4000-8000-000000000002', client_at: '2026-12-01T00:01:00.000Z', payload: { session_id: ids.session, mode: 'exam', answer: { selected_option: 'B' }, correct: false, score: 0 } })
+    const bf = finalized({ event_id: '20000000-0000-4000-8000-000000000010', client_at: '2026-12-01T00:01:00.000Z', payload: { final_at: '2026-12-01T00:01:00.000Z', questions: [{ question_id: ids.question, version: 1, content_hash: 'a'.repeat(64), duration_ms: 1, answer: { status: 'answered', attempt_id: b.event_id, answer: { selected_option: 'B' } } }] } })
     const events = reverse ? [bf, b, af, a] : [a, af, b, bf]
     expect(projectEvents(events).effectiveAttempts.map((item) => item.event_id)).toEqual([a.event_id])
     expect(computeStats(events, [ids.question]).objective_correct_rate).toBe(1)
+    expect(computeStats(events, [ids.question]).unmastered_question_ids).toEqual([])
+  })
+  it('uses event_id to choose same-timestamp concurrent finalizations', () => {
+    const a = submitted({ payload: { session_id: ids.session, mode: 'exam' } })
+    const af = finalized()
+    const b = submitted({ event_id: '20000000-0000-4000-8000-000000000005', device_id: '20000000-0000-4000-8000-000000000002', payload: { session_id: ids.session, mode: 'exam', answer: { selected_option: 'B' }, correct: false, score: 0 } })
+    const bf = finalized({ event_id: '20000000-0000-4000-8000-000000000010', payload: { questions: [{ question_id: ids.question, version: 1, content_hash: 'a'.repeat(64), duration_ms: 1, answer: { status: 'answered', attempt_id: b.event_id, answer: { selected_option: 'B' } } }] } })
+    for (const events of [[a, af, b, bf], [bf, b, af, a]]) {
+      const projection = projectEvents(events)
+      expect(projection.sessions[ids.session]?.final_event_id).toBe(af.event_id)
+      expect(computeStats(events, [ids.question]).objective_correct_rate).toBe(1)
+    }
   })
   it('recomputes when an earlier finalization arrives late', () => {
     const [a, af] = examPair()
     const c = submitted({ event_id: '30000000-0000-4000-8000-000000000005', client_at: '2025-01-01T00:00:00.000Z', payload: { session_id: ids.session, mode: 'exam' } })
-    const cf = finalized({ event_id: '30000000-0000-4000-8000-000000000010', client_at: '2025-01-01T00:00:00.000Z', payload: { final_at: '2025-01-01T00:00:00.000Z', questions: [{ question_id: ids.question, version: 1, content_hash: 'a'.repeat(64), duration_ms: 1, answer: { status: 'answered', attempt_id: c.event_id } }] } })
+    const cf = finalized({ event_id: '30000000-0000-4000-8000-000000000010', client_at: '2025-01-01T00:00:00.000Z', payload: { final_at: '2025-01-01T00:00:00.000Z', questions: [{ question_id: ids.question, version: 1, content_hash: 'a'.repeat(64), duration_ms: 1, answer: { status: 'answered', attempt_id: c.event_id, answer: { selected_option: 'A' } } }] } })
     expect(projectEvents([a, af, cf, c]).effectiveAttempts.map((item) => item.event_id)).toEqual([c.event_id])
   })
   it('never reopens a finalized session', () => {
     const [attempt, final] = examPair()
-    const checkpoint = {
-      ...final,
-      event_id: ids.device,
-      event_type: 'session.checkpointed',
-      client_at: '2026-12-02T00:00:00.000Z',
-      payload: { bank_release: 'b'.repeat(64), subject_id: 'accounting', position: 0, checkpoint_client_at: '2026-12-02T00:00:00.000Z', remaining_ms: 10, questions: [{ question_id: ids.question, version: 1, content_hash: 'a'.repeat(64), duration_ms: 0, draft: null }] },
-    } as SessionCheckpointedEvent
-    expect(projectEvents([checkpoint as StudyEvent, attempt, final]).sessions[ids.session]?.status).toBe('finalized')
+    const lateCheckpoint = checkpoint({ event_id: ids.device, client_at: '2026-12-02T00:00:00.000Z', payload: { checkpoint_client_at: '2026-12-02T00:00:00.000Z', remaining_ms: 10 } })
+    expect(projectEvents([lateCheckpoint as StudyEvent, attempt, final]).sessions[ids.session]?.status).toBe('finalized')
+    expect(projectEvents([attempt, final, lateCheckpoint as StudyEvent]).sessions[ids.session]?.status).toBe('finalized')
   })
   it('marks a missing linked attempt incomplete, never unanswered', () => {
     expect(projectEvents([finalized()]).sessions[ids.session]?.questions[0]?.status).toBe('incomplete')

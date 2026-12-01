@@ -54,7 +54,8 @@ export function canonicalJson(value: unknown): string {
 export const canonicalize = canonicalJson
 
 function requireClientAt(value: string): void {
-  if (!utcMilliseconds.test(value) || Number.isNaN(Date.parse(value))) {
+  const parsed = Date.parse(value)
+  if (!utcMilliseconds.test(value) || Number.isNaN(parsed) || new Date(parsed).toISOString() !== value) {
     throw new TypeError('client_at must be a valid UTC timestamp with exactly milliseconds')
   }
 }

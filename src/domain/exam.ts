@@ -1,4 +1,4 @@
-import type { SessionFinalizedEvent } from './events'
+import type { AttemptAnswer, SessionFinalizedEvent } from './events'
 
 export const IDLE_LIMIT_MS = 120_000
 
@@ -31,7 +31,7 @@ export interface ClockSample {
 
 export function advanceExamClock(previous: ForegroundClock, sample: ClockSample): ForegroundClock {
   const elapsed = Math.max(0, sample.now - previous.last_at)
-  const activeElapsed = !sample.hidden ? Math.min(elapsed, Math.max(0, IDLE_LIMIT_MS - previous.idle_ms)) : 0
+  const activeElapsed = !previous.hidden ? Math.min(elapsed, Math.max(0, IDLE_LIMIT_MS - previous.idle_ms)) : 0
   return {
     accumulated_ms: previous.accumulated_ms + activeElapsed,
     last_at: sample.now,
@@ -46,11 +46,15 @@ export interface TimeoutQuestion {
   content_hash: string
   duration_ms: number
   attempt_id: string | null
+  answer?: AttemptAnswer | null
 }
 
 export function createTimeoutFinalization(input: {
   bank_release: string
   subject_id: SessionFinalizedEvent['payload']['subject_id']
+  mode: 'exam'
+  exam_id: string
+  config_version: number
   position: number
   final_at: string
   questions: readonly TimeoutQuestion[]
@@ -58,15 +62,24 @@ export function createTimeoutFinalization(input: {
   return {
     bank_release: input.bank_release,
     subject_id: input.subject_id,
+    mode: input.mode,
+    exam_id: input.exam_id,
+    config_version: input.config_version,
     position: input.position,
     final_reason: 'timeout',
     final_at: input.final_at,
-    questions: input.questions.map((question) => ({
-      question_id: question.question_id,
-      version: question.version,
-      content_hash: question.content_hash,
-      duration_ms: question.duration_ms,
-      answer: question.attempt_id === null ? { status: 'unanswered' } : { status: 'answered', attempt_id: question.attempt_id },
-    })),
+    questions: input.questions.map((question) => {
+      const emptyAnswer = question.answer == null
+        || ('selected_options' in question.answer && question.answer.selected_options.length === 0)
+        || ('text' in question.answer && question.answer.text.trim().length === 0)
+      const answered = question.attempt_id !== null && !emptyAnswer
+      return {
+        question_id: question.question_id,
+        version: question.version,
+        content_hash: question.content_hash,
+        duration_ms: question.duration_ms,
+        answer: answered ? { status: 'answered', attempt_id: question.attempt_id as string, answer: question.answer as AttemptAnswer } : { status: 'unanswered' },
+      }
+    }),
   }
 }

@@ -311,6 +311,9 @@ export function buildSyntheticSessionEvent(request: SessionLimitRequest): string
     payload: {
       bank_release: '0'.repeat(64),
       subject_id: 'accounting',
+      mode: 'practice',
+      exam_id: null,
+      config_version: null,
       questions,
       position: 0,
       ...(request.kind === 'checkpointed'

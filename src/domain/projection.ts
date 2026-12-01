@@ -1,4 +1,4 @@
-import { compareCodeUnits } from './canonical'
+import { canonicalJson, compareCodeUnits } from './canonical'
 import {
   StudyEventSchema,
 } from './events'
@@ -43,6 +43,7 @@ export interface SessionProjection {
 export interface Projection {
   validEvents: StudyEvent[]
   invalidEventIds: string[]
+  conflictingEventIds: string[]
   effectiveAttempts: AttemptSubmittedEvent[]
   questions: Record<string, QuestionProjection>
   sessions: Record<string, SessionProjection>
@@ -57,10 +58,18 @@ function latest<T extends StudyEvent>(events: readonly T[]): T | undefined {
 
 export function projectEvents(input: readonly StudyEvent[]): Projection {
   const parsed = input.map((event) => ({ event, result: StudyEventSchema.safeParse(event) }))
-  const invalidEventIds = parsed.filter((item) => !item.result.success).map((item) => item.event.event_id)
-  const unique = new Map<string, StudyEvent>()
-  for (const item of parsed) if (item.result.success) unique.set(item.event.event_id, item.result.data)
-  const validEvents = [...unique.values()].sort(compareBusinessOrder)
+  const invalidEventIds = [...new Set(parsed.filter((item) => !item.result.success).map((item) => item.event.event_id))].sort(compareCodeUnits)
+  const byId = new Map<string, { event: StudyEvent; canonical: string }>()
+  const conflicting = new Set<string>()
+  for (const item of parsed) {
+    if (!item.result.success) continue
+    const canonical = canonicalJson(item.result.data)
+    const previous = byId.get(item.event.event_id)
+    if (previous && previous.canonical !== canonical) conflicting.add(item.event.event_id)
+    else byId.set(item.event.event_id, { event: item.result.data, canonical })
+  }
+  const conflictingEventIds = [...conflicting].sort(compareCodeUnits)
+  const validEvents = [...byId.values()].filter((item) => !conflicting.has(item.event.event_id)).map((item) => item.event).sort(compareBusinessOrder)
   const attempts = validEvents.filter((event): event is AttemptSubmittedEvent => event.event_type === 'attempt.submitted')
   const finals = validEvents.filter((event): event is SessionFinalizedEvent => event.event_type === 'session.finalized')
   const grades = validEvents.filter((event): event is AttemptSelfGradedEvent => event.event_type === 'attempt.self_graded')
@@ -73,15 +82,24 @@ export function projectEvents(input: readonly StudyEvent[]): Projection {
   }
   const selectedFinals = new Map<string, SessionFinalizedEvent>()
   for (const [sessionId, events] of finalBySession) selectedFinals.set(sessionId, [...events].sort(compareBusinessOrder)[0] as SessionFinalizedEvent)
-  const allowedAttemptIds = new Set<string>()
-  for (const [sessionId, final] of selectedFinals) {
-    for (const question of final.payload.questions) if (question.answer.status === 'answered') allowedAttemptIds.add(`${sessionId}:${question.answer.attempt_id}`)
+  function matchesFinal(attempt: AttemptSubmittedEvent, final: SessionFinalizedEvent, question: SessionFinalizedEvent['payload']['questions'][number]): boolean {
+    return attempt.payload.mode === 'exam'
+      && attempt.payload.session_id === final.aggregate_id
+      && attempt.aggregate_id === question.question_id
+      && attempt.payload.question_version === question.version
+      && attempt.payload.content_hash === question.content_hash
+      && canonicalJson(attempt.payload.answer) === canonicalJson(question.answer.status === 'answered' ? question.answer.answer : null)
   }
-  const effectiveAttempts = attempts.filter((attempt) => attempt.payload.mode === 'practice' || (attempt.payload.session_id !== null && allowedAttemptIds.has(`${attempt.payload.session_id}:${attempt.event_id}`)))
+  function isEffectiveExamAttempt(attempt: AttemptSubmittedEvent): boolean {
+    const final = attempt.payload.session_id === null ? undefined : selectedFinals.get(attempt.payload.session_id)
+    return final !== undefined && final.payload.questions.some((question) => question.answer.status === 'answered' && question.answer.attempt_id === attempt.event_id && matchesFinal(attempt, final, question))
+  }
+  const effectiveAttempts = attempts.filter((attempt) => attempt.payload.mode === 'practice' || isEffectiveExamAttempt(attempt))
   const effectiveIds = new Set(effectiveAttempts.map((attempt) => attempt.event_id))
   const latestSelfGrades: Record<string, AttemptSelfGradedEvent> = {}
   for (const grade of grades) {
-    if (!effectiveIds.has(grade.payload.attempt_id)) continue
+    const attempt = attemptById.get(grade.payload.attempt_id)
+    if (!effectiveIds.has(grade.payload.attempt_id) || attempt?.aggregate_id !== grade.aggregate_id || attempt.payload.max_score !== grade.payload.max_score) continue
     const previous = latestSelfGrades[grade.payload.attempt_id]
     if (!previous || compareBusinessOrder(grade, previous) > 0) latestSelfGrades[grade.payload.attempt_id] = grade
   }
@@ -125,7 +143,7 @@ export function projectEvents(input: readonly StudyEvent[]): Projection {
       const projectedQuestions = final.payload.questions.map((question) => {
         if (question.answer.status === 'unanswered') return { question_id: question.question_id, status: 'unanswered' as const, attempt_id: null }
         const attempt = attemptById.get(question.answer.attempt_id)
-        const linked = attempt?.payload.session_id === sessionId && attempt.aggregate_id === question.question_id
+        const linked = attempt !== undefined && matchesFinal(attempt, final, question)
         return { question_id: question.question_id, status: linked ? 'answered' as const : 'incomplete' as const, attempt_id: question.answer.attempt_id }
       })
       sessions[sessionId] = {
@@ -148,5 +166,5 @@ export function projectEvents(input: readonly StudyEvent[]): Projection {
   const plans: Record<string, PlanChangedEvent['payload']> = {}
   for (const event of validEvents.filter((item): item is PlanChangedEvent => item.event_type === 'plan.changed')) plans[event.aggregate_id] = event.payload
 
-  return { validEvents, invalidEventIds, effectiveAttempts, questions, sessions, favorites, plans, latestSelfGrades }
+  return { validEvents, invalidEventIds, conflictingEventIds, effectiveAttempts, questions, sessions, favorites, plans, latestSelfGrades }
 }

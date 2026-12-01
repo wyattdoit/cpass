@@ -54,7 +54,7 @@ export function gradeExam(items: readonly ExamGradeItem[]): ExamGrade {
   let pending = 0
   const unanswered: string[] = []
   for (const item of items) {
-    const blank = item.answer === null || ('text' in item.answer && item.answer.text.trim().length === 0)
+    const blank = item.answer === null || ('text' in item.answer && item.answer.text.trim().length === 0) || ('selected_options' in item.answer && item.answer.selected_options.length === 0)
     if (blank) {
       unanswered.push(item.question_id)
       continue
