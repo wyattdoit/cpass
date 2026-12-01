@@ -1,5 +1,10 @@
+import { sha256 } from '@noble/hashes/sha2.js'
+import { bytesToHex } from '@noble/hashes/utils.js'
+
 import { canonicalJson, hashableEvent, verifyEventHash } from '@/domain/canonical.ts'
 import type { StudyEvent } from '@/domain/events.ts'
+import { projectEvents } from '@/domain/projection.ts'
+import type { Projection } from '@/domain/projection.ts'
 
 import type { LocalEventStore } from './event-store.ts'
 import { BackupSchema, MAX_IMPORT_BYTES } from './schema.ts'
@@ -16,6 +21,8 @@ export interface ImportPreflight {
   from: string | null
   to: string | null
   events: StudyEvent[]
+  finalProjection: Projection
+  finalEventCount: number
 }
 
 export interface ImportResult {
@@ -37,29 +44,60 @@ export interface BackupOptions {
   faults?: BackupFaults
 }
 
-async function bytesOf(input: BackupInput): Promise<Uint8Array> {
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text)
+  } catch {
+    throw new BackupPreflightError('Backup is not valid UTF-8 JSON')
+  }
+}
+
+async function hashStream(stream: ReadableStream<Uint8Array>): Promise<string> {
+  const hash = sha256.create()
+  const reader = stream.getReader()
+  try {
+    while (true) {
+      const chunk = await reader.read()
+      if (chunk.done) break
+      hash.update(chunk.value)
+    }
+  } finally {
+    reader.releaseLock()
+  }
+  return bytesToHex(hash.digest())
+}
+
+async function readBackup(input: BackupInput): Promise<{ decoded: unknown; fileHash: string; byteLength: number }> {
   if (typeof input === 'string') {
     const bytes = new TextEncoder().encode(input)
     if (bytes.byteLength > MAX_IMPORT_BYTES) throw new Error('Backup exceeds the 100 MiB import limit')
-    return bytes
+    return { decoded: parseJson(input), fileHash: bytesToHex(sha256(bytes)), byteLength: bytes.byteLength }
   }
   if (input instanceof Uint8Array) {
     if (input.byteLength > MAX_IMPORT_BYTES) throw new Error('Backup exceeds the 100 MiB import limit')
-    return input
+    let text: string
+    try {
+      text = new TextDecoder('utf-8', { fatal: true }).decode(input)
+    } catch {
+      throw new BackupPreflightError('Backup is not valid UTF-8 JSON')
+    }
+    return { decoded: parseJson(text), fileHash: bytesToHex(sha256(input)), byteLength: input.byteLength }
   }
   if (input.size > MAX_IMPORT_BYTES) throw new Error('Backup exceeds the 100 MiB import limit')
-  return new Uint8Array(await input.arrayBuffer())
-}
-
-async function sha256(bytes: Uint8Array): Promise<string> {
-  if (globalThis.crypto?.subtle) {
-    const copy = new Uint8Array(bytes)
-    const result = await globalThis.crypto.subtle.digest('SHA-256', copy)
-    return [...new Uint8Array(result)].map((byte) => byte.toString(16).padStart(2, '0')).join('')
+  if (typeof input.stream === 'function') {
+    // Hash chunks first, then release them before Blob.text() creates the JSON
+    // string. This avoids simultaneously retaining arrayBuffer + text + hash copy.
+    const fileHash = await hashStream(input.stream())
+    return { decoded: parseJson(await input.text()), fileHash, byteLength: input.size }
   }
-  const nodeCrypto = 'node:crypto'
-  const { createHash } = await import(/* @vite-ignore */ nodeCrypto) as typeof import('node:crypto')
-  return createHash('sha256').update(bytes).digest('hex')
+  const bytes = new Uint8Array(await input.arrayBuffer())
+  let text: string
+  try {
+    text = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+  } catch {
+    throw new BackupPreflightError('Backup is not valid UTF-8 JSON')
+  }
+  return { decoded: parseJson(text), fileHash: bytesToHex(sha256(bytes)), byteLength: bytes.byteLength }
 }
 
 function content(event: StudyEvent): string {
@@ -120,14 +158,8 @@ export class BackupService {
   }
 
   async preflightImport(input: BackupInput): Promise<ImportPreflight> {
-    const bytes = await bytesOf(input)
-    let decoded: unknown
-    try {
-      decoded = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
-    } catch {
-      throw new BackupPreflightError('Backup is not valid UTF-8 JSON')
-    }
-    const parsed = BackupSchema.safeParse(decoded)
+    const source = await readBackup(input)
+    const parsed = BackupSchema.safeParse(source.decoded)
     if (!parsed.success) throw new BackupPreflightError(`Backup schema validation failed: ${parsed.error.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`).join('; ')}`)
     const backup = parsed.data
     if (backup.user_id !== this.store.ownerUserId) throw new BackupPreflightError('Backup belongs to another account')
@@ -150,15 +182,21 @@ export class BackupService {
     const unique = [...fileById.values()]
     const fresh = unique.filter((event) => !localById.has(event.event_id))
     const times = unique.map((event) => event.client_at).sort()
+    const finalProjection = await projectEvents([...local, ...fresh])
+    if (finalProjection.invalidEventIds.length > 0 || finalProjection.conflictingEventIds.length > 0) {
+      throw new BackupPreflightError('Complete imported event set cannot produce a valid projection')
+    }
     return {
-      fileHash: await sha256(bytes),
-      byteLength: bytes.byteLength,
+      fileHash: source.fileHash,
+      byteLength: source.byteLength,
       eventCount: unique.length,
       newEventCount: fresh.length,
       duplicateCount: unique.length - fresh.length,
       from: times[0] ?? null,
       to: times.at(-1) ?? null,
       events: unique,
+      finalProjection,
+      finalEventCount: local.length + fresh.length,
     }
   }
 
@@ -168,7 +206,7 @@ export class BackupService {
     await this.faults?.afterPreflight?.()
     let markerRunId: string | null = null
     try {
-      const progress = await this.store.runExclusive(async (appendEvents) => {
+      const progress = await this.store.runImportExclusive(async (appendEvents) => {
         // The second complete local conflict check, marker creation and every
         // batch are one non-reentrant lock critical section. Normal appendEvents
         // cannot interleave, and the restricted closure never reacquires the lock.
@@ -219,27 +257,32 @@ export class BackupService {
             source: 'import',
             enqueue: true,
             importProgress: { runId, importedEvents: preflight.eventCount - fresh.length + offset + batch.length, completedBatches: completed },
+            precomputedProjection: preflight.finalProjection,
+            finalEventCount: preflight.finalEventCount,
           })
           await this.faults?.afterBatch?.(completed)
+        }
+        if (fresh.length === 0) {
+          await appendEvents([], {
+            source: 'import',
+            enqueue: true,
+            importProgress: { runId, importedEvents: preflight.eventCount, completedBatches: 0 },
+            precomputedProjection: preflight.finalProjection,
+            finalEventCount: preflight.finalEventCount,
+          })
         }
         return {
           result: { fileHash: preflight.fileHash, imported: fresh.length, duplicates: preflight.eventCount - fresh.length, batches: completed, resumed },
           clearRunId: runId,
         }
       })
-      if (progress.clearRunId) {
-        await this.store.rebuildProjection()
-        await this.store.db.transaction('rw', this.store.db.import_runs, async () => {
-          await this.store.db.import_runs.delete(progress.clearRunId as string)
-        })
-      }
+      if (progress.clearRunId) await this.store.finalizeImport(progress.clearRunId)
       return progress.result
     } catch (error) {
       if (markerRunId) {
-        await this.store.db.transaction('rw', this.store.db.import_runs, async () => {
-          const run = await this.store.db.import_runs.get(markerRunId as string)
-          if (run) await this.store.db.import_runs.put({ ...run, status: 'interrupted', updated_at: this.now().toISOString(), error: error instanceof Error ? error.message : String(error) })
-        })
+        // If logout won the lock first, leave the run as running. Startup will
+        // rebuild from actually committed events and mark it interrupted then.
+        await this.store.markImportInterrupted(markerRunId, error).catch(() => undefined)
       }
       throw error
     }

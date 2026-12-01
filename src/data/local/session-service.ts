@@ -53,7 +53,7 @@ export interface FinalizeSessionInput {
 }
 
 export interface RecoveredSession {
-  checkpoint: SessionCheckpointedEvent['payload']
+  checkpoint: SessionCheckpointedEvent['payload'] | null
   remaining_ms: number
   deadline: string | null
   finalized: SessionFinalizedEvent | null
@@ -74,24 +74,6 @@ async function withSessionLock<T>(key: string, callback: () => Promise<T>): Prom
     release()
     if (sessionQueues.get(key) === queued) sessionQueues.delete(key)
   }
-}
-
-async function deterministicUuid(value: string): Promise<string> {
-  const bytes = new TextEncoder().encode(value)
-  let hex: string
-  if (globalThis.crypto?.subtle) {
-    const digest = await globalThis.crypto.subtle.digest('SHA-256', bytes)
-    hex = [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('').slice(0, 32)
-  } else {
-    const nodeCrypto = 'node:crypto'
-    const { createHash } = await import(/* @vite-ignore */ nodeCrypto) as typeof import('node:crypto')
-    hex = createHash('sha256').update(bytes).digest('hex').slice(0, 32)
-  }
-  const chars = [...hex]
-  chars[12] = '4'
-  chars[16] = ((Number.parseInt(chars[16] as string, 16) & 0x3) | 0x8).toString(16)
-  const normalized = chars.join('')
-  return `${normalized.slice(0, 8)}-${normalized.slice(8, 12)}-${normalized.slice(12, 16)}-${normalized.slice(16, 20)}-${normalized.slice(20)}`
 }
 
 function answered(answer: AttemptAnswer | { text: '' } | null | undefined): answer is AttemptAnswer {
@@ -149,8 +131,8 @@ export class SessionService {
     const session = projection?.sessions[sessionId]
     const events = await this.store.getAllEvents()
     return {
-      checkpoint: events.find((event): event is SessionCheckpointedEvent => event.event_id === session?.final_event_id) ?? events.filter((event): event is SessionCheckpointedEvent => event.event_type === 'session.checkpointed' && event.aggregate_id === sessionId).sort((left, right) => left.client_at.localeCompare(right.client_at) || left.event_id.localeCompare(right.event_id)).at(-1) ?? null,
-      final: events.find((event): event is SessionFinalizedEvent => event.event_id === session?.final_event_id) ?? null,
+      checkpoint: events.filter((event): event is SessionCheckpointedEvent => event.event_type === 'session.checkpointed' && event.aggregate_id === sessionId).sort((left, right) => left.client_at.localeCompare(right.client_at) || left.event_id.localeCompare(right.event_id)).at(-1) ?? null,
+      final: events.find((event): event is SessionFinalizedEvent => event.event_type === 'session.finalized' && event.event_id === session?.final_event_id) ?? null,
     }
   }
 
@@ -199,8 +181,8 @@ export class SessionService {
 
   async resumeSession(sessionId: string, questions: readonly SessionQuestionDefinition[], now = new Date()): Promise<RecoveredSession> {
     const current = await this.current(sessionId)
+    if (current.final) return { checkpoint: current.checkpoint?.payload ?? null, remaining_ms: 0, deadline: null, finalized: current.final }
     if (!current.checkpoint) throw new Error('Session not found')
-    if (current.final) return { checkpoint: current.checkpoint.payload, remaining_ms: 0, deadline: null, finalized: current.final }
     const remaining = current.checkpoint.payload.mode === 'exam'
       ? recoverRemainingMs(current.checkpoint.payload.checkpoint_client_at, current.checkpoint.payload.remaining_ms, iso(now))
       : 0
@@ -216,12 +198,12 @@ export class SessionService {
     const sessionId = UuidSchema.parse(input.session_id)
     return withSessionLock(`${this.store.db.databaseName}:${sessionId}`, async () => {
       const current = await this.current(sessionId)
-      if (!current.checkpoint) throw new Error('Session not found')
       if (current.final) {
         const ids = new Set(current.final.payload.questions.flatMap((question) => question.answer.status === 'answered' ? [question.answer.attempt_id] : []))
         const attempts = (await this.store.getAllEvents()).filter((event): event is AttemptSubmittedEvent => event.event_type === 'attempt.submitted' && ids.has(event.event_id))
         return { final: current.final, attempts, alreadyFinalized: true }
       }
+      if (!current.checkpoint) throw new Error('Session not found')
       const checkpoint = current.checkpoint.payload
       const byId = new Map(input.questions.map((question) => [question.question_id, question]))
       if (byId.size !== checkpoint.questions.length) throw new Error('Finalization requires every question definition')
@@ -233,7 +215,7 @@ export class SessionService {
         const definition = byId.get(saved.question_id)
         if (!definition || definition.version !== saved.version || definition.content_hash !== saved.content_hash) throw new Error(`Question definition mismatch: ${saved.question_id}`)
         const answer = drafts.get(saved.question_id)?.draft ?? saved.draft
-        const attemptId = await deterministicUuid(`${sessionId}:${saved.question_id}:attempt`)
+        const attemptId = globalThis.crypto.randomUUID()
         attemptIds.set(saved.question_id, attemptId)
         if (!answered(answer)) continue
         const correct = definition.question_type === 'subjective' ? null : definition.correct ?? null
@@ -264,7 +246,7 @@ export class SessionService {
         }
         events.push(event)
       }
-      const finalId = await deterministicUuid(`${sessionId}:final`)
+      const finalId = globalThis.crypto.randomUUID()
       const final: NewStudyEvent = {
         user_id: this.owner,
         event_id: finalId,

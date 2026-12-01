@@ -1,6 +1,8 @@
 import 'fake-indexeddb/auto'
 
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+
+import * as projectionDomain from '@/domain/projection.ts'
 
 import { BackupService, MAX_IMPORT_BYTES } from '@/data/local/backup.ts'
 import { SessionService } from '@/data/local/session-service.ts'
@@ -54,6 +56,30 @@ async function persistedSnapshotEvents(databaseName: string): Promise<{ event_id
 
 
 describe('backup and recovery', () => {
+  it('streams Blob hashing without arrayBuffer and computes the final projection only once', async () => {
+    const json = await backupWithThreeEvents()
+    const encoded = new TextEncoder().encode(json)
+    let streamed = 0
+    let textReads = 0
+    const file = {
+      size: encoded.byteLength,
+      stream: () => {
+        streamed += 1
+        return new ReadableStream<Uint8Array>({ start: (controller) => { controller.enqueue(encoded.slice(0, 20)); controller.enqueue(encoded.slice(20)); controller.close() } })
+      },
+      text: async () => { textReads += 1; return json },
+      arrayBuffer: async () => { throw new Error('arrayBuffer must not be used for Blob imports') },
+    } as unknown as Blob
+    const store = await openStore()
+    const projectionSpy = vi.spyOn(projectionDomain, 'projectEvents')
+    const result = await new BackupService(store, { batchSize: 2 }).importBackup(file)
+    expect(streamed).toBe(1)
+    expect(textReads).toBe(1)
+    expect(result.imported).toBe(3)
+    expect(projectionSpy).toHaveBeenCalledTimes(1)
+    expect((await store.getProjection())?.validEvents).toHaveLength(3)
+  })
+
   it('hides partial projections after batch interruption and resumes only the same file hash', async () => {
     const json = await backupWithThreeEvents()
     const databaseName = 'test-import-interrupted'
@@ -101,6 +127,28 @@ describe('backup and recovery', () => {
     expect(await store.db.import_runs.count()).toBe(0)
     expect(await store.db.quarantine.count()).toBe(0)
     expect(await store.listOutbox()).toHaveLength(1)
+  })
+
+  it('does not let import finalization or error marking cross a queued logout', async () => {
+    const json = await backupWithThreeEvents()
+    const store = await openStore()
+    let batchDone!: () => void
+    let releaseBatch!: () => void
+    const reached = new Promise<void>((resolve) => { batchDone = resolve })
+    const gate = new Promise<void>((resolve) => { releaseBatch = resolve })
+    const backup = new BackupService(store, { batchSize: 3, faults: { afterBatch: async () => { batchDone(); await gate } } })
+    const importing = backup.importBackup(json)
+    await reached
+    const locking = store.lockAccount()
+    releaseBatch()
+    await expect(importing).rejects.toThrow('locked')
+    await locking
+    expect((await store.identity()).locked).toBe(true)
+    expect((await store.db.import_runs.toArray()).map((run) => run.status)).toEqual(['running'])
+    await store.unlockAccount('2026-12-01T00:00:03.000Z')
+    await expect(new BackupService(store).importBackup(json)).resolves.toMatchObject({ imported: 0, resumed: true })
+    expect(await store.db.import_runs.count()).toBe(0)
+    expect((await store.getProjection())?.validEvents).toHaveLength(3)
   })
 
   it('rejects tampered answers, file conflicts and wrong accounts with zero writes', async () => {
@@ -198,6 +246,31 @@ describe('backup and recovery', () => {
     expect(await persistedSnapshotEvents(databaseName)).toEqual([expect.objectContaining({ event_id: event.event_id })])
     await expect(store.appendEvents([event])).rejects.toThrow('read-only')
   })
+
+  it('returns emergency read-only export on a blocked v1 upgrade and cancels late opening', async () => {
+    const databaseName = 'test-blocked-v1-upgrade'
+    const event = await hashedCheckpoint('20000000-0000-4000-8000-000000000034', '2026-12-01T00:00:00.000Z')
+    await createLegacyV1(databaseName, event)
+    const holder = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open(databaseName)
+      request.onsuccess = () => resolve(request.result)
+      request.onerror = () => reject(request.error)
+    })
+    let blocked = 0
+    const store = await openStore({ databaseName, blockedTimeoutMs: 30, onBlocked: () => { blocked += 1 } })
+    expect(blocked).toBeGreaterThan(0)
+    expect(store.db.readOnly).toBe(true)
+    expect((await new BackupService(store).exportBackup()).events).toEqual([event])
+    holder.close()
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    const old = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open(databaseName)
+      request.onsuccess = () => resolve(request.result)
+      request.onerror = () => reject(request.error)
+    })
+    expect(old.version).toBe(1)
+    old.close()
+  }, 2000)
 
   it('leaves the old v1 database intact and exportable when snapshot creation itself fails', async () => {
     const databaseName = 'test-before-snapshot-failure'

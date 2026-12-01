@@ -76,6 +76,27 @@ describe('transactional event store', () => {
     expect(await store.db.receipts.get(event.event_id)).toMatchObject({ owner_user_id: store.ownerUserId, event_hash: event.event_hash, server_at: remote.server_at })
   })
 
+  it('recovers expired leases on open/list/lease without stealing live leases from another tab', async () => {
+    let now = new Date('2026-12-01T00:00:00.000Z')
+    const databaseName = 'test-expired-outbox-lease'
+    const first = await openStore({ databaseName, now: () => now, leaseTtlMs: 1000 })
+    const event = await hashedCheckpoint('20000000-0000-4000-8000-000000000051', '2026-12-01T00:00:00.000Z')
+    await first.appendEvents([event])
+    await first.leaseOutbox([event.event_id], '30000000-0000-4000-8000-000000000051')
+    now = new Date('2026-12-01T00:00:00.500Z')
+    const second = await openStore({ databaseName, now: () => now, leaseTtlMs: 1000 })
+    expect((await second.listOutbox())[0]).toMatchObject({ status: 'in_flight', lease_token: '30000000-0000-4000-8000-000000000051' })
+    await second.leaseOutbox([event.event_id], '30000000-0000-4000-8000-000000000052')
+    expect((await second.db.outbox.get(event.event_id))?.lease_token).toBe('30000000-0000-4000-8000-000000000051')
+    now = new Date('2026-12-01T00:00:02.000Z')
+    expect((await second.listOutbox())[0]).toMatchObject({ status: 'pending', lease_token: null })
+    await second.leaseOutbox([event.event_id], '30000000-0000-4000-8000-000000000052')
+    expect((await second.db.outbox.get(event.event_id))?.lease_token).toBe('30000000-0000-4000-8000-000000000052')
+
+    const third = await openStore({ databaseName, now: () => new Date('2026-12-01T00:00:10.000Z'), leaseTtlMs: 1000 })
+    expect((await third.db.outbox.get(event.event_id))?.status).toBe('pending')
+  })
+
   it('merges only pending checkpoints and never loses a newer checkpoint on late acknowledgement', async () => {
     const store = await openStore()
     const a = await hashedCheckpoint('20000000-0000-4000-8000-000000000005', '2026-12-01T00:00:00.000Z')

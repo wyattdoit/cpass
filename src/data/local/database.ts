@@ -18,6 +18,8 @@ export interface LocalDatabaseFaults {
 export interface LocalDatabaseOptions {
   databaseName?: string
   faults?: LocalDatabaseFaults
+  blockedTimeoutMs?: number
+  onBlocked?: () => void
 }
 
 interface NativeSnapshot {
@@ -83,6 +85,46 @@ async function saveNativeSnapshot(snapshot: NativeSnapshot): Promise<void> {
   database.close()
 }
 
+async function probeUpgradeBlocked(databaseName: string, targetVersion: number, timeoutMs: number, onBlocked?: () => void): Promise<void> {
+  await new Promise<void>((resolve, reject) => {
+    let settled = false
+    let upgradeStarted = false
+    const request = indexedDB.open(databaseName, targetVersion)
+    const timer = setTimeout(() => {
+      if (settled) return
+      settled = true
+      reject(new Error('IndexedDB upgrade blocked by another open connection; entered read-only recovery mode'))
+    }, timeoutMs)
+    const succeed = () => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      resolve()
+    }
+    request.onblocked = () => onBlocked?.()
+    request.onupgradeneeded = () => {
+      upgradeStarted = true
+      // This is only a cancellation-safe probe. Abort even after a timeout so a
+      // late success can never silently upgrade the preserved old database.
+      request.transaction?.abort()
+    }
+    request.onsuccess = () => {
+      request.result.close()
+      succeed()
+    }
+    request.onerror = () => {
+      request.result?.close()
+      if (settled) return
+      if (upgradeStarted && request.error?.name === 'AbortError') succeed()
+      else {
+        settled = true
+        clearTimeout(timer)
+        reject(request.error ?? new Error('IndexedDB upgrade probe failed'))
+      }
+    }
+  })
+}
+
 export class LocalLearningDatabase extends Dexie {
   readonly events!: Table<EventRecord, string>
   readonly outbox!: Table<OutboxRecord, string>
@@ -97,6 +139,8 @@ export class LocalLearningDatabase extends Dexie {
   migrationError: string | null = null
   private emergencySnapshot: NativeSnapshot | null = null
   private readonly faults: LocalDatabaseOptions['faults']
+  private readonly blockedTimeoutMs: number
+  private readonly onBlocked: (() => void) | undefined
 
   constructor(ownerUserId: string, options: LocalDatabaseOptions = {}) {
     const owner = UuidSchema.parse(ownerUserId)
@@ -104,6 +148,9 @@ export class LocalLearningDatabase extends Dexie {
     this.ownerUserId = owner
     this.databaseName = this.name
     this.faults = options.faults
+    this.blockedTimeoutMs = Math.max(1, options.blockedTimeoutMs ?? 5000)
+    this.onBlocked = options.onBlocked
+    this.on('blocked', () => this.onBlocked?.())
     this.version(1).stores(stores)
     this.version(2).stores(stores).upgrade(async () => {
       await this.faults?.duringMigration?.()
@@ -117,6 +164,7 @@ export class LocalLearningDatabase extends Dexie {
         await this.faults?.beforeMigrationSnapshot?.()
         await saveNativeSnapshot(previous)
         this.emergencySnapshot = previous
+        await probeUpgradeBlocked(this.databaseName, LOCAL_DATABASE_VERSION, this.blockedTimeoutMs, this.onBlocked)
       }
       await this.open()
       const interrupted = await this.import_runs.where('[owner_user_id+status]').equals([this.ownerUserId, 'running']).toArray()
