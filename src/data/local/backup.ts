@@ -247,7 +247,9 @@ export class BackupService {
 
   async clearLocalData(options: { confirmed: boolean; synchronizedOrExported: boolean }): Promise<void> {
     this.store.db.assertWritable()
-    const outbox = await this.store.listOutbox()
+    // Destructive cleanup remains available after logout only through this
+    // explicitly confirmed path; ordinary Outbox reads stay locked.
+    const outbox = await this.store.db.outbox.where('owner_user_id').equals(this.store.ownerUserId).toArray()
     if (outbox.length > 0 && !options.synchronizedOrExported) {
       throw new Error(`${outbox.length} events are not synchronized. Synchronize or export a backup before clearing local data.`)
     }

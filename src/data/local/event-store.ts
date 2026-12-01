@@ -399,45 +399,57 @@ export class LocalEventStore {
   }
 
   async listOutbox(): Promise<OutboxRecord[]> {
-    const rows = await this.db.outbox.where('owner_user_id').equals(this.ownerUserId).toArray()
-    const ranks = { urgent: 0, normal: 1, active_checkpoint: 2, checkpoint: 3 }
-    return rows.sort((left, right) => ranks[left.priority] - ranks[right.priority] || left.updated_at.localeCompare(right.updated_at) || left.event_id.localeCompare(right.event_id))
+    return this.withLock(async () => {
+      await this.assertUnlocked()
+      const rows = await this.db.outbox.where('owner_user_id').equals(this.ownerUserId).toArray()
+      const ranks = { urgent: 0, normal: 1, active_checkpoint: 2, checkpoint: 3 }
+      return rows.sort((left, right) => ranks[left.priority] - ranks[right.priority] || left.updated_at.localeCompare(right.updated_at) || left.event_id.localeCompare(right.event_id))
+    })
   }
 
   async leaseOutbox(eventIds: readonly string[], leaseToken = globalThis.crypto.randomUUID()): Promise<void> {
     this.db.assertWritable()
     const token = UuidSchema.parse(leaseToken)
-    await this.db.transaction('rw', this.db.outbox, async () => {
-      for (const eventId of eventIds) {
-        const row = await this.db.outbox.get(eventId)
-        if (!row || row.owner_user_id !== this.ownerUserId || row.status !== 'pending') continue
-        await this.db.outbox.put({ ...row, status: 'in_flight', lease_token: token, leased_at: this.now().toISOString(), attempts: row.attempts + 1, updated_at: this.now().toISOString() })
-      }
+    await this.withLock(async () => {
+      await this.assertUnlocked()
+      await this.db.transaction('rw', this.db.outbox, async () => {
+        for (const eventId of eventIds) {
+          const row = await this.db.outbox.get(eventId)
+          if (!row || row.owner_user_id !== this.ownerUserId || row.status !== 'pending') continue
+          await this.db.outbox.put({ ...row, status: 'in_flight', lease_token: token, leased_at: this.now().toISOString(), attempts: row.attempts + 1, updated_at: this.now().toISOString() })
+        }
+      })
     })
   }
 
   async releaseOutboxLease(eventIds: readonly string[], leaseToken: string): Promise<void> {
     this.db.assertWritable()
-    await this.db.transaction('rw', this.db.outbox, async () => {
-      for (const eventId of eventIds) {
-        const row = await this.db.outbox.get(eventId)
-        if (!row || row.owner_user_id !== this.ownerUserId || row.status !== 'in_flight' || row.lease_token !== leaseToken) continue
-        await this.db.outbox.put({ ...row, status: 'pending', lease_token: null, leased_at: null, updated_at: this.now().toISOString() })
-      }
+    await this.withLock(async () => {
+      await this.assertUnlocked()
+      await this.db.transaction('rw', this.db.outbox, async () => {
+        for (const eventId of eventIds) {
+          const row = await this.db.outbox.get(eventId)
+          if (!row || row.owner_user_id !== this.ownerUserId || row.status !== 'in_flight' || row.lease_token !== leaseToken) continue
+          await this.db.outbox.put({ ...row, status: 'pending', lease_token: null, leased_at: null, updated_at: this.now().toISOString() })
+        }
+      })
     })
   }
 
   async acknowledgeUploaded(eventIds: readonly string[], leaseToken: string, syncedAt = this.now().toISOString()): Promise<void> {
     this.db.assertWritable()
-    await this.db.transaction('rw', [this.db.events, this.db.outbox, this.db.receipts, this.db.quarantine], async () => {
-      for (const eventId of eventIds) {
-        const row = await this.db.outbox.get(eventId)
-        if (!row || row.owner_user_id !== this.ownerUserId || row.status !== 'in_flight' || row.lease_token !== leaseToken) continue
-        const record = await this.db.events.get(eventId)
-        if (!record) continue
-        await this.db.receipts.put({ owner_user_id: this.ownerUserId, event_id: eventId, event_hash: record.event_hash, synced_at: syncedAt, server_at: record.event.server_at ?? null })
-        await this.db.outbox.delete(eventId)
-      }
+    await this.withLock(async () => {
+      await this.assertUnlocked()
+      await this.db.transaction('rw', [this.db.events, this.db.outbox, this.db.receipts, this.db.quarantine], async () => {
+        for (const eventId of eventIds) {
+          const row = await this.db.outbox.get(eventId)
+          if (!row || row.owner_user_id !== this.ownerUserId || row.status !== 'in_flight' || row.lease_token !== leaseToken) continue
+          const record = await this.db.events.get(eventId)
+          if (!record) continue
+          await this.db.receipts.put({ owner_user_id: this.ownerUserId, event_id: eventId, event_hash: record.event_hash, synced_at: syncedAt, server_at: record.event.server_at ?? null })
+          await this.db.outbox.delete(eventId)
+        }
+      })
     })
   }
 
