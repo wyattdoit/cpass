@@ -47,6 +47,8 @@
     "fake-indexeddb": "^6.2.8",
     "globals": "^16.5.0",
     "jsdom": "^27.4.0",
+    "pg": "^8.23.1",
+    "supabase": "^3.4.0",
     "tailwindcss": "^4.3.5",
     "typescript": "~5.9.3",
     "typescript-eslint": "^8.74.0",

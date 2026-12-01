@@ -59,7 +59,34 @@ VITE_SUPABASE_PUBLISHABLE_KEY=
 | `npm run validate:content` | 调用 `scripts/validate-content.mjs`，由题库内容阶段提供 |
 | `npm run db:test` | 调用 `scripts/test-database.mjs`，由数据库阶段提供 |
 
-`test:e2e` 首次运行前需执行 `npx playwright install chromium`；测试会先执行生产构建，再自动启动 `127.0.0.1:4173` 的 Vite Preview，不依赖开发服务器。`validate:content` 需要对应阶段生成题库与校验脚本，`db:test` 需要对应阶段提供脚本及真实本地 Supabase/Postgres 环境。后两个脚本文件不在基础工程阶段创建；在其前置条件满足前，命令会明确因入口不存在而失败，不代表内容或数据库验证通过。
+`test:e2e` 首次运行前需执行 `npx playwright install chromium`；测试会先执行生产构建，再自动启动 `127.0.0.1:4173` 的 Vite Preview，不依赖开发服务器。`validate:content` 校验静态题库与 release 内容，`db:test` 使用本地 Supabase CLI 与 Docker 启动真实 Postgres，应用迁移后运行 RLS/约束测试和双连接配额并发证明。两个命令都要求对应阶段的文件与本地环境已就绪；环境不可用时命令会明确失败，而不是用 mock 冒充通过。
+
+## 本地数据库与安全边界
+
+仓库在 `supabase/migrations/` 维护版本化 SQL，`supabase/config.toml` 只包含本地开发栈配置，不含任何秘密。本地演练使用真实的 Supabase Postgres，而非 mock：
+
+```bash
+# 首次需要 Docker；CLI 通过 devDependency 提供
+npx supabase start        # 启动本地栈
+npx supabase db reset     # 应用全部迁移
+npm run db:test           # 重置 → 迁移 → 真实 RLS/约束测试 → 双连接配额并发证明
+```
+
+允许名单由管理员通过 Supabase Studio 的 SQL Editor 或 `npx supabase db query` 维护，普通用户不能写入：
+
+```sql
+insert into public.allowed_users (user_id) values ('<auth.users.id>');
+-- 移除成员后，其下一次读取/写入请求即被 RLS 拒绝
+delete from public.allowed_users where user_id = '<auth.users.id>';
+```
+
+安全边界要点：
+
+- `study_events` 是追加式事件表，复合主键 `(user_id, event_id)`；`server_at` 只由数据库默认值生成，`authenticated` 只有列级 `SELECT`/`INSERT`（不含 `server_at`），没有 `UPDATE`/`DELETE`。
+- 所有业务表强制 RLS。允许名单成员只能读取/写入自己的事件；未纳入名单的已登录用户和 `anon` 均无业务权限，内部配额表对 API 角色完全不可见。
+- 每用户上限 200,000 个事件，通过内部计数表和行锁在触发器内并发安全地执行；第 200,000 个成功、第 200,001 个失败，重复 `event_id` 在满额时仍可 `ON CONFLICT DO NOTHING` 后回读核对。
+- 数据库校验事件结构、类型、答案变体、自评分 0..max 与评分点合计、5000 字符、100 题、重复 ID、会话配置和 4 MiB 体积等关键约束，但不声称能验证浏览器上报的答案或 hash 是否“真实”；`event_hash` 是规范化 SHA-256 的诊断辅助，不是数字签名。
+- 浏览器只持有 publishable/anon key。`secret`、`service_role`、数据库密码、访问令牌和 OAuth Client Secret 永不写入前端、示例环境文件或本仓库。
 
 ## 当前结构
 
