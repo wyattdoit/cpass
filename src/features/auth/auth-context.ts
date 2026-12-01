@@ -1,0 +1,22 @@
+import { createContext, useContext } from 'react'
+
+import type { LocalEventStore } from '@/data/local/event-store.ts'
+import type { SyncEngine } from '@/data/sync/sync-engine.ts'
+
+import type { AuthSnapshot } from './auth-controller.ts'
+
+export interface AuthContextValue extends AuthSnapshot {
+  store: LocalEventStore | null
+  sync: SyncEngine | null
+  login(): Promise<void>
+  logout(): Promise<void>
+  retry(): Promise<void>
+}
+
+export const AuthContext = createContext<AuthContextValue | null>(null)
+
+export function useAuth(): AuthContextValue {
+  const value = useContext(AuthContext)
+  if (!value) throw new Error('useAuth 必须在 AuthProvider 内使用')
+  return value
+}

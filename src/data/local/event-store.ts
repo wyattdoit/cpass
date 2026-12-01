@@ -30,6 +30,7 @@ export interface AppendOptions {
   source?: 'local' | 'sync' | 'import'
   enqueue?: boolean
   cursor?: SyncCursor | null
+  cursorTarget?: 'cursor' | 'reconcile_scan'
   importProgress?: { runId: string; importedEvents: number; completedBatches: number }
 }
 
@@ -61,6 +62,7 @@ interface PreparedAppend {
 
 const identityKey = 'identity' as const
 const reconcileKey = 'reconcile' as const
+const reconcileScanKey = 'reconcile_scan' as const
 const writeLockKey = 'write_lock' as const
 const cursorKey = 'cursor' as const
 
@@ -82,6 +84,15 @@ function eventContent(event: StudyEvent): string {
 
 function defaultReconcile(): Extract<MetaRecord['value'], { kind: 'reconcile' }> {
   return { kind: 'reconcile', last_full_at: null, revision: 0, generation: 0 }
+}
+
+function defaultReconcileScan(): Extract<MetaRecord['value'], { kind: 'reconcile_scan' }> {
+  return { kind: 'reconcile_scan', cursor: null, started_generation: 0, completed_generation: null }
+}
+
+interface RemotePageValidation {
+  valid: StudyEvent[]
+  quarantine: QuarantineRecord[]
 }
 
 function errorMessage(error: unknown): string {
@@ -145,6 +156,9 @@ export class LocalEventStore {
       }
       if (!await this.db.meta.get(reconcileKey)) {
         await this.db.meta.put({ owner_user_id: this.ownerUserId, key: reconcileKey, value: defaultReconcile() })
+      }
+      if (!await this.db.meta.get(reconcileScanKey)) {
+        await this.db.meta.put({ owner_user_id: this.ownerUserId, key: reconcileScanKey, value: defaultReconcileScan() })
       }
       if (!await this.db.meta.get(cursorKey)) {
         await this.db.meta.put({ owner_user_id: this.ownerUserId, key: cursorKey, value: { kind: 'cursor', cursor: null, updated_at: this.now().toISOString() } })
@@ -290,7 +304,7 @@ export class LocalEventStore {
     })
   }
 
-  private async appendEventsLocked(input: readonly unknown[], options: AppendOptions = {}, precomputed: { projection: Projection; eventCount: number } | undefined, handle: LockHandle): Promise<AppendResult> {
+  private async appendEventsLocked(input: readonly unknown[], options: AppendOptions = {}, precomputed: { projection: Projection; eventCount: number } | undefined, handle: LockHandle, remoteQuarantine: QuarantineRecord[] = []): Promise<AppendResult> {
     this.db.assertWritable()
     const enqueue = options.enqueue ?? (options.source !== 'sync')
     const cursor = options.cursor === undefined ? undefined : options.cursor === null ? null : SyncCursorSchema.parse(options.cursor)
@@ -301,6 +315,7 @@ export class LocalEventStore {
       }
       return this.db.transaction('rw', [this.db.events, this.db.outbox, this.db.receipts, this.db.projections, this.db.meta, this.db.quarantine, this.db.import_runs], async () => {
         await this.assertFenced(handle.token)
+        for (const record of remoteQuarantine) await this.db.quarantine.put(record)
         const reconcileRecord = await this.db.meta.get(reconcileKey)
         const currentProjection = await this.db.projections.get('current')
         const reconcile = reconcileRecord?.value.kind === 'reconcile' ? reconcileRecord.value : defaultReconcile()
@@ -386,7 +401,13 @@ export class LocalEventStore {
           }
         }
         if (cursor !== undefined) {
-          await this.db.meta.put({ owner_user_id: this.ownerUserId, key: cursorKey, value: { kind: 'cursor', cursor, updated_at: this.now().toISOString() } })
+          if (options.cursorTarget === 'reconcile_scan') {
+            const record = await this.db.meta.get(reconcileScanKey)
+            const scan = record?.value.kind === 'reconcile_scan' ? record.value : defaultReconcileScan()
+            await this.db.meta.put({ owner_user_id: this.ownerUserId, key: reconcileScanKey, value: { ...scan, cursor } })
+          } else {
+            await this.db.meta.put({ owner_user_id: this.ownerUserId, key: cursorKey, value: { kind: 'cursor', cursor, updated_at: this.now().toISOString() } })
+          }
         }
         if (options.importProgress) {
           const run = await this.db.import_runs.get(options.importProgress.runId)
@@ -398,13 +419,111 @@ export class LocalEventStore {
       })
   }
 
+  private async prepareRemotePage(input: readonly unknown[]): Promise<RemotePageValidation> {
+    const valid: StudyEvent[] = []
+    const quarantine: QuarantineRecord[] = []
+    const quarantinedAt = this.now().toISOString()
+    for (const value of input) {
+      const parsed = StudyEventSchema.safeParse(value)
+      const raw = typeof value === 'object' && value !== null ? value as Record<string, unknown> : {}
+      const idCandidate = UuidSchema.safeParse(raw['event_id'])
+      const eventId = idCandidate.success ? idCandidate.data : globalThis.crypto.randomUUID()
+      if (!parsed.success) {
+        quarantine.push({ owner_user_id: this.ownerUserId, event_id: eventId, source: 'sync', reason: 'schema_invalid', event_hash: typeof raw['event_hash'] === 'string' ? raw['event_hash'] : null, existing_event_hash: null, event: value, quarantined_at: quarantinedAt })
+        continue
+      }
+      const event = parsed.data
+      if (event.user_id !== this.ownerUserId) {
+        quarantine.push({ owner_user_id: this.ownerUserId, event_id: event.event_id, source: 'sync', reason: 'owner_mismatch', event_hash: event.event_hash, existing_event_hash: null, event, quarantined_at: quarantinedAt })
+        continue
+      }
+      if (!await verifyEventHash(event)) {
+        quarantine.push({ owner_user_id: this.ownerUserId, event_id: event.event_id, source: 'sync', reason: 'hash_invalid', event_hash: event.event_hash, existing_event_hash: null, event, quarantined_at: quarantinedAt })
+        continue
+      }
+      valid.push(event)
+    }
+    return { valid, quarantine }
+  }
+
+  async quarantineRemoteEvents(events: readonly unknown[]): Promise<void> {
+    this.db.assertWritable()
+    await this.withLock(async (handle) => {
+      await this.assertUnlocked()
+      const preparedRemote = await this.prepareRemotePage(events)
+      await this.appendEventsLocked(preparedRemote.valid, { source: 'sync', enqueue: false }, undefined, handle, preparedRemote.quarantine)
+    })
+  }
+
   async commitRemotePage(events: readonly unknown[], cursor: SyncCursor): Promise<AppendResult> {
-    return this.appendEvents(events, { source: 'sync', enqueue: false, cursor })
+    this.db.assertWritable()
+    return this.withLock(async (handle) => {
+      await this.assertUnlocked()
+      const preparedRemote = await this.prepareRemotePage(events)
+      return await this.appendEventsLocked(preparedRemote.valid, { source: 'sync', enqueue: false, cursor }, undefined, handle, preparedRemote.quarantine)
+    })
+  }
+
+  async commitReconcilePage(events: readonly unknown[], cursor: SyncCursor | null): Promise<AppendResult> {
+    this.db.assertWritable()
+    return this.withLock(async (handle) => {
+      await this.assertUnlocked()
+      const parsedCursor = cursor === null ? null : SyncCursorSchema.parse(cursor)
+      const preparedRemote = await this.prepareRemotePage(events)
+      return await this.appendEventsLocked(preparedRemote.valid, { source: 'sync', enqueue: false, cursor: parsedCursor, cursorTarget: 'reconcile_scan' }, undefined, handle, preparedRemote.quarantine)
+    })
   }
 
   async getCursor(): Promise<SyncCursor | null> {
     const record = await this.db.meta.get(cursorKey)
     return record?.value.kind === 'cursor' ? record.value.cursor : null
+  }
+
+  async getGeneration(): Promise<number> {
+    const [reconcileRecord, projectionRecord] = await Promise.all([this.db.meta.get(reconcileKey), this.db.projections.get('current')])
+    const reconcile = reconcileRecord?.value.kind === 'reconcile' ? reconcileRecord.value : defaultReconcile()
+    return projectionRecord?.generation ?? reconcile.generation
+  }
+
+  async getReconcileState(): Promise<Extract<MetaRecord['value'], { kind: 'reconcile' }> & { scan: Extract<MetaRecord['value'], { kind: 'reconcile_scan' }> }> {
+    const [reconcileRecord, scanRecord] = await Promise.all([this.db.meta.get(reconcileKey), this.db.meta.get(reconcileScanKey)])
+    const reconcile = reconcileRecord?.value.kind === 'reconcile' ? reconcileRecord.value : defaultReconcile()
+    const scan = scanRecord?.value.kind === 'reconcile_scan' ? scanRecord.value : defaultReconcileScan()
+    return { ...reconcile, scan }
+  }
+
+  async beginReconcile(generation: number): Promise<Extract<MetaRecord['value'], { kind: 'reconcile_scan' }>> {
+    this.db.assertWritable()
+    return this.withLock(async (handle) => {
+      await this.assertUnlocked()
+      return await this.db.transaction('rw', this.db.meta, async () => {
+        await this.assertFenced(handle.token)
+        const record = await this.db.meta.get(reconcileScanKey)
+        const previous = record?.value.kind === 'reconcile_scan' ? record.value : defaultReconcileScan()
+        const value = previous.started_generation === generation ? previous : { ...previous, started_generation: generation, cursor: null }
+        await this.db.meta.put({ owner_user_id: this.ownerUserId, key: reconcileScanKey, value })
+        return value
+      })
+    })
+  }
+
+  async completeReconcile(generation: number, seenEventIds: ReadonlySet<string>, completedAt = this.now().toISOString()): Promise<string[]> {
+    this.db.assertWritable()
+    return this.withLock(async (handle) => {
+      await this.assertUnlocked()
+      return await this.db.transaction('rw', [this.db.meta, this.db.receipts], async () => {
+        await this.assertFenced(handle.token)
+        const reconcileRecord = await this.db.meta.get(reconcileKey)
+        const scanRecord = await this.db.meta.get(reconcileScanKey)
+        const reconcile = reconcileRecord?.value.kind === 'reconcile' ? reconcileRecord.value : defaultReconcile()
+        const scan = scanRecord?.value.kind === 'reconcile_scan' ? scanRecord.value : defaultReconcileScan()
+        if (reconcile.generation !== generation || scan.started_generation !== generation) throw new Error('Account generation changed during full reconciliation')
+        await this.db.meta.put({ owner_user_id: this.ownerUserId, key: reconcileKey, value: { ...reconcile, last_full_at: completedAt, generation } })
+        await this.db.meta.put({ owner_user_id: this.ownerUserId, key: reconcileScanKey, value: { ...scan, cursor: null, completed_generation: generation } })
+        const receipts = await this.db.receipts.where('owner_user_id').equals(this.ownerUserId).toArray()
+        return receipts.filter((receipt) => !seenEventIds.has(receipt.event_id)).map((receipt) => receipt.event_id)
+      })
+    })
   }
 
   async getProjection(): Promise<Projection | null> {
@@ -527,18 +646,24 @@ export class LocalEventStore {
     })
   }
 
-  async acknowledgeUploaded(eventIds: readonly string[], leaseToken: string, syncedAt = this.now().toISOString()): Promise<void> {
+  async acknowledgeUploaded(eventIds: readonly string[], leaseToken: string, syncedAt = this.now().toISOString(), remoteServerAt?: ReadonlyMap<string, string>, expectedGeneration?: number): Promise<void> {
     this.db.assertWritable()
     await this.withLock(async (handle) => {
       await this.assertUnlocked()
-      await this.db.transaction('rw', [this.db.events, this.db.outbox, this.db.receipts, this.db.quarantine, this.db.meta], async () => {
+      await this.db.transaction('rw', [this.db.events, this.db.outbox, this.db.receipts, this.db.quarantine, this.db.meta, this.db.projections], async () => {
         await this.assertFenced(handle.token)
+        if (expectedGeneration !== undefined) {
+          const reconcileRecord = await this.db.meta.get(reconcileKey)
+          const currentProjection = await this.db.projections.get('current')
+          const generation = currentProjection?.generation ?? (reconcileRecord?.value.kind === 'reconcile' ? reconcileRecord.value.generation : 0)
+          if (generation !== expectedGeneration) throw new Error('Local account generation changed before acknowledgement')
+        }
         for (const eventId of eventIds) {
           const row = await this.db.outbox.get(eventId)
           if (!row || row.owner_user_id !== this.ownerUserId || row.status !== 'in_flight' || row.lease_token !== leaseToken) continue
           const record = await this.db.events.get(eventId)
           if (!record) continue
-          await this.db.receipts.put({ owner_user_id: this.ownerUserId, event_id: eventId, event_hash: record.event_hash, synced_at: syncedAt, server_at: record.event.server_at ?? null })
+          await this.db.receipts.put({ owner_user_id: this.ownerUserId, event_id: eventId, event_hash: record.event_hash, synced_at: syncedAt, server_at: remoteServerAt?.get(eventId) ?? record.event.server_at ?? null })
           await this.db.outbox.delete(eventId)
         }
       })

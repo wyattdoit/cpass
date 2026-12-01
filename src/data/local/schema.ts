@@ -36,6 +36,7 @@ export const MetaValueSchema = z.union([
   z.object({ kind: z.literal('identity'), owner_user_id: UuidSchema, device_id: UuidSchema, locked: z.boolean(), last_verified_at: z.string().nullable() }).strict(),
   z.object({ kind: z.literal('cursor'), cursor: SyncCursorSchema.nullable(), updated_at: z.string() }).strict(),
   z.object({ kind: z.literal('reconcile'), last_full_at: z.string().nullable(), revision: z.number().int().nonnegative(), generation: z.number().int().nonnegative() }).strict(),
+  z.object({ kind: z.literal('reconcile_scan'), cursor: SyncCursorSchema.nullable(), started_generation: z.number().int().nonnegative(), completed_generation: z.number().int().nonnegative().nullable() }).strict(),
   z.object({ kind: z.literal('release'), manifest: z.unknown(), updated_at: z.string() }).strict(),
   z.object({ kind: z.literal('migration'), status: z.enum(['ready', 'read_only']), version: z.number().int().positive(), error: z.string().nullable() }).strict(),
 ])
@@ -62,7 +63,7 @@ export interface ProjectionRecord {
 
 export interface MetaRecord {
   owner_user_id: string
-  key: 'identity' | 'cursor' | 'reconcile' | 'release' | 'migration' | 'write_lock'
+  key: 'identity' | 'cursor' | 'reconcile' | 'reconcile_scan' | 'release' | 'migration' | 'write_lock'
   value: MetaValue
 }
 
