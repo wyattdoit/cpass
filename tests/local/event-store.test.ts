@@ -97,6 +97,33 @@ describe('transactional event store', () => {
     expect((await third.db.outbox.get(event.event_id))?.status).toBe('pending')
   })
 
+  it('renews long uploads and rejects old-token release/ack after lease ownership changes', async () => {
+    let now = new Date('2026-12-01T00:00:00.000Z')
+    const databaseName = 'test-renewed-outbox-lease'
+    const first = await openStore({ databaseName, now: () => now, leaseTtlMs: 1000 })
+    const event = await hashedCheckpoint('20000000-0000-4000-8000-000000000052', '2026-12-01T00:00:00.000Z')
+    await first.appendEvents([event])
+    const oldToken = '30000000-0000-4000-8000-000000000061'
+    const newToken = '30000000-0000-4000-8000-000000000062'
+    await first.leaseOutbox([event.event_id], oldToken)
+    now = new Date('2026-12-01T00:00:00.400Z')
+    const second = await openStore({ databaseName, now: () => now, leaseTtlMs: 1000 })
+    for (const milliseconds of [400, 800, 1200]) {
+      now = new Date(`2026-12-01T00:00:0${milliseconds === 1200 ? '1.200' : `0.${milliseconds}`}Z`)
+      await expect(first.renewOutboxLease([event.event_id], oldToken)).resolves.toBe(1)
+    }
+    expect((await second.listOutbox())[0]).toMatchObject({ status: 'in_flight', lease_token: oldToken })
+    now = new Date('2026-12-01T00:00:02.200Z')
+    expect((await second.listOutbox())[0]?.status).toBe('pending')
+    await second.leaseOutbox([event.event_id], newToken)
+    await first.releaseOutboxLease([event.event_id], oldToken)
+    await first.acknowledgeUploaded([event.event_id], oldToken)
+    expect((await second.db.outbox.get(event.event_id))?.lease_token).toBe(newToken)
+    expect(await second.db.receipts.count()).toBe(0)
+    await second.acknowledgeUploaded([event.event_id], newToken)
+    expect(await second.db.receipts.count()).toBe(1)
+  })
+
   it('merges only pending checkpoints and never loses a newer checkpoint on late acknowledgement', async () => {
     const store = await openStore()
     const a = await hashedCheckpoint('20000000-0000-4000-8000-000000000005', '2026-12-01T00:00:00.000Z')

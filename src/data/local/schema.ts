@@ -32,6 +32,7 @@ export type StudyEventType = z.infer<typeof StudyEventSchema>['event_type']
 export type OutboxRecord = z.infer<typeof OutboxRecordSchema>
 
 export const MetaValueSchema = z.union([
+  z.object({ kind: z.literal('write_lock'), token: UuidSchema, acquired_at: z.string() }).strict(),
   z.object({ kind: z.literal('identity'), owner_user_id: UuidSchema, device_id: UuidSchema, locked: z.boolean(), last_verified_at: z.string().nullable() }).strict(),
   z.object({ kind: z.literal('cursor'), cursor: SyncCursorSchema.nullable(), updated_at: z.string() }).strict(),
   z.object({ kind: z.literal('reconcile'), last_full_at: z.string().nullable(), revision: z.number().int().nonnegative(), generation: z.number().int().nonnegative() }).strict(),
@@ -61,7 +62,7 @@ export interface ProjectionRecord {
 
 export interface MetaRecord {
   owner_user_id: string
-  key: 'identity' | 'cursor' | 'reconcile' | 'release' | 'migration'
+  key: 'identity' | 'cursor' | 'reconcile' | 'release' | 'migration' | 'write_lock'
   value: MetaValue
 }
 

@@ -5,148 +5,12 @@ import { UuidSchema } from '@/domain/primitives.ts'
 import { projectEvents, compareBusinessOrder } from '@/domain/projection.ts'
 import type { Projection } from '@/domain/projection.ts'
 
+import { preferredLockAdapter } from './lock.ts'
+import type { LockAdapter, LockHandle } from './lock.ts'
 import { LocalLearningDatabase } from './database.ts'
 import type { LocalDatabaseOptions } from './database.ts'
 import { LOCAL_DATABASE_VERSION, OutboxRecordSchema, SyncCursorSchema } from './schema.ts'
 import type { EventRecord, ImportRunRecord, MetaRecord, OutboxRecord, ProjectionRecord, QuarantineRecord, SyncCursor } from './schema.ts'
-
-export interface LockAdapter {
-  request<T>(name: string, callback: () => Promise<T>): Promise<T>
-}
-
-interface SharedLockRecord {
-  id?: number
-  name: string
-  token: string
-  expires_at: number
-}
-
-export interface IndexedDBLockOptions {
-  databaseName?: string
-  leaseMs?: number
-  heartbeatMs?: number
-}
-
-function lockRequest<T>(request: IDBRequest<T>): Promise<T> {
-  return new Promise((resolve, reject) => {
-    request.onsuccess = () => resolve(request.result)
-    request.onerror = () => reject(request.error ?? new Error('Lock request failed'))
-  })
-}
-
-function lockTransaction(transaction: IDBTransaction): Promise<void> {
-  return new Promise((resolve, reject) => {
-    transaction.oncomplete = () => resolve()
-    transaction.onabort = () => reject(transaction.error ?? new Error('Lock transaction aborted'))
-    transaction.onerror = () => reject(transaction.error ?? new Error('Lock transaction failed'))
-  })
-}
-
-class SharedIndexedDBLockAdapter implements LockAdapter {
-  private databasePromise: Promise<IDBDatabase> | null = null
-  private readonly databaseName: string
-  private readonly leaseMs: number
-  private readonly heartbeatMs: number
-
-  constructor(options: IndexedDBLockOptions = {}) {
-    this.databaseName = options.databaseName ?? 'cpa-learning-shared-locks'
-    this.leaseMs = Math.max(100, options.leaseMs ?? 10_000)
-    this.heartbeatMs = Math.max(20, options.heartbeatMs ?? Math.floor(this.leaseMs / 3))
-  }
-
-  private database(): Promise<IDBDatabase> {
-    this.databasePromise ??= new Promise((resolve, reject) => {
-      const request = indexedDB.open(this.databaseName, 1)
-      request.onupgradeneeded = () => request.result.createObjectStore('locks', { keyPath: 'id', autoIncrement: true })
-      request.onsuccess = () => {
-        request.result.onversionchange = () => request.result.close()
-        resolve(request.result)
-      }
-      request.onerror = () => reject(request.error ?? new Error('Cannot open shared lock database'))
-    })
-    return this.databasePromise
-  }
-
-  private async enqueue(name: string, token: string): Promise<number> {
-    const database = await this.database()
-    const transaction = database.transaction('locks', 'readwrite')
-    const done = lockTransaction(transaction)
-    const id = await lockRequest(transaction.objectStore('locks').add({ name, token, expires_at: Date.now() + this.leaseMs } satisfies SharedLockRecord))
-    await done
-    return id as number
-  }
-
-  private async tryAcquire(id: number, name: string, token: string): Promise<boolean> {
-    const database = await this.database()
-    const transaction = database.transaction('locks', 'readwrite')
-    const done = lockTransaction(transaction)
-    const table = transaction.objectStore('locks')
-    const rows = await lockRequest(table.getAll()) as SharedLockRecord[]
-    const now = Date.now()
-    const live = rows.filter((row) => row.name === name && row.expires_at > now).sort((left, right) => (left.id ?? 0) - (right.id ?? 0))
-    for (const row of rows) if (row.expires_at <= now) table.delete(row.id as number)
-    const first = live[0]
-    if (!first || first.id !== id || first.token !== token) {
-      await done
-      return false
-    }
-    table.put({ ...first, expires_at: now + this.leaseMs })
-    await done
-    return true
-  }
-
-  private async heartbeat(id: number, token: string): Promise<void> {
-    const database = await this.database()
-    const transaction = database.transaction('locks', 'readwrite')
-    const done = lockTransaction(transaction)
-    const table = transaction.objectStore('locks')
-    const current = await lockRequest(table.get(id)) as SharedLockRecord | undefined
-    if (current?.token === token) table.put({ ...current, expires_at: Date.now() + this.leaseMs })
-    await done
-  }
-
-  private async release(id: number, token: string): Promise<void> {
-    const database = await this.database()
-    const transaction = database.transaction('locks', 'readwrite')
-    const done = lockTransaction(transaction)
-    const table = transaction.objectStore('locks')
-    const current = await lockRequest(table.get(id)) as SharedLockRecord | undefined
-    if (current?.token === token) table.delete(id)
-    await done
-  }
-
-  async request<T>(name: string, callback: () => Promise<T>): Promise<T> {
-    const token = globalThis.crypto.randomUUID()
-    const id = await this.enqueue(name, token)
-    const heartbeat = setInterval(() => { void this.heartbeat(id, token).catch(() => undefined) }, this.heartbeatMs)
-    try {
-      while (!await this.tryAcquire(id, name, token)) {
-        await new Promise((resolve) => setTimeout(resolve, 10 + Math.floor(Math.random() * 10)))
-      }
-      return await callback()
-    } finally {
-      clearInterval(heartbeat)
-      await this.release(id, token)
-    }
-  }
-
-  close(): void {
-    void this.databasePromise?.then((database) => database.close())
-    this.databasePromise = null
-  }
-}
-
-export function createIndexedDBLockAdapter(options: IndexedDBLockOptions = {}): LockAdapter & { close(): void } {
-  return new SharedIndexedDBLockAdapter(options)
-}
-
-function navigatorLocks(): LockAdapter | null {
-  const locks = globalThis.navigator?.locks
-  if (!locks) return null
-  return {
-    request: async <T>(name: string, callback: () => Promise<T>): Promise<T> => await locks.request(name, callback),
-  }
-}
 
 export interface EventStoreFaults {
   beforeCommit?: () => void | Promise<void>
@@ -197,6 +61,7 @@ interface PreparedAppend {
 
 const identityKey = 'identity' as const
 const reconcileKey = 'reconcile' as const
+const writeLockKey = 'write_lock' as const
 const cursorKey = 'cursor' as const
 
 function asRecord(event: StudyEvent): EventRecord {
@@ -236,7 +101,7 @@ export class LocalEventStore {
     this.db = db
     this.ownerUserId = db.ownerUserId
     this.deviceId = UuidSchema.parse(options.deviceId ?? globalThis.crypto.randomUUID())
-    this.lock = options.lock ?? navigatorLocks() ?? createIndexedDBLockAdapter()
+    this.lock = options.lock ?? preferredLockAdapter()
     this.faults = options.faults
     this.now = options.now ?? (() => new Date())
     this.leaseTtlMs = Math.max(1, options.leaseTtlMs ?? DEFAULT_OUTBOX_LEASE_TTL_MS)
@@ -247,7 +112,16 @@ export class LocalEventStore {
     const store = new LocalEventStore(db, options)
     if (!db.readOnly) {
       await store.initialize()
-      await store.recoverExpiredOutboxLeases()
+      await store.withLock(async (handle) => { await store.recoverExpiredOutboxLeases(handle) })
+      const running = await db.import_runs.where('[owner_user_id+status]').equals([store.ownerUserId, 'running']).toArray()
+      if (running.length > 0) {
+        await store.withLock(async (handle) => {
+          await db.transaction('rw', [db.meta, db.import_runs], async () => {
+            await store.assertFenced(handle.token)
+            for (const run of running) await db.import_runs.put({ ...run, status: 'interrupted', updated_at: store.now().toISOString(), error: 'Import was interrupted; select the same backup file to resume.' })
+          })
+        })
+      }
       const interrupted = await db.import_runs.where('[owner_user_id+status]').equals([store.ownerUserId, 'interrupted']).count()
       if (interrupted > 0) await store.rebuildProjection()
     }
@@ -255,7 +129,9 @@ export class LocalEventStore {
   }
 
   private async initialize(): Promise<void> {
+    await this.withLock(async (handle) => {
     await this.db.transaction('rw', [this.db.meta, this.db.projections], async () => {
+      await this.assertFenced(handle.token)
       const identity = await this.db.meta.get(identityKey)
       if (!identity) {
         await this.db.meta.put({
@@ -277,10 +153,21 @@ export class LocalEventStore {
         await this.db.meta.put({ owner_user_id: this.ownerUserId, key: 'migration', value: { kind: 'migration', status: 'ready', version: LOCAL_DATABASE_VERSION, error: null } })
       }
     })
+    })
   }
 
-  private async withLock<T>(callback: () => Promise<T>): Promise<T> {
-    return this.lock.request(`cpa-learning-store:${this.db.databaseName}`, callback)
+  private async assertFenced(token: string): Promise<void> {
+    const record = await this.db.meta.get(writeLockKey)
+    if (record?.value.kind !== 'write_lock' || record.value.token !== token) throw new Error('Local write fenced: another tab holds the current write token')
+  }
+
+  private async withLock<T>(callback: (handle: LockHandle) => Promise<T>): Promise<T> {
+    return this.lock.request(`cpa-learning-store:${this.db.databaseName}`, async (handle) => {
+      await this.db.transaction('rw', this.db.meta, async () => {
+        await this.db.meta.put({ owner_user_id: this.ownerUserId, key: writeLockKey, value: { kind: 'write_lock', token: handle.token, acquired_at: this.now().toISOString() } })
+      })
+      return await callback(handle)
+    })
   }
 
   private async assertUnlocked(): Promise<void> {
@@ -292,14 +179,14 @@ export class LocalEventStore {
 
   async runExclusive<T>(callback: (appendEvents: (input: readonly unknown[], options?: AppendOptions) => Promise<AppendResult>) => Promise<T>): Promise<T> {
     this.db.assertWritable()
-    return this.withLock(async () => {
+    return this.withLock(async (handle) => {
       await this.assertUnlocked()
       let active = true
       // No capability token crosses this boundary: callers only receive this
       // closure, which executes directly in the already-held write lock.
       const append = async (input: readonly unknown[], options: AppendOptions = {}): Promise<AppendResult> => {
         if (!active) throw new Error('Exclusive append capability expired after the lock callback returned')
-        return await this.appendEventsLocked(input, options)
+        return await this.appendEventsLocked(input, options, undefined, handle)
       }
       try {
         return await callback(append)
@@ -309,17 +196,26 @@ export class LocalEventStore {
     })
   }
 
-  async runImportExclusive<T>(callback: (appendEvents: (input: readonly unknown[], options: ImportAppendOptions) => Promise<AppendResult>) => Promise<T>): Promise<T> {
+  async runImportExclusive<T>(callback: (appendEvents: (input: readonly unknown[], options: ImportAppendOptions) => Promise<AppendResult>, control: { writeRun: (run: ImportRunRecord) => Promise<void> }) => Promise<T>): Promise<T> {
     this.db.assertWritable()
-    return this.withLock(async () => {
+    return this.withLock(async (handle) => {
       await this.assertUnlocked()
       let active = true
       const append = async (input: readonly unknown[], options: ImportAppendOptions): Promise<AppendResult> => {
         if (!active) throw new Error('Exclusive import append capability expired')
-        return await this.appendEventsLocked(input, options, { projection: options.precomputedProjection, eventCount: options.finalEventCount })
+        return await this.appendEventsLocked(input, options, { projection: options.precomputedProjection, eventCount: options.finalEventCount }, handle)
+      }
+      const control = {
+        writeRun: async (run: ImportRunRecord): Promise<void> => {
+          if (!active) throw new Error('Exclusive import control capability expired')
+          await this.db.transaction('rw', [this.db.meta, this.db.import_runs], async () => {
+            await this.assertFenced(handle.token)
+            await this.db.import_runs.put(run)
+          })
+        },
       }
       try {
-        return await callback(append)
+        return await callback(append, control)
       } finally {
         active = false
       }
@@ -388,13 +284,13 @@ export class LocalEventStore {
 
   async appendEvents(input: readonly unknown[], options: AppendOptions = {}): Promise<AppendResult> {
     this.db.assertWritable()
-    return this.withLock(async () => {
+    return this.withLock(async (handle) => {
       await this.assertUnlocked()
-      return await this.appendEventsLocked(input, options)
+      return await this.appendEventsLocked(input, options, undefined, handle)
     })
   }
 
-  private async appendEventsLocked(input: readonly unknown[], options: AppendOptions = {}, precomputed?: { projection: Projection; eventCount: number }): Promise<AppendResult> {
+  private async appendEventsLocked(input: readonly unknown[], options: AppendOptions = {}, precomputed: { projection: Projection; eventCount: number } | undefined, handle: LockHandle): Promise<AppendResult> {
     this.db.assertWritable()
     const enqueue = options.enqueue ?? (options.source !== 'sync')
     const cursor = options.cursor === undefined ? undefined : options.cursor === null ? null : SyncCursorSchema.parse(options.cursor)
@@ -404,6 +300,7 @@ export class LocalEventStore {
         throw new Error(`Import encountered concurrent content conflicts: ${prepared.conflicts.map((event) => event.event_id).join(', ')}`)
       }
       return this.db.transaction('rw', [this.db.events, this.db.outbox, this.db.receipts, this.db.projections, this.db.meta, this.db.quarantine, this.db.import_runs], async () => {
+        await this.assertFenced(handle.token)
         const reconcileRecord = await this.db.meta.get(reconcileKey)
         const currentProjection = await this.db.projections.get('current')
         const reconcile = reconcileRecord?.value.kind === 'reconcile' ? reconcileRecord.value : defaultReconcile()
@@ -529,7 +426,7 @@ export class LocalEventStore {
 
   async rebuildProjection(): Promise<Projection> {
     this.db.assertWritable()
-    return this.withLock(async () => {
+    return this.withLock(async (handle) => {
       const records = await this.db.events.toArray()
       const projection = await projectEvents(records.map((record) => record.event))
       if (projection.invalidEventIds.length > 0 || projection.conflictingEventIds.length > 0) {
@@ -539,6 +436,7 @@ export class LocalEventStore {
       const current = await this.db.projections.get('current')
       const reconcile = reconcileRecord?.value.kind === 'reconcile' ? reconcileRecord.value : defaultReconcile()
       await this.db.transaction('rw', [this.db.events, this.db.outbox, this.db.projections, this.db.meta], async () => {
+        await this.assertFenced(handle.token)
         const latestMeta = await this.db.meta.get(reconcileKey)
         const latestProjection = await this.db.projections.get('current')
         const latest = latestMeta?.value.kind === 'reconcile' ? latestMeta.value : defaultReconcile()
@@ -553,10 +451,11 @@ export class LocalEventStore {
     })
   }
 
-  private async recoverExpiredOutboxLeases(): Promise<void> {
+  private async recoverExpiredOutboxLeases(handle: LockHandle): Promise<void> {
     const now = this.now().getTime()
     const updatedAt = this.now().toISOString()
-    await this.db.transaction('rw', this.db.outbox, async () => {
+    await this.db.transaction('rw', [this.db.meta, this.db.outbox], async () => {
+      await this.assertFenced(handle.token)
       const rows = await this.db.outbox.where('[owner_user_id+status]').equals([this.ownerUserId, 'in_flight']).toArray()
       for (const row of rows) {
         const leasedAt = row.leased_at === null ? Number.NEGATIVE_INFINITY : Date.parse(row.leased_at)
@@ -567,9 +466,9 @@ export class LocalEventStore {
   }
 
   async listOutbox(): Promise<OutboxRecord[]> {
-    return this.withLock(async () => {
+    return this.withLock(async (handle) => {
       await this.assertUnlocked()
-      await this.recoverExpiredOutboxLeases()
+      await this.recoverExpiredOutboxLeases(handle)
       const rows = await this.db.outbox.where('owner_user_id').equals(this.ownerUserId).toArray()
       const ranks = { urgent: 0, normal: 1, active_checkpoint: 2, checkpoint: 3 }
       return rows.sort((left, right) => ranks[left.priority] - ranks[right.priority] || left.updated_at.localeCompare(right.updated_at) || left.event_id.localeCompare(right.event_id))
@@ -579,10 +478,11 @@ export class LocalEventStore {
   async leaseOutbox(eventIds: readonly string[], leaseToken = globalThis.crypto.randomUUID()): Promise<void> {
     this.db.assertWritable()
     const token = UuidSchema.parse(leaseToken)
-    await this.withLock(async () => {
+    await this.withLock(async (handle) => {
       await this.assertUnlocked()
-      await this.recoverExpiredOutboxLeases()
-      await this.db.transaction('rw', this.db.outbox, async () => {
+      await this.recoverExpiredOutboxLeases(handle)
+      await this.db.transaction('rw', [this.db.meta, this.db.outbox], async () => {
+        await this.assertFenced(handle.token)
         for (const eventId of eventIds) {
           const row = await this.db.outbox.get(eventId)
           if (!row || row.owner_user_id !== this.ownerUserId || row.status !== 'pending') continue
@@ -592,11 +492,32 @@ export class LocalEventStore {
     })
   }
 
+  async renewOutboxLease(eventIds: readonly string[], leaseToken: string): Promise<number> {
+    this.db.assertWritable()
+    return this.withLock(async (handle) => {
+      await this.assertUnlocked()
+      return this.db.transaction('rw', [this.db.meta, this.db.outbox], async () => {
+        await this.assertFenced(handle.token)
+        const now = this.now()
+        let renewed = 0
+        for (const eventId of eventIds) {
+          const row = await this.db.outbox.get(eventId)
+          const leasedAt = row?.leased_at === null || row?.leased_at === undefined ? Number.NEGATIVE_INFINITY : Date.parse(row.leased_at)
+          if (!row || row.owner_user_id !== this.ownerUserId || row.status !== 'in_flight' || row.lease_token !== leaseToken || leasedAt + this.leaseTtlMs <= now.getTime()) continue
+          await this.db.outbox.put({ ...row, leased_at: now.toISOString(), updated_at: now.toISOString() })
+          renewed += 1
+        }
+        return renewed
+      })
+    })
+  }
+
   async releaseOutboxLease(eventIds: readonly string[], leaseToken: string): Promise<void> {
     this.db.assertWritable()
-    await this.withLock(async () => {
+    await this.withLock(async (handle) => {
       await this.assertUnlocked()
-      await this.db.transaction('rw', this.db.outbox, async () => {
+      await this.db.transaction('rw', [this.db.meta, this.db.outbox], async () => {
+        await this.assertFenced(handle.token)
         for (const eventId of eventIds) {
           const row = await this.db.outbox.get(eventId)
           if (!row || row.owner_user_id !== this.ownerUserId || row.status !== 'in_flight' || row.lease_token !== leaseToken) continue
@@ -608,9 +529,10 @@ export class LocalEventStore {
 
   async acknowledgeUploaded(eventIds: readonly string[], leaseToken: string, syncedAt = this.now().toISOString()): Promise<void> {
     this.db.assertWritable()
-    await this.withLock(async () => {
+    await this.withLock(async (handle) => {
       await this.assertUnlocked()
-      await this.db.transaction('rw', [this.db.events, this.db.outbox, this.db.receipts, this.db.quarantine], async () => {
+      await this.db.transaction('rw', [this.db.events, this.db.outbox, this.db.receipts, this.db.quarantine, this.db.meta], async () => {
+        await this.assertFenced(handle.token)
         for (const eventId of eventIds) {
           const row = await this.db.outbox.get(eventId)
           if (!row || row.owner_user_id !== this.ownerUserId || row.status !== 'in_flight' || row.lease_token !== leaseToken) continue
@@ -625,8 +547,9 @@ export class LocalEventStore {
 
   async lockAccount(): Promise<void> {
     this.db.assertWritable()
-    await this.withLock(async () => {
+    await this.withLock(async (handle) => {
       await this.db.transaction('rw', this.db.meta, async () => {
+        await this.assertFenced(handle.token)
         const record = await this.db.meta.get(identityKey)
         if (record?.value.kind !== 'identity') throw new Error('Missing account identity')
         await this.db.meta.put({ ...record, value: { ...record.value, locked: true } })
@@ -638,8 +561,9 @@ export class LocalEventStore {
   // local module deliberately performs no network request and cannot self-unlock.
   async unlockAccount(verifiedAt: string): Promise<void> {
     this.db.assertWritable()
-    await this.withLock(async () => {
+    await this.withLock(async (handle) => {
       await this.db.transaction('rw', this.db.meta, async () => {
+        await this.assertFenced(handle.token)
         const record = await this.db.meta.get(identityKey)
         if (record?.value.kind !== 'identity') throw new Error('Missing account identity')
         await this.db.meta.put({ ...record, value: { ...record.value, locked: false, last_verified_at: verifiedAt } })
@@ -655,9 +579,10 @@ export class LocalEventStore {
 
   async finalizeImport(runId: string): Promise<void> {
     this.db.assertWritable()
-    await this.withLock(async () => {
+    await this.withLock(async (handle) => {
       await this.assertUnlocked()
-      await this.db.transaction('rw', [this.db.import_runs, this.db.projections], async () => {
+      await this.db.transaction('rw', [this.db.import_runs, this.db.projections, this.db.meta], async () => {
+        await this.assertFenced(handle.token)
         const run = await this.db.import_runs.get(runId)
         if (!run || run.owner_user_id !== this.ownerUserId || run.status !== 'running') throw new Error('Import run is not active')
         const projection = await this.db.projections.get('current')
@@ -669,9 +594,10 @@ export class LocalEventStore {
 
   async markImportInterrupted(runId: string, error: unknown): Promise<void> {
     this.db.assertWritable()
-    await this.withLock(async () => {
+    await this.withLock(async (handle) => {
       await this.assertUnlocked()
-      await this.db.transaction('rw', this.db.import_runs, async () => {
+      await this.db.transaction('rw', [this.db.import_runs, this.db.meta], async () => {
+        await this.assertFenced(handle.token)
         const run = await this.db.import_runs.get(runId)
         if (run?.owner_user_id === this.ownerUserId) {
           await this.db.import_runs.put({ ...run, status: 'interrupted', updated_at: this.now().toISOString(), error: error instanceof Error ? error.message : String(error) })

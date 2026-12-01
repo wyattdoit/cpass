@@ -56,6 +56,17 @@ async function persistedSnapshotEvents(databaseName: string): Promise<{ event_id
 
 
 describe('backup and recovery', () => {
+  it('includes nonconflicting events added after file preflight in the locked final projection', async () => {
+    const json = await backupWithThreeEvents()
+    const store = await openStore()
+    const extra = await hashedCheckpoint('20000000-0000-4000-8000-000000000070', '2026-12-01T00:00:02.000Z', '20000000-0000-4000-8000-000000000071')
+    const backup = new BackupService(store, { faults: { afterPreflight: async () => { await store.appendEvents([extra]) } } })
+    await expect(backup.importBackup(json)).resolves.toMatchObject({ imported: 3, duplicates: 0 })
+    expect(await store.getAllEvents()).toHaveLength(4)
+    expect((await store.getProjection())?.validEvents).toHaveLength(4)
+    expect((await store.db.projections.get('current'))?.event_count).toBe(4)
+  })
+
   it('streams Blob hashing without arrayBuffer and computes the final projection only once', async () => {
     const json = await backupWithThreeEvents()
     const encoded = new TextEncoder().encode(json)

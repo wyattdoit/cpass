@@ -167,15 +167,6 @@ export class LocalLearningDatabase extends Dexie {
         await probeUpgradeBlocked(this.databaseName, LOCAL_DATABASE_VERSION, this.blockedTimeoutMs, this.onBlocked)
       }
       await this.open()
-      const interrupted = await this.import_runs.where('[owner_user_id+status]').equals([this.ownerUserId, 'running']).toArray()
-      if (interrupted.length > 0) {
-        const now = new Date().toISOString()
-        await this.transaction('rw', this.import_runs, async () => {
-          for (const run of interrupted) {
-            await this.import_runs.put({ ...run, status: 'interrupted', updated_at: now, error: 'Import was interrupted; select the same backup file to resume.' })
-          }
-        })
-      }
     } catch (error) {
       this.migrationError = error instanceof Error ? error.message : String(error)
       this.readOnly = true

@@ -2,7 +2,8 @@ import 'fake-indexeddb/auto'
 
 import { describe, expect, it } from 'vitest'
 
-import { createIndexedDBLockAdapter } from '@/data/local/event-store.ts'
+import { createIndexedDBLockAdapter } from '@/data/local/lock.ts'
+import { hashedCheckpoint, openStore } from './helpers.ts'
 
 describe('shared IndexedDB mutex', () => {
   it('serializes independent simulated tabs without a realm-local Map', async () => {
@@ -29,4 +30,33 @@ describe('shared IndexedDB mutex', () => {
     firstTab.close()
     secondTab.close()
   })
+
+  it('fences a paused old holder in the business transaction while only the new holder writes', async () => {
+    const databaseName = 'test-fenced-business-writes'
+    let heartbeatPaused = false
+    const oldLock = createIndexedDBLockAdapter({ databaseName: 'test-fencing-shared-lock', leaseMs: 100, heartbeatMs: 20, shouldHeartbeat: () => !heartbeatPaused })
+    const newLock = createIndexedDBLockAdapter({ databaseName: 'test-fencing-shared-lock', leaseMs: 100, heartbeatMs: 20 })
+    const oldStore = await openStore({ databaseName, lock: oldLock })
+    const newStore = await openStore({ databaseName, lock: newLock })
+    const oldEvent = await hashedCheckpoint('20000000-0000-4000-8000-000000000080', '2026-12-01T00:00:00.000Z')
+    const newEvent = await hashedCheckpoint('20000000-0000-4000-8000-000000000081', '2026-12-01T00:00:01.000Z', '20000000-0000-4000-8000-000000000082')
+    let entered!: () => void
+    let resume!: () => void
+    const oldEntered = new Promise<void>((resolve) => { entered = resolve })
+    const oldGate = new Promise<void>((resolve) => { resume = resolve })
+    const oldWrite = oldStore.runExclusive(async (append) => {
+      entered()
+      await oldGate
+      await append([oldEvent])
+    })
+    await oldEntered
+    heartbeatPaused = true
+    await newStore.appendEvents([newEvent])
+    resume()
+    await expect(oldWrite).rejects.toThrow('fenced')
+    expect((await newStore.getAllEvents()).map((event) => event.event_id)).toEqual([newEvent.event_id])
+    expect(await newStore.db.quarantine.count()).toBe(0)
+    oldLock.close()
+    newLock.close()
+  }, 3000)
 })

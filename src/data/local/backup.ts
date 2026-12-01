@@ -4,7 +4,6 @@ import { bytesToHex } from '@noble/hashes/utils.js'
 import { canonicalJson, hashableEvent, verifyEventHash } from '@/domain/canonical.ts'
 import type { StudyEvent } from '@/domain/events.ts'
 import { projectEvents } from '@/domain/projection.ts'
-import type { Projection } from '@/domain/projection.ts'
 
 import type { LocalEventStore } from './event-store.ts'
 import { BackupSchema, MAX_IMPORT_BYTES } from './schema.ts'
@@ -21,8 +20,6 @@ export interface ImportPreflight {
   from: string | null
   to: string | null
   events: StudyEvent[]
-  finalProjection: Projection
-  finalEventCount: number
 }
 
 export interface ImportResult {
@@ -182,10 +179,6 @@ export class BackupService {
     const unique = [...fileById.values()]
     const fresh = unique.filter((event) => !localById.has(event.event_id))
     const times = unique.map((event) => event.client_at).sort()
-    const finalProjection = await projectEvents([...local, ...fresh])
-    if (finalProjection.invalidEventIds.length > 0 || finalProjection.conflictingEventIds.length > 0) {
-      throw new BackupPreflightError('Complete imported event set cannot produce a valid projection')
-    }
     return {
       fileHash: source.fileHash,
       byteLength: source.byteLength,
@@ -195,8 +188,6 @@ export class BackupService {
       from: times[0] ?? null,
       to: times.at(-1) ?? null,
       events: unique,
-      finalProjection,
-      finalEventCount: local.length + fresh.length,
     }
   }
 
@@ -206,7 +197,7 @@ export class BackupService {
     await this.faults?.afterPreflight?.()
     let markerRunId: string | null = null
     try {
-      const progress = await this.store.runImportExclusive(async (appendEvents) => {
+      const progress = await this.store.runImportExclusive(async (appendEvents, control) => {
         // The second complete local conflict check, marker creation and every
         // batch are one non-reentrant lock critical section. Normal appendEvents
         // cannot interleave, and the restricted closure never reacquires the lock.
@@ -224,6 +215,13 @@ export class BackupService {
         })
         if (concurrentConflicts.length > 0) throw new BackupPreflightError(`Local data changed during preflight with content conflicts: ${concurrentConflicts.map((event) => event.event_id).join(', ')}`)
         const fresh = preflight.events.filter((event) => !existingIds.has(event.event_id))
+        // The sole final projection is based on this locked, latest full local
+        // snapshot, including nonconflicting writes committed after file parsing.
+        const finalProjection = await projectEvents([...localAtStart, ...fresh])
+        if (finalProjection.invalidEventIds.length > 0 || finalProjection.conflictingEventIds.length > 0) {
+          throw new BackupPreflightError('Complete imported event set cannot produce a valid projection')
+        }
+        const finalEventCount = localAtStart.length + fresh.length
         const runId = active?.run_id ?? (fresh.length > 0 ? globalThis.crypto.randomUUID() : null)
         markerRunId = runId
         if (runId === null) {
@@ -231,23 +229,21 @@ export class BackupService {
         }
 
         const now = this.now().toISOString()
-        await this.store.db.transaction('rw', this.store.db.import_runs, async () => {
-          const current = await this.store.db.import_runs.get(runId)
-          const run: ImportRunRecord = {
-            owner_user_id: this.store.ownerUserId,
-            run_id: runId,
-            file_hash: preflight.fileHash,
-            status: 'running',
-            total_events: preflight.eventCount,
-            imported_events: preflight.eventCount - fresh.length,
-            completed_batches: current?.completed_batches ?? 0,
-            started_at: current?.started_at ?? now,
-            updated_at: now,
-            completed_at: null,
-            error: null,
-          }
-          await this.store.db.import_runs.put(run)
-        })
+        const current = await this.store.db.import_runs.get(runId)
+        const run: ImportRunRecord = {
+          owner_user_id: this.store.ownerUserId,
+          run_id: runId,
+          file_hash: preflight.fileHash,
+          status: 'running',
+          total_events: preflight.eventCount,
+          imported_events: preflight.eventCount - fresh.length,
+          completed_batches: current?.completed_batches ?? 0,
+          started_at: current?.started_at ?? now,
+          updated_at: now,
+          completed_at: null,
+          error: null,
+        }
+        await control.writeRun(run)
 
         let completed = 0
         for (let offset = 0; offset < fresh.length; offset += this.batchSize) {
@@ -257,8 +253,8 @@ export class BackupService {
             source: 'import',
             enqueue: true,
             importProgress: { runId, importedEvents: preflight.eventCount - fresh.length + offset + batch.length, completedBatches: completed },
-            precomputedProjection: preflight.finalProjection,
-            finalEventCount: preflight.finalEventCount,
+            precomputedProjection: finalProjection,
+            finalEventCount,
           })
           await this.faults?.afterBatch?.(completed)
         }
@@ -267,8 +263,8 @@ export class BackupService {
             source: 'import',
             enqueue: true,
             importProgress: { runId, importedEvents: preflight.eventCount, completedBatches: 0 },
-            precomputedProjection: preflight.finalProjection,
-            finalEventCount: preflight.finalEventCount,
+            precomputedProjection: finalProjection,
+            finalEventCount,
           })
         }
         return {
