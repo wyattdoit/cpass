@@ -9,3 +9,12 @@ export const ContentHashSchema = z.string().regex(/^[0-9a-f]{64}$/, '必须是 6
 export const MAX_SUBJECTIVE_ANSWER_CODE_POINTS = 5000
 export const MAX_SESSION_QUESTIONS = 100
 export const MAX_EVENT_UTF8_BYTES = 4 * 1024 * 1024
+
+export function safeSum(values: Iterable<number>): number {
+  let total = 0
+  for (const value of values) {
+    if (!Number.isSafeInteger(value) || !Number.isSafeInteger(total + value)) throw new RangeError('Safe integer aggregate overflow')
+    total += value
+  }
+  return total
+}

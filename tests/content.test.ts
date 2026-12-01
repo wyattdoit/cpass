@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
 
 import { StudyEventSchema } from '@/domain/events'
+import { buildSyntheticSessionEvent, validateSyntheticSessionLimit } from '@/domain/session-limits'
+
 import {
   ChapterSourceSchema,
   ExamConfigSchema,
@@ -11,7 +13,6 @@ import {
   QuestionSchema,
   SubjectFileSchema,
   SUBJECT_IDS,
-  buildSyntheticSessionEvent,
   canonicalizeMultipleChoiceAnswer,
   countUnicodeCodePoints,
   isSafeBankFileName,
@@ -20,7 +21,6 @@ import {
   repeatCodePoints,
   utf8ByteLength,
   validateContentBundle,
-  validateSyntheticSessionLimit,
 } from '@/domain/content'
 import type {
   ChapterSource,

@@ -50,12 +50,12 @@ export const AnswerSchema = z.union([
 export type AttemptAnswer = z.infer<typeof AnswerSchema>
 
 const questionSnapshot = {
-  question_version: z.number().int().positive(),
+  question_version: z.number().refine(Number.isSafeInteger).positive(),
   content_hash: ContentHashSchema,
   subject_id: SubjectIdSchema,
   chapter_id: UuidSchema,
   question_type: QuestionTypeSchema,
-  max_score: z.number().int().positive(),
+  max_score: z.number().refine(Number.isSafeInteger).positive(),
 }
 
 export const AttemptSubmittedPayloadSchema = z.object({
@@ -65,8 +65,8 @@ export const AttemptSubmittedPayloadSchema = z.object({
   mode: z.enum(['practice', 'exam']),
   answer: AnswerSchema,
   correct: z.boolean().nullable(),
-  score: z.number().int().nonnegative(),
-  duration_ms: z.number().int().nonnegative(),
+  score: z.number().refine(Number.isSafeInteger).nonnegative(),
+  duration_ms: z.number().refine(Number.isSafeInteger).nonnegative(),
 }).strict().superRefine((payload, context) => {
   const matches = payload.question_type === 'single_choice'
     ? 'selected_option' in payload.answer
@@ -83,11 +83,11 @@ export const AttemptSubmittedPayloadSchema = z.object({
   if ('selected_options' in payload.answer && payload.answer.selected_options.length === 0) context.addIssue({ code: 'custom', message: 'empty multiple-choice selections are unanswered and cannot create attempts' })
 })
 
-export const RubricResultSchema = z.object({ rubric_id: z.string().min(1), score: z.number().int().nonnegative() }).strict()
+export const RubricResultSchema = z.object({ rubric_id: z.string().min(1), score: z.number().refine(Number.isSafeInteger).nonnegative() }).strict()
 export const AttemptSelfGradedPayloadSchema = z.object({
   attempt_id: UuidSchema,
-  self_score: z.number().int().nonnegative(),
-  max_score: z.number().int().positive(),
+  self_score: z.number().refine(Number.isSafeInteger).nonnegative(),
+  max_score: z.number().refine(Number.isSafeInteger).positive(),
   rubric_results: z.array(RubricResultSchema).max(100),
 }).strict().superRefine((payload, context) => {
   if (payload.self_score > payload.max_score) context.addIssue({ code: 'custom', message: 'self_score cannot exceed max_score' })
@@ -99,9 +99,9 @@ export const AttemptSelfGradedPayloadSchema = z.object({
 
 const sessionQuestion = {
   question_id: UuidSchema,
-  version: z.number().int().positive(),
+  version: z.number().refine(Number.isSafeInteger).positive(),
   content_hash: ContentHashSchema,
-  duration_ms: z.number().int().nonnegative(),
+  duration_ms: z.number().refine(Number.isSafeInteger).nonnegative(),
 }
 
 export const CheckpointQuestionSchema = z.object({
@@ -112,10 +112,10 @@ export const CheckpointQuestionSchema = z.object({
 const sessionBase = {
   bank_release: ContentHashSchema,
   subject_id: SubjectIdSchema,
-  position: z.number().int().nonnegative(),
+  position: z.number().refine(Number.isSafeInteger).nonnegative(),
   mode: z.enum(['practice', 'exam']),
   exam_id: UuidSchema.nullable(),
-  config_version: z.number().int().positive().nullable(),
+  config_version: z.number().refine(Number.isSafeInteger).positive().nullable(),
 }
 
 function validateSessionMode(payload: { mode: 'practice' | 'exam'; exam_id: string | null; config_version: number | null }, context: z.RefinementCtx): void {
@@ -132,7 +132,7 @@ export const SessionCheckpointedPayloadSchema = z.object({
   ...sessionBase,
   questions: z.array(CheckpointQuestionSchema).min(1).max(MAX_SESSION_QUESTIONS),
   checkpoint_client_at: UtcMillisecondSchema,
-  remaining_ms: z.number().int().nonnegative(),
+  remaining_ms: z.number().refine(Number.isSafeInteger).nonnegative(),
 }).strict().superRefine((payload, context) => {
   if (payload.position >= payload.questions.length) context.addIssue({ code: 'custom', message: 'position must reference a session question' })
   validateSessionMode(payload, context)
@@ -161,7 +161,7 @@ export const SessionFinalizedPayloadSchema = z.object({
 
 export const FavoriteChangedPayloadSchema = z.object({
   favorite: z.boolean(),
-  question_version: z.number().int().positive(),
+  question_version: z.number().refine(Number.isSafeInteger).positive(),
   content_hash: ContentHashSchema,
 }).strict()
 
@@ -170,9 +170,9 @@ export const PlanChangedPayloadSchema = z.object({
   plan_id: UuidSchema,
   exam_date: z.iso.date(),
   subject_ids: z.array(SubjectIdSchema).min(1),
-  daily_new_questions: z.number().int().nonnegative(),
-  daily_review_questions: z.number().int().nonnegative(),
-  plan_version: z.number().int().positive(),
+  daily_new_questions: z.number().refine(Number.isSafeInteger).nonnegative(),
+  daily_review_questions: z.number().refine(Number.isSafeInteger).nonnegative(),
+  plan_version: z.number().refine(Number.isSafeInteger).positive(),
   exam_schedule: z.array(ExamScheduleSchema),
 }).strict()
 

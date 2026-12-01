@@ -1,4 +1,6 @@
 import type { QuestionType } from './content'
+import { safeSum } from './primitives'
+
 import type { AttemptAnswer } from './events'
 
 export interface GradeResult {
@@ -26,9 +28,9 @@ export function gradeAttempt(attempt: AttemptToGrade, key: { answer: string | re
 }
 
 export function gradeSelfAssessment(maxScore: number, score: number, rubricResults: readonly { rubric_id?: string; score: number }[]): { score: number; ratio: number } {
-  if (!Number.isInteger(maxScore) || maxScore <= 0 || !Number.isInteger(score) || score < 0 || score > maxScore) throw new RangeError('Invalid self assessment')
-  const total = rubricResults.reduce((sum, item) => sum + item.score, 0)
-  if (rubricResults.some((item) => !Number.isInteger(item.score) || item.score < 0) || total > maxScore) throw new RangeError('Invalid rubric results')
+  if (!Number.isSafeInteger(maxScore) || maxScore <= 0 || !Number.isSafeInteger(score) || score < 0 || score > maxScore) throw new RangeError('Invalid self assessment')
+  const total = safeSum(rubricResults.map((item) => item.score))
+  if (rubricResults.some((item) => !Number.isSafeInteger(item.score) || item.score < 0) || total > maxScore) throw new RangeError('Invalid rubric results')
   return { score, ratio: score / maxScore }
 }
 
@@ -63,8 +65,8 @@ export function gradeExam(items: readonly ExamGradeItem[]): ExamGrade {
     if (item.question_type === 'subjective') {
       pending += 1
     } else {
-      score += gradeAttempt({ question_type: item.question_type, max_score: item.max_score, answer: item.answer as AttemptAnswer }, { answer: item.correct_answer ?? (item.question_type === 'single_choice' ? '' : []) }).score
+      score = safeSum([score, gradeAttempt({ question_type: item.question_type, max_score: item.max_score, answer: item.answer as AttemptAnswer }, { answer: item.correct_answer ?? (item.question_type === 'single_choice' ? '' : []) }).score])
     }
   }
-  return { score, max_score: items.reduce((sum, item) => sum + item.max_score, 0), answered, unanswered, pending_self_grading: pending }
+  return { score, max_score: safeSum(items.map((item) => item.max_score)), answered, unanswered, pending_self_grading: pending }
 }

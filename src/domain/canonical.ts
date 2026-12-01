@@ -35,7 +35,7 @@ function normalize(value: unknown, seen: Set<object>): unknown {
     const prototype: unknown = Object.getPrototypeOf(value)
     if (prototype !== Object.prototype && prototype !== null) throw new TypeError('Canonical JSON only accepts plain objects')
     if (Object.getOwnPropertySymbols(value).length > 0) throw new TypeError('Canonical JSON rejects symbol keys')
-    const output: Record<string, unknown> = {}
+    const output = Object.create(null) as Record<string, unknown>
     for (const key of Object.keys(value).sort(compareCodeUnits)) {
       const item = (value as Record<string, unknown>)[key]
       if (item === undefined) throw new TypeError('Canonical JSON rejects undefined object properties')

@@ -1,4 +1,4 @@
-import type { StudyEvent } from './events'
+import { safeSum } from './primitives'
 import { projectEvents } from './projection'
 
 const dayFormatter = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' })
@@ -32,8 +32,8 @@ export interface StudyStats {
   study_days: string[]
 }
 
-export function computeStats(events: readonly StudyEvent[], currentQuestionIds: readonly string[]): StudyStats {
-  const projection = projectEvents(events)
+export async function computeStats(events: readonly unknown[], currentQuestionIds: readonly string[]): Promise<StudyStats> {
+  const projection = await projectEvents(events)
   const attempts = projection.effectiveAttempts
   const current = new Set(currentQuestionIds)
   const historical = new Set(attempts.map((attempt) => attempt.aggregate_id))
@@ -41,10 +41,10 @@ export function computeStats(events: readonly StudyEvent[], currentQuestionIds: 
   const objective = attempts.filter((attempt) => attempt.payload.question_type !== 'subjective')
   const objectiveCorrect = objective.filter((attempt) => attempt.payload.correct === true).length
   const gradedSubjective = attempts.filter((attempt) => attempt.payload.question_type === 'subjective' && projection.latestSelfGrades[attempt.event_id])
-  const selfScore = gradedSubjective.reduce((sum, attempt) => sum + (projection.latestSelfGrades[attempt.event_id]?.payload.self_score ?? 0), 0)
-  const selfMax = gradedSubjective.reduce((sum, attempt) => sum + attempt.payload.max_score, 0)
+  const selfScore = safeSum(gradedSubjective.map((attempt) => projection.latestSelfGrades[attempt.event_id]?.payload.self_score ?? 0))
+  const selfMax = safeSum(gradedSubjective.map((attempt) => attempt.payload.max_score))
   const pending = attempts.filter((attempt) => attempt.payload.question_type === 'subjective' && !projection.latestSelfGrades[attempt.event_id]).length
-  const duration = attempts.reduce((sum, attempt) => sum + Math.min(attempt.payload.duration_ms, attempt.payload.question_type === 'subjective' ? 60 * 60_000 : 15 * 60_000), 0)
+  const duration = safeSum(attempts.map((attempt) => Math.min(attempt.payload.duration_ms, attempt.payload.question_type === 'subjective' ? 60 * 60_000 : 15 * 60_000)))
   const studyDays = [...new Set(attempts.map((attempt) => shanghaiDate(attempt.client_at)))].sort()
   const mastered = currentQuestionIds.filter((id) => projection.questions[id]?.mastery === 'mastered')
   const unmastered = currentQuestionIds.filter((id) => projection.questions[id]?.mastery === 'unmastered')
@@ -69,8 +69,8 @@ export function computeStats(events: readonly StudyEvent[], currentQuestionIds: 
   }
 }
 
-export function studyStreak(events: readonly StudyEvent[], throughDate: string): number {
-  const days = new Set(computeStats(events, []).study_days)
+export async function studyStreak(events: readonly unknown[], throughDate: string): Promise<number> {
+  const days = new Set((await computeStats(events, [])).study_days)
   let streak = 0
   let cursor = throughDate
   while (days.has(cursor)) {
@@ -87,15 +87,15 @@ export interface DailyTrend {
   duration_ms: number
 }
 
-export function weeklyTrend(events: readonly StudyEvent[], throughDate: string): DailyTrend[] {
-  const attempts = projectEvents(events).effectiveAttempts
+export async function weeklyTrend(events: readonly unknown[], throughDate: string): Promise<DailyTrend[]> {
+  const attempts = (await projectEvents(events)).effectiveAttempts
   return Array.from({ length: 7 }, (_, index) => addDays(throughDate, index - 6)).map((date) => {
     const daily = attempts.filter((attempt) => shanghaiDate(attempt.client_at) === date)
     return {
       date,
       attempts: daily.length,
       objective_correct: daily.filter((attempt) => attempt.payload.correct === true).length,
-      duration_ms: daily.reduce((sum, attempt) => sum + Math.min(attempt.payload.duration_ms, attempt.payload.question_type === 'subjective' ? 3_600_000 : 900_000), 0),
+      duration_ms: safeSum(daily.map((attempt) => Math.min(attempt.payload.duration_ms, attempt.payload.question_type === 'subjective' ? 3_600_000 : 900_000))),
     }
   })
 }

@@ -1,5 +1,7 @@
 import type { Question } from '@/domain/content'
-import type { AttemptSubmittedEvent, SessionCheckpointedEvent, SessionFinalizedEvent } from '@/domain/events'
+import { createEvent } from '@/domain/events'
+import type { AttemptSubmittedEvent, NewStudyEvent, SessionCheckpointedEvent, SessionFinalizedEvent, StudyEvent } from '@/domain/events'
+
 
 export const ids = {
   user: '10000000-0000-4000-8000-000000000001',
@@ -51,9 +53,9 @@ export function finalized(overrides: Record<string, unknown> = {}): SessionFinal
   return {
     ...base,
     event_id: '10000000-0000-4000-8000-000000000010',
+    aggregate_id: ids.session,
     ...eventOverrides,
     event_type: 'session.finalized',
-    aggregate_id: ids.session,
     payload: {
       bank_release: 'b'.repeat(64),
       subject_id: 'accounting',
@@ -74,9 +76,9 @@ export function checkpoint(overrides: Record<string, unknown> = {}): SessionChec
   return {
     ...base,
     event_id: '10000000-0000-4000-8000-000000000020',
+    aggregate_id: ids.session,
     ...eventOverrides,
     event_type: 'session.checkpointed',
-    aggregate_id: ids.session,
     payload: {
       bank_release: 'b'.repeat(64),
       subject_id: 'accounting',
@@ -91,6 +93,13 @@ export function checkpoint(overrides: Record<string, unknown> = {}): SessionChec
     },
   } as SessionCheckpointedEvent
 }
+
+export async function withValidHash<T extends StudyEvent>(event: T): Promise<T> {
+  const input = Object.fromEntries(Object.entries(event).filter(([key]) => key !== 'event_hash' && key !== 'server_at')) as NewStudyEvent
+  return await createEvent(input) as T
+}
+
+export const withValidHashes = async <T extends StudyEvent>(events: readonly T[]): Promise<T[]> => await Promise.all(events.map((event) => withValidHash(event)))
 
 export const question: Question = {
   id: ids.question,

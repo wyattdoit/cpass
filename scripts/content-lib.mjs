@@ -10,8 +10,8 @@ import {
   MAX_SUBJECTIVE_ANSWER_CODE_POINTS,
   isSafeRelativeAssetPath,
   validateContentBundle,
-  validateSyntheticSessionLimit,
 } from '../src/domain/content.ts'
+import { validateSyntheticSessionLimit } from '../src/domain/session-limits.ts'
 
 export function readJson(path) {
   const raw = readFileSync(path, 'utf8')

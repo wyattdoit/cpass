@@ -1,4 +1,4 @@
-import { canonicalJson, compareCodeUnits, hashableEvent } from './canonical'
+import { canonicalJson, compareCodeUnits, hashableEvent, verifyEventHash } from './canonical'
 import {
   StudyEventSchema,
 } from './events'
@@ -56,17 +56,41 @@ function latest<T extends StudyEvent>(events: readonly T[]): T | undefined {
   return [...events].sort(compareBusinessOrder).at(-1)
 }
 
-export function projectEvents(input: readonly StudyEvent[]): Projection {
-  const parsed = input.map((event) => ({ event, result: StudyEventSchema.safeParse(event) }))
-  const invalidEventIds = [...new Set(parsed.filter((item) => !item.result.success).map((item) => item.event.event_id))].sort(compareCodeUnits)
+export async function projectEvents(input: readonly unknown[]): Promise<Projection> {
+  const verified: StudyEvent[] = []
+  const invalidEventIds: string[] = []
+  for (const [index, value] of input.entries()) {
+    const result = StudyEventSchema.safeParse(value)
+    if (!result.success) {
+      invalidEventIds.push(`invalid-index-${index}`)
+      continue
+    }
+    if (!await verifyEventHash(result.data)) invalidEventIds.push(result.data.event_id)
+    else verified.push(result.data)
+  }
+  return buildProjection(verified, invalidEventIds)
+}
+
+/** Synchronous projection for events already schema- and hash-verified at ingest. */
+export function projectVerifiedEvents(input: readonly unknown[]): Projection {
+  const verified: StudyEvent[] = []
+  const invalidEventIds: string[] = []
+  for (const [index, value] of input.entries()) {
+    const result = StudyEventSchema.safeParse(value)
+    if (result.success) verified.push(result.data)
+    else invalidEventIds.push(`invalid-index-${index}`)
+  }
+  return buildProjection(verified, invalidEventIds)
+}
+
+function buildProjection(events: readonly StudyEvent[], invalidEventIds: string[]): Projection {
   const byId = new Map<string, { event: StudyEvent; canonical: string }>()
   const conflicting = new Set<string>()
-  for (const item of parsed) {
-    if (!item.result.success) continue
-    const canonical = canonicalJson(hashableEvent(item.result.data))
-    const previous = byId.get(item.event.event_id)
-    if (previous && previous.canonical !== canonical) conflicting.add(item.event.event_id)
-    else if (!previous || canonicalJson(item.result.data) < canonicalJson(previous.event)) byId.set(item.event.event_id, { event: item.result.data, canonical })
+  for (const event of events) {
+    const canonical = canonicalJson(hashableEvent(event))
+    const previous = byId.get(event.event_id)
+    if (previous && previous.canonical !== canonical) conflicting.add(event.event_id)
+    else if (!previous || canonicalJson(event) < canonicalJson(previous.event)) byId.set(event.event_id, { event, canonical })
   }
   const conflictingEventIds = [...conflicting].sort(compareCodeUnits)
   const validEvents = [...byId.values()].filter((item) => !conflicting.has(item.event.event_id)).map((item) => item.event).sort(compareBusinessOrder)
@@ -88,6 +112,7 @@ export function projectEvents(input: readonly StudyEvent[]): Projection {
       && attempt.aggregate_id === question.question_id
       && attempt.payload.question_version === question.version
       && attempt.payload.content_hash === question.content_hash
+      && attempt.payload.duration_ms === question.duration_ms
       && canonicalJson(attempt.payload.answer) === canonicalJson(question.answer.status === 'answered' ? question.answer.answer : null)
   }
   function isEffectiveExamAttempt(attempt: AttemptSubmittedEvent): boolean {
@@ -134,9 +159,15 @@ export function projectEvents(input: readonly StudyEvent[]): Projection {
   }
 
   const sessions: Record<string, SessionProjection> = {}
+  const latestCheckpoints = new Map<string, SessionCheckpointedEvent>()
+  for (const event of validEvents) {
+    if (event.event_type !== 'session.checkpointed') continue
+    const previous = latestCheckpoints.get(event.aggregate_id)
+    if (!previous || compareBusinessOrder(event, previous) > 0) latestCheckpoints.set(event.aggregate_id, event)
+  }
   const sessionIds = new Set(validEvents.filter((event) => event.event_type.startsWith('session.')).map((event) => event.aggregate_id))
   for (const sessionId of sessionIds) {
-    const checkpoint = latest(validEvents.filter((event): event is SessionCheckpointedEvent => event.event_type === 'session.checkpointed' && event.aggregate_id === sessionId))
+    const checkpoint = latestCheckpoints.get(sessionId)
     const final = selectedFinals.get(sessionId)
     if (final) {
       const all = finalBySession.get(sessionId) ?? []

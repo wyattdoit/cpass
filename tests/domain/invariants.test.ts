@@ -1,6 +1,6 @@
 import { canonicalJson } from '@/domain/canonical'
 import { StudyEventSchema } from '@/domain/events'
-import { projectEvents } from '@/domain/projection'
+import { projectVerifiedEvents } from '@/domain/projection'
 import { checkpoint, finalized, ids, submitted } from './fixtures'
 
 describe('event invariant counterexamples', () => {
@@ -9,12 +9,12 @@ describe('event invariant counterexamples', () => {
     const tampered = submitted({ payload: { score: 0, correct: false } })
     expect(canonicalJson(original)).not.toBe(canonicalJson(tampered))
     for (const events of [[original, tampered], [tampered, original]]) {
-      const projection = projectEvents(events)
+      const projection = projectVerifiedEvents(events)
       expect(projection.effectiveAttempts).toEqual([])
       expect(projection.conflictingEventIds).toEqual([ids.attempt])
       expect(projection.validEvents).toEqual([])
     }
-    const duplicate = projectEvents([original, structuredClone(original)])
+    const duplicate = projectVerifiedEvents([original, structuredClone(original)])
     expect(duplicate.conflictingEventIds).toEqual([])
     expect(duplicate.effectiveAttempts).toHaveLength(1)
   })
@@ -22,9 +22,9 @@ describe('event invariant counterexamples', () => {
   it('deduplicates local/server copies using only hashable content', () => {
     const local = submitted()
     const server = { ...structuredClone(local), event_hash: 'f'.repeat(64), server_at: '2026-12-01 08:00:00.123456+00' }
-    expect(projectEvents([local, server])).toEqual(projectEvents([server, local]))
+    expect(projectVerifiedEvents([local, server])).toEqual(projectVerifiedEvents([server, local]))
     for (const events of [[local, server], [server, local]]) {
-      const projection = projectEvents(events)
+      const projection = projectVerifiedEvents(events)
       expect(projection.conflictingEventIds).toEqual([])
       expect(projection.validEvents).toHaveLength(1)
       expect(projection.effectiveAttempts).toHaveLength(1)
@@ -59,17 +59,17 @@ describe('event invariant counterexamples', () => {
       { payload: { session_id: ids.session, mode: 'exam', content_hash: 'b'.repeat(64) } },
     ]) {
       const wrong = submitted(mismatch)
-      expect(projectEvents([wrong, final]).effectiveAttempts, JSON.stringify(mismatch)).toEqual([])
+      expect(projectVerifiedEvents([wrong, final]).effectiveAttempts, JSON.stringify(mismatch)).toEqual([])
     }
-    expect(projectEvents([attempt, final]).effectiveAttempts.map((event) => event.event_id)).toEqual([ids.attempt])
+    expect(projectVerifiedEvents([attempt, final]).effectiveAttempts.map((event) => event.event_id)).toEqual([ids.attempt])
   })
 
   it('ignores self grades with wrong aggregate or max score', () => {
     const attempt = submitted({ payload: { question_type: 'subjective', answer: { text: 'answer' }, correct: null, score: 0 } })
     const grade = { ...attempt, event_id: ids.device, event_type: 'attempt.self_graded' as const, payload: { attempt_id: ids.attempt, self_score: 10, max_score: 10, rubric_results: [] } }
-    expect(projectEvents([attempt, grade]).latestSelfGrades[ids.attempt]).toBeDefined()
-    expect(projectEvents([attempt, { ...grade, aggregate_id: ids.session }]).latestSelfGrades[ids.attempt]).toBeUndefined()
-    expect(projectEvents([attempt, { ...grade, payload: { ...grade.payload, max_score: 20 } }]).latestSelfGrades[ids.attempt]).toBeUndefined()
+    expect(projectVerifiedEvents([attempt, grade]).latestSelfGrades[ids.attempt]).toBeDefined()
+    expect(projectVerifiedEvents([attempt, { ...grade, aggregate_id: ids.session }]).latestSelfGrades[ids.attempt]).toBeUndefined()
+    expect(projectVerifiedEvents([attempt, { ...grade, payload: { ...grade.payload, max_score: 20 } }]).latestSelfGrades[ids.attempt]).toBeUndefined()
   })
 
   it('allows practice attempts to reference a practice session but requires exam linkage', () => {
