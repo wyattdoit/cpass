@@ -1,4 +1,6 @@
 import type { Question } from '@/domain/content'
+import { projectEvents } from '@/domain/projection'
+
 import { createEvent } from '@/domain/events'
 import type { AttemptSubmittedEvent, NewStudyEvent, SessionCheckpointedEvent, SessionFinalizedEvent, StudyEvent } from '@/domain/events'
 
@@ -100,6 +102,11 @@ export async function withValidHash<T extends StudyEvent>(event: T): Promise<T> 
 }
 
 export const withValidHashes = async <T extends StudyEvent>(events: readonly T[]): Promise<T[]> => await Promise.all(events.map((event) => withValidHash(event)))
+
+export async function projectFixtures(events: readonly StudyEvent[]) {
+  const hashed = await Promise.all(events.map(async (event) => await withValidHash(event)))
+  return await projectEvents(hashed)
+}
 
 export const question: Question = {
   id: ids.question,

@@ -71,18 +71,6 @@ export async function projectEvents(input: readonly unknown[]): Promise<Projecti
   return buildProjection(verified, invalidEventIds)
 }
 
-/** Synchronous projection for events already schema- and hash-verified at ingest. */
-export function projectVerifiedEvents(input: readonly unknown[]): Projection {
-  const verified: StudyEvent[] = []
-  const invalidEventIds: string[] = []
-  for (const [index, value] of input.entries()) {
-    const result = StudyEventSchema.safeParse(value)
-    if (result.success) verified.push(result.data)
-    else invalidEventIds.push(`invalid-index-${index}`)
-  }
-  return buildProjection(verified, invalidEventIds)
-}
-
 function buildProjection(events: readonly StudyEvent[], invalidEventIds: string[]): Projection {
   const byId = new Map<string, { event: StudyEvent; canonical: string }>()
   const conflicting = new Set<string>()

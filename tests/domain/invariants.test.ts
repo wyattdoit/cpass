@@ -1,30 +1,29 @@
 import { canonicalJson } from '@/domain/canonical'
 import { StudyEventSchema } from '@/domain/events'
-import { projectVerifiedEvents } from '@/domain/projection'
-import { checkpoint, finalized, ids, submitted } from './fixtures'
+import { checkpoint, finalized, ids, submitted, projectFixtures } from './fixtures'
 
 describe('event invariant counterexamples', () => {
-  it('quarantines every conflicting variant of an event id in either arrival order', () => {
+  it('quarantines every conflicting variant of an event id in either arrival order', async () => {
     const original = submitted()
     const tampered = submitted({ payload: { score: 0, correct: false } })
     expect(canonicalJson(original)).not.toBe(canonicalJson(tampered))
     for (const events of [[original, tampered], [tampered, original]]) {
-      const projection = projectVerifiedEvents(events)
+      const projection = await projectFixtures(events)
       expect(projection.effectiveAttempts).toEqual([])
       expect(projection.conflictingEventIds).toEqual([ids.attempt])
       expect(projection.validEvents).toEqual([])
     }
-    const duplicate = projectVerifiedEvents([original, structuredClone(original)])
+    const duplicate = await projectFixtures([original, structuredClone(original)])
     expect(duplicate.conflictingEventIds).toEqual([])
     expect(duplicate.effectiveAttempts).toHaveLength(1)
   })
 
-  it('deduplicates local/server copies using only hashable content', () => {
+  it('deduplicates local/server copies using only hashable content', async () => {
     const local = submitted()
     const server = { ...structuredClone(local), event_hash: 'f'.repeat(64), server_at: '2026-12-01 08:00:00.123456+00' }
-    expect(projectVerifiedEvents([local, server])).toEqual(projectVerifiedEvents([server, local]))
+    expect(await projectFixtures([local, server])).toEqual(await projectFixtures([server, local]))
     for (const events of [[local, server], [server, local]]) {
-      const projection = projectVerifiedEvents(events)
+      const projection = await projectFixtures(events)
       expect(projection.conflictingEventIds).toEqual([])
       expect(projection.validEvents).toHaveLength(1)
       expect(projection.effectiveAttempts).toHaveLength(1)
@@ -47,9 +46,9 @@ describe('event invariant counterexamples', () => {
     expect(StudyEventSchema.safeParse(finalized({ payload: { questions: [{ ...q, answer: { status: 'unanswered' } }, { ...q, answer: { status: 'unanswered' } }] } })).success).toBe(false)
   })
 
-  it('requires final answer snapshots and all attempt identity fields before counting', () => {
+  it('requires final answer snapshots and all attempt identity fields before counting', async () => {
     const final = finalized()
-    const answered = final.event_type === 'session.finalized' ? final.payload.questions[0]?.answer : null
+    const answered = final.payload.questions[0]?.answer
     expect(StudyEventSchema.safeParse(finalized({ payload: { questions: [{ ...final.payload.questions[0], answer: { status: 'answered', attempt_id: ids.attempt } }] } })).success).toBe(false)
     expect(answered).toMatchObject({ answer: { selected_option: 'A' } })
     const attempt = submitted({ payload: { session_id: ids.session, mode: 'exam' } })
@@ -59,17 +58,17 @@ describe('event invariant counterexamples', () => {
       { payload: { session_id: ids.session, mode: 'exam', content_hash: 'b'.repeat(64) } },
     ]) {
       const wrong = submitted(mismatch)
-      expect(projectVerifiedEvents([wrong, final]).effectiveAttempts, JSON.stringify(mismatch)).toEqual([])
+      expect((await projectFixtures([wrong, final])).effectiveAttempts, JSON.stringify(mismatch)).toEqual([])
     }
-    expect(projectVerifiedEvents([attempt, final]).effectiveAttempts.map((event) => event.event_id)).toEqual([ids.attempt])
+    expect((await projectFixtures([attempt, final])).effectiveAttempts.map((event) => event.event_id)).toEqual([ids.attempt])
   })
 
-  it('ignores self grades with wrong aggregate or max score', () => {
+  it('ignores self grades with wrong aggregate or max score', async () => {
     const attempt = submitted({ payload: { question_type: 'subjective', answer: { text: 'answer' }, correct: null, score: 0 } })
     const grade = { ...attempt, event_id: ids.device, event_type: 'attempt.self_graded' as const, payload: { attempt_id: ids.attempt, self_score: 10, max_score: 10, rubric_results: [] } }
-    expect(projectVerifiedEvents([attempt, grade]).latestSelfGrades[ids.attempt]).toBeDefined()
-    expect(projectVerifiedEvents([attempt, { ...grade, aggregate_id: ids.session }]).latestSelfGrades[ids.attempt]).toBeUndefined()
-    expect(projectVerifiedEvents([attempt, { ...grade, payload: { ...grade.payload, max_score: 20 } }]).latestSelfGrades[ids.attempt]).toBeUndefined()
+    expect((await projectFixtures([attempt, grade])).latestSelfGrades[ids.attempt]).toBeDefined()
+    expect((await projectFixtures([attempt, { ...grade, aggregate_id: ids.session }])).latestSelfGrades[ids.attempt]).toBeUndefined()
+    expect((await projectFixtures([attempt, { ...grade, payload: { ...grade.payload, max_score: 20 } }])).latestSelfGrades[ids.attempt]).toBeUndefined()
   })
 
   it('allows practice attempts to reference a practice session but requires exam linkage', () => {

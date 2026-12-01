@@ -1,8 +1,8 @@
 import { canonicalJson } from '@/domain/canonical'
 import { gradeExam } from '@/domain/grading'
-import { projectEvents, projectVerifiedEvents } from '@/domain/projection'
+import { projectEvents } from '@/domain/projection'
 import { computeStats } from '@/domain/stats'
-import { finalized, ids, submitted, withValidHash, checkpoint } from './fixtures'
+import { finalized, ids, submitted, withValidHash, checkpoint, projectFixtures } from './fixtures'
 
 describe('projection validation quality gates', () => {
   it('isolates a bad declared hash without affecting other events', async () => {
@@ -17,6 +17,8 @@ describe('projection validation quality gates', () => {
   it('keeps the valid copy of a local/server duplicate and rejects a forged lone copy', async () => {
     const valid = await withValidHash(submitted())
     const forged = { ...valid, event_hash: 'f'.repeat(64), server_at: '2026-12-01 08:00:00.123456+00' }
+    const publicProjectionApi = await import('@/domain/projection')
+    expect('projectVerifiedEvents' in publicProjectionApi).toBe(false)
     expect((await projectEvents([valid, forged])).effectiveAttempts).toHaveLength(1)
     expect((await projectEvents([forged])).effectiveAttempts).toEqual([])
     expect((await projectEvents([forged])).invalidEventIds).toContain(valid.event_id)
@@ -35,7 +37,7 @@ describe('projection validation quality gates', () => {
       const aggregate_id = `50000000-0000-4000-8000-${suffix}`
       return [0, 1].map((position) => checkpoint({ aggregate_id, event_id: `60000000-0000-4000-8000-${String(index * 2 + position + 1).padStart(12, '0')}`, client_at: `2026-12-01T00:00:0${position}.000Z`, payload: { remaining_ms: position } }))
     }).flat()
-    const projection = projectVerifiedEvents(events)
+    const projection = await projectFixtures(events)
     expect(Object.keys(projection.sessions)).toHaveLength(500)
     expect(Object.values(projection.sessions).every((session) => session.checkpoint?.remaining_ms === 1)).toBe(true)
   })
