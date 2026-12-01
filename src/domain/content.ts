@@ -1,29 +1,13 @@
 import { z } from 'zod'
 
-export const SUBJECT_IDS = [
-  'accounting',
-  'auditing',
-  'taxation',
-  'economic_law',
-  'financial_management',
-  'strategy',
-] as const
+import { StudyEventSchema } from './events.ts'
+import { ContentHashSchema, MAX_EVENT_UTF8_BYTES, MAX_SESSION_QUESTIONS, MAX_SUBJECTIVE_ANSWER_CODE_POINTS, QUESTION_TYPES, QuestionTypeSchema, SUBJECT_IDS, SubjectIdSchema, UuidSchema } from './primitives.ts'
 
-export const QUESTION_TYPES = [
-  'single_choice',
-  'multiple_choice',
-  'subjective',
-] as const
+export { ContentHashSchema, MAX_EVENT_UTF8_BYTES, MAX_SESSION_QUESTIONS, MAX_SUBJECTIVE_ANSWER_CODE_POINTS, QUESTION_TYPES, QuestionTypeSchema, SUBJECT_IDS, SubjectIdSchema, UuidSchema }
+export type SubjectId = (typeof SUBJECT_IDS)[number]
+export type QuestionType = (typeof QUESTION_TYPES)[number]
 
 export const SCHEMA_VERSION = 1 as const
-
-export const SubjectIdSchema = z.enum(SUBJECT_IDS)
-
-export const QuestionTypeSchema = z.enum(QUESTION_TYPES)
-
-export const UuidSchema = z.uuid()
-
-export const ContentHashSchema = z.string().regex(/^[0-9a-f]{64}$/, '必须是 64 位小写十六进制 SHA-256')
 
 export const TermSchema = z
   .object({
@@ -272,10 +256,6 @@ export interface ContentIssue {
   message: string
 }
 
-export const MAX_SUBJECTIVE_ANSWER_CODE_POINTS = 5000
-export const MAX_SESSION_QUESTIONS = 100
-export const MAX_EVENT_UTF8_BYTES = 4 * 1024 * 1024
-
 export function countUnicodeCodePoints(value: string): number {
   return Array.from(value).length
 }
@@ -308,19 +288,24 @@ const sessionUuid = '00000000-0000-4000-8000-000000000000'
 
 export function buildSyntheticSessionEvent(request: SessionLimitRequest): string {
   const answerCodePoint = request.answerCodePoint ?? '题'
+  const answer = repeatCodePoints(answerCodePoint, request.answerCodePoints)
   const questions = Array.from({ length: request.questionCount }, (_, index) => {
-    const answer = repeatCodePoints(answerCodePoint, request.answerCodePoints)
+    const suffix = String(index + 1).padStart(12, '0')
     return {
-      question_id: `00000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`,
+      question_id: `00000000-0000-4000-8000-${suffix}`,
       version: 1,
       content_hash: '0'.repeat(64),
+      duration_ms: 0,
       ...(request.kind === 'finalized'
-        ? { answer, max_score: 10, self_score: 0 }
-        : { draft: answer, max_score: 10 }),
+        ? { answer: { status: 'answered', attempt_id: `20000000-0000-4000-8000-${suffix}`, answer: { text: answer } } }
+        : { draft: answer.length === 0 ? { text: '' } : { text: answer } }),
     }
   })
 
-  const payload = {
+  const event = {
+    user_id: sessionUuid,
+    event_id: sessionUuid,
+    event_hash: '0'.repeat(64),
     event_type: request.kind === 'checkpointed' ? 'session.checkpointed' : 'session.finalized',
     aggregate_id: sessionUuid,
     payload: {
@@ -337,7 +322,8 @@ export function buildSyntheticSessionEvent(request: SessionLimitRequest): string
     client_at: '2026-12-01T00:00:00.000Z',
   }
 
-  return stableStringify(payload)
+  StudyEventSchema.parse(event)
+  return stableStringify(event)
 }
 
 export function validateSyntheticSessionLimit(request: SessionLimitRequest): SessionLimitResult {

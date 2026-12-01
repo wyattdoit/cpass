@@ -1,0 +1,85 @@
+import type { Question } from '@/domain/content'
+import type { StudyEvent } from '@/domain/events'
+
+export const ids = {
+  user: '10000000-0000-4000-8000-000000000001',
+  device: '10000000-0000-4000-8000-000000000002',
+  session: '10000000-0000-4000-8000-000000000003',
+  question: '10000000-0000-4000-8000-000000000004',
+  attempt: '10000000-0000-4000-8000-000000000005',
+  plan: '10000000-0000-4000-8000-000000000006',
+} as const
+
+export const base = {
+  user_id: ids.user,
+  device_id: ids.device,
+  schema_version: 1 as const,
+  client_at: '2026-12-01T00:00:00.000Z',
+  event_hash: '0'.repeat(64),
+}
+
+export function submitted(overrides: Record<string, unknown> = {}): StudyEvent {
+  const { payload: payloadOverrides, ...eventOverrides } = overrides
+  const eventId = (eventOverrides.event_id as string | undefined) ?? ids.attempt
+  return {
+    ...base,
+    ...eventOverrides,
+    event_id: eventId,
+    event_type: 'attempt.submitted',
+    aggregate_id: ids.question,
+    payload: {
+      attempt_id: eventId,
+      question_version: 1,
+      content_hash: 'a'.repeat(64),
+      subject_id: 'accounting',
+      chapter_id: '10000000-0000-4000-8000-000000000007',
+      question_type: 'single_choice',
+      max_score: 10,
+      session_id: null,
+      mode: 'practice',
+      answer: { selected_option: 'A' },
+      correct: true,
+      score: 10,
+      duration_ms: 1000,
+      ...((payloadOverrides as Record<string, unknown> | undefined) ?? {}),
+    },
+  } as StudyEvent
+}
+
+export function finalized(overrides: Record<string, unknown> = {}): StudyEvent {
+  const { payload: payloadOverrides, ...eventOverrides } = overrides
+  return {
+    ...base,
+    event_id: '10000000-0000-4000-8000-000000000010',
+    ...eventOverrides,
+    event_type: 'session.finalized',
+    aggregate_id: ids.session,
+    payload: {
+      bank_release: 'b'.repeat(64),
+      subject_id: 'accounting',
+      questions: [{ question_id: ids.question, version: 1, content_hash: 'a'.repeat(64), duration_ms: 1000, answer: { status: 'answered', attempt_id: ids.attempt } }],
+      position: 0,
+      final_reason: 'manual',
+      final_at: '2026-12-01T00:00:00.000Z',
+      ...((payloadOverrides as Record<string, unknown> | undefined) ?? {}),
+    },
+  } as StudyEvent
+}
+
+export const question: Question = {
+  id: ids.question,
+  version: 1,
+  subject_id: 'accounting',
+  chapter_id: '10000000-0000-4000-8000-000000000007',
+  type: 'single_choice',
+  difficulty: 2,
+  tags: [],
+  stem: 'test',
+  term_ids: [],
+  source: { kind: 'original_example', label: 'original' },
+  assets: [],
+  max_score: 10,
+  options: [{ id: 'A', text: 'A' }, { id: 'B', text: 'B' }],
+  answer: 'A',
+  analysis: 'analysis',
+}
