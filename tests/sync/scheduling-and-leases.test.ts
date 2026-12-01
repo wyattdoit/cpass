@@ -124,7 +124,50 @@ describe('event-driven scheduling and leases', () => {
     release()
     await flushIndexedDb()
     await Promise.all([manual, focused, online, anotherManual])
+    expect(gateway.pageCalls).toHaveLength(3)
+    await engine.stop()
+  })
+
+  it('reruns a coalesced trailing request that expires during an in-flight pull', async () => {
+    const store = await openStore({ now: () => new Date(), lock: immediateLock })
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
+    vi.setSystemTime(new Date('2026-12-01T00:00:00.000Z'))
+    const gateway = new FakeEventGateway(store.ownerUserId)
+    const engine = new SyncEngine({ store, gateway, now: () => new Date(), autoReconcile: false })
+    const first = await hashedCheckpoint(id(206), at(6))
+    await store.appendEvents([first])
+    await engine.syncNow()
+    const checkpoint = await hashedCheckpoint(id(207), at(7))
+    await store.appendEvents([checkpoint])
+    gateway.pageCalls.length = 0
+
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    let pulls = 0
+    let activePulls = 0
+    let maximumActivePulls = 0
+    gateway.beforeFetchPage = async () => {
+      pulls += 1
+      activePulls += 1
+      maximumActivePulls = Math.max(maximumActivePulls, activePulls)
+      if (pulls === 1) await gate
+      activePulls -= 1
+    }
+    const inFlight = engine.syncNow('manual')
+    await vi.waitFor(() => expect(gateway.pageCalls).toHaveLength(1))
+    await vi.advanceTimersByTimeAsync(15_000)
+    await flushIndexedDb()
+    expect(gateway.insertCalls).toBe(1)
+    expect(gateway.rows.has(checkpoint.event_id)).toBe(false)
+    expect(gateway.pageCalls).toHaveLength(1)
+    expect(maximumActivePulls).toBe(1)
+
+    release()
+    await inFlight
+    expect(gateway.rows.has(checkpoint.event_id)).toBe(true)
+    expect(gateway.insertCalls).toBe(2)
     expect(gateway.pageCalls).toHaveLength(2)
+    expect(maximumActivePulls).toBe(1)
     await engine.stop()
   })
 })

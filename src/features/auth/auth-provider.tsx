@@ -6,6 +6,7 @@ import { createSupabaseBrowserClient } from '@/data/supabase/client.ts'
 import { SupabaseEventApi } from '@/data/supabase/event-api.ts'
 import type { EventGateway } from '@/data/supabase/event-api.ts'
 import { SyncEngine } from '@/data/sync/sync-engine.ts'
+import type { SyncEngineOptions } from '@/data/sync/sync-engine.ts'
 
 import { AuthController } from './auth-controller.ts'
 import type { AuthGateway, AuthSnapshot } from './auth-controller.ts'
@@ -22,9 +23,10 @@ export interface AuthProviderProps {
   children: ReactNode
   gateway?: AuthGateway
   eventGateway?: EventGateway
+  createSyncEngine?: (options: SyncEngineOptions) => SyncEngine
 }
 
-export function AuthProvider({ children, gateway: suppliedGateway, eventGateway: suppliedEventGateway }: AuthProviderProps) {
+export function AuthProvider({ children, gateway: suppliedGateway, eventGateway: suppliedEventGateway, createSyncEngine }: AuthProviderProps) {
   const config = useAppConfig()
   const client = useMemo(() => createSupabaseBrowserClient({ url: config.supabaseUrl, publishableKey: config.supabasePublishableKey }), [config.supabaseUrl, config.supabasePublishableKey])
   const gateway = useMemo(() => suppliedGateway ?? (client ? new SupabaseAuthGateway(client) : null), [client, suppliedGateway])
@@ -39,8 +41,9 @@ export function AuthProvider({ children, gateway: suppliedGateway, eventGateway:
   const store = controller?.store ?? null
   const sync = useMemo(() => {
     if (!controller || !store || !eventGateway || state.status !== 'authenticated' || state.offline || state.userId !== store.ownerUserId) return null
-    return new SyncEngine({ store, gateway: eventGateway, onAuthRequired: () => { void controller.handleAuthExpired() } })
-  }, [controller, eventGateway, state.offline, state.status, state.userId, store])
+    const options: SyncEngineOptions = { store, gateway: eventGateway, onAuthRequired: () => { void controller.handleAuthExpired() } }
+    return createSyncEngine ? createSyncEngine(options) : new SyncEngine(options)
+  }, [controller, createSyncEngine, eventGateway, state.offline, state.status, state.userId, store])
 
   useEffect(() => {
     if (!controller) return

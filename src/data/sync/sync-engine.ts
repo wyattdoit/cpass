@@ -40,8 +40,19 @@ interface PageKey {
   event_id: string
 }
 
-const activeFlights = new Map<string, Promise<void>>()
+interface ActiveFlight {
+  promise: Promise<void>
+  pendingReason: SyncTrigger | null
+}
+
+const activeFlights = new Map<string, ActiveFlight>()
 const urgentTypes = new Set(['attempt.submitted', 'attempt.self_graded', 'session.finalized'])
+
+function mergePendingReason(current: SyncTrigger | null, next: SyncTrigger): SyncTrigger {
+  if (current === 'reconcile' || next === 'reconcile') return 'reconcile'
+  if (current === 'urgent' || next === 'urgent') return 'urgent'
+  return next
+}
 
 function abortError(): Error {
   return new DOMException('Synchronization was cancelled', 'AbortError')
@@ -163,16 +174,34 @@ export class SyncEngine {
   async syncNow(reason: SyncTrigger = 'manual'): Promise<void> {
     if (!this.active) throw abortError()
     const existing = activeFlights.get(this.store.db.databaseName)
-    if (existing) return await existing
+    if (existing) {
+      existing.pendingReason = mergePendingReason(existing.pendingReason, reason)
+      return await existing.promise
+    }
     const epoch = this.epoch
-    const promise = this.execute(reason, epoch).catch(async (error: unknown) => {
-      await this.handleFailure(error, epoch)
-      throw error
-    }).finally(() => {
-      if (activeFlights.get(this.store.db.databaseName) === promise) activeFlights.delete(this.store.db.databaseName)
-      if (this.epoch === epoch) this.controller = null
-    })
-    activeFlights.set(this.store.db.databaseName, promise)
+    const flight: ActiveFlight = { promise: Promise.resolve(), pendingReason: null }
+    const promise = (async () => {
+      let nextReason: SyncTrigger | null = reason
+      try {
+        while (nextReason !== null && this.active && epoch === this.epoch) {
+          const currentReason = nextReason
+          nextReason = null
+          try {
+            await this.execute(currentReason, epoch)
+          } catch (error: unknown) {
+            await this.handleFailure(error, epoch)
+            throw error
+          }
+          nextReason = flight.pendingReason
+          flight.pendingReason = null
+        }
+      } finally {
+        if (activeFlights.get(this.store.db.databaseName) === flight) activeFlights.delete(this.store.db.databaseName)
+        if (this.epoch === epoch) this.controller = null
+      }
+    })()
+    flight.promise = promise
+    activeFlights.set(this.store.db.databaseName, flight)
     return await promise
   }
 

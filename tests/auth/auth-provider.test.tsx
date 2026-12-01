@@ -1,15 +1,19 @@
 import 'fake-indexeddb/auto'
 
 import { StrictMode } from 'react'
-import { render, screen, waitFor } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { act, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { AppConfigContext } from '@/app/config.ts'
 import type { EventGateway } from '@/data/supabase/event-api.ts'
+import { SyncEngine } from '@/data/sync/sync-engine.ts'
+import type { SyncEngineOptions } from '@/data/sync/sync-engine.ts'
 import { useAuth } from '@/features/auth/auth-context.ts'
+import type { AuthContextValue } from '@/features/auth/auth-context.ts'
 import { AuthProvider } from '@/features/auth/auth-provider.tsx'
 import type { AuthGateway } from '@/features/auth/auth-controller.ts'
 import { ids } from '../domain/fixtures.ts'
+import { hashedCheckpoint } from '../local/helpers.ts'
 
 const auth: AuthGateway = {
   getUser: async () => ({ id: ids.user }),
@@ -25,22 +29,78 @@ const events: EventGateway = {
   fetchPage: async () => [],
 }
 
-function Probe() {
-  const authState = useAuth()
-  return <span>{authState.status}</span>
+function Probe({ onValue }: { onValue: (value: AuthContextValue) => void }) {
+  const value = useAuth()
+  onValue(value)
+  return <span>{value.status}</span>
 }
 
+function trackedFactory() {
+  const tracked: { engine: SyncEngine; start: ReturnType<typeof vi.spyOn>; stop: ReturnType<typeof vi.spyOn>; notify: ReturnType<typeof vi.spyOn> }[] = []
+  const factory = vi.fn((options: SyncEngineOptions) => {
+    const engine = new SyncEngine(options)
+    const value = {
+      engine,
+      start: vi.spyOn(engine, 'start'),
+      stop: vi.spyOn(engine, 'stop'),
+      notify: vi.spyOn(engine, 'notifyNewEvents'),
+    }
+    tracked.push(value)
+    return engine
+  })
+  return { factory, tracked }
+}
+
+afterEach(() => {
+  window.localStorage.clear()
+  vi.restoreAllMocks()
+})
+
 describe('AuthProvider lifecycle', () => {
-  it('survives StrictMode effect replay with one verified account and a live sync engine', async () => {
+  it('starts real sync, subscribes store events and stops on logout in StrictMode', async () => {
+    const { factory, tracked } = trackedFactory()
+    let current: AuthContextValue | null = null
     const view = render(
       <StrictMode>
         <AppConfigContext.Provider value={{ isSupabaseConfigured: true }}>
-          <AuthProvider gateway={auth} eventGateway={events}><Probe /></AuthProvider>
+          <AuthProvider gateway={auth} eventGateway={events} createSyncEngine={factory}>
+            <Probe onValue={(value) => { current = value }} />
+          </AuthProvider>
         </AppConfigContext.Provider>
       </StrictMode>,
     )
     await screen.findByText('authenticated')
-    await waitFor(() => expect(screen.getByText('authenticated')).toBeInTheDocument())
+    await waitFor(() => expect(tracked.some((entry) => entry.start.mock.calls.length > 0)).toBe(true))
+    const sync = tracked.find((entry) => entry.start.mock.calls.length > 0)!
+    expect(factory).toHaveBeenCalled()
+    const store = current!.store
+    expect(store).not.toBeNull()
+    const event = await hashedCheckpoint('20000000-0000-4000-8000-000000000300', '2026-12-01T00:00:00.000Z')
+    await act(async () => { await store!.appendEvents([event]) })
+    expect(sync.notify).toHaveBeenCalledWith([expect.objectContaining({ event_id: event.event_id })])
+
+    await act(async () => { await current!.logout() })
+    await waitFor(() => expect(sync.stop).toHaveBeenCalled())
+    expect(sync.engine.snapshot().status).toBe('offline')
     view.unmount()
+  })
+
+  it('stops the real sync engine when unmounted while authenticated', async () => {
+    const { factory, tracked } = trackedFactory()
+    const view = render(
+      <StrictMode>
+        <AppConfigContext.Provider value={{ isSupabaseConfigured: true }}>
+          <AuthProvider gateway={auth} eventGateway={events} createSyncEngine={factory}>
+            <Probe onValue={() => {}} />
+          </AuthProvider>
+        </AppConfigContext.Provider>
+      </StrictMode>,
+    )
+    await screen.findByText('authenticated')
+    await waitFor(() => expect(tracked.some((entry) => entry.start.mock.calls.length > 0)).toBe(true))
+    const sync = tracked.find((entry) => entry.start.mock.calls.length > 0)!
+    view.unmount()
+    await waitFor(() => expect(sync.stop).toHaveBeenCalled())
+    expect(sync.engine.snapshot().status).toBe('offline')
   })
 })
