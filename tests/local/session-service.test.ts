@@ -64,6 +64,34 @@ describe('session service', () => {
     expect(resumed.finalized).toBeNull()
   })
 
+  it('rolls back already-written attempts and final together, then retries successfully', async () => {
+    let fail = false
+    let observed: number[] = []
+    const store = await openStore({ faults: { beforeCommit: async () => {
+      if (fail) {
+        observed = [await store.db.events.count(), await store.db.outbox.count()]
+        throw new Error('finalization commit failed')
+      }
+    } } })
+    const sessions = new SessionService(store)
+    const questions = [question(2), question(3)]
+    await sessions.createSession({ session_id: ids.session, mode: 'exam', exam_id: '10000000-0000-4000-8000-000000000008', bank_release: release, subject_id: 'accounting', remaining_ms: 60_000, questions, client_at: '2026-12-01T00:00:00.000Z' })
+    await sessions.saveCheckpoint({ session_id: ids.session, questions: questions.map((item) => ({ question_id: item.question_id, duration_ms: 100, draft: { selected_option: 'A' } })), position: 1, client_at: '2026-12-01T00:00:01.000Z' })
+    const beforeEvents = await store.getAllEvents()
+    const beforeOutbox = await store.listOutbox()
+    fail = true
+    await expect(sessions.finalizeSession({ session_id: ids.session, questions, reason: 'manual', final_at: '2026-12-01T00:00:02.000Z' })).rejects.toThrow('finalization commit failed')
+    expect(observed).toEqual([beforeEvents.length + 3, beforeOutbox.length + 3])
+    expect(await store.getAllEvents()).toEqual(beforeEvents)
+    expect(await store.listOutbox()).toEqual(beforeOutbox)
+    expect((await store.getProjection())?.sessions[ids.session]?.status).toBe('active')
+    fail = false
+    const retried = await sessions.finalizeSession({ session_id: ids.session, questions, reason: 'manual', final_at: '2026-12-01T00:00:02.000Z' })
+    expect(retried.attempts).toHaveLength(2)
+    expect((await store.getProjection())?.sessions[ids.session]?.status).toBe('finalized')
+    expect(await store.getAllEvents()).toHaveLength(beforeEvents.length + 3)
+  })
+
   it('uses the same idempotent finalization for timeout recovery', async () => {
     const store = await openStore()
     const sessions = new SessionService(store)

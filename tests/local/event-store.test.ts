@@ -8,9 +8,14 @@ import { hashedCheckpoint, openStore } from './helpers.ts'
 
 describe('transactional event store', () => {
   it('rolls back event, outbox and projection when a transaction fails', async () => {
-    const store = await openStore({ faults: { beforeCommit: () => { throw new Error('injected commit failure') } } })
+    let observed: number[] = []
+    const store = await openStore({ faults: { beforeCommit: async () => {
+      observed = [await store.db.events.count(), await store.db.outbox.count(), await store.db.projections.count()]
+      throw new Error('injected commit failure')
+    } } })
     const event = await hashedCheckpoint('20000000-0000-4000-8000-000000000001', '2026-12-01T00:00:00.000Z')
     await expect(store.appendEvents([event])).rejects.toThrow('injected commit failure')
+    expect(observed).toEqual([1, 1, 1])
     expect(await store.getAllEvents()).toHaveLength(0)
     expect(await store.listOutbox()).toHaveLength(0)
     expect(await store.getProjection()).toBeNull()
@@ -51,6 +56,24 @@ describe('transactional event store', () => {
     expect(await store.getCursor()).toEqual(cursor)
     expect(await store.listOutbox()).toHaveLength(0)
     expect((await store.getProjection())?.validEvents).toHaveLength(1)
+  })
+
+  it('advances a repeated remote page cursor and records receipts without duplicating projection', async () => {
+    const store = await openStore()
+    const event = await hashedCheckpoint('20000000-0000-4000-8000-000000000050', '2026-12-01T00:00:00.000Z')
+    const remote = { ...event, server_at: '2026-12-01T00:00:01.000Z' }
+    const firstCursor = { server_at: '2026-12-01T00:00:01.000Z', event_id: event.event_id, generation: 1 }
+    const secondCursor = { ...firstCursor, generation: 2 }
+    await store.commitRemotePage([remote], firstCursor)
+    const projection = await store.getProjection()
+    const revision = await store.db.projections.get('current')
+    const repeated = await store.commitRemotePage([remote], secondCursor)
+    expect(repeated).toMatchObject({ inserted: 0, duplicates: 1 })
+    expect(await store.getCursor()).toEqual(secondCursor)
+    expect(await store.getAllEvents()).toHaveLength(1)
+    expect(await store.getProjection()).toEqual(projection)
+    expect((await store.db.projections.get('current'))?.revision).toBe(revision?.revision)
+    expect(await store.db.receipts.get(event.event_id)).toMatchObject({ owner_user_id: store.ownerUserId, event_hash: event.event_hash, server_at: remote.server_at })
   })
 
   it('merges only pending checkpoints and never loses a newer checkpoint on late acknowledgement', async () => {
@@ -101,6 +124,6 @@ describe('transactional event store', () => {
     expect(a.db.databaseName).not.toBe(b.db.databaseName)
     await a.lockAccount()
     expect((await a.identity()).locked).toBe(true)
-    expect(await a.getAllEvents()).toHaveLength(1)
+    expect(await a.db.events.count()).toBe(1)
   })
 })

@@ -3,6 +3,8 @@ import 'fake-indexeddb/auto'
 import { describe, expect, it } from 'vitest'
 
 import { BackupService, MAX_IMPORT_BYTES } from '@/data/local/backup.ts'
+import { SessionService } from '@/data/local/session-service.ts'
+import { LOCAL_DATABASE_VERSION } from '@/data/local/schema.ts'
 import { ids, submitted, withValidHash } from '../domain/fixtures.ts'
 
 import { hashedCheckpoint, openStore } from './helpers.ts'
@@ -18,6 +20,38 @@ async function backupWithThreeEvents(): Promise<string> {
   await source.close()
   return json
 }
+
+async function createLegacyV1(databaseName: string, event: Awaited<ReturnType<typeof hashedCheckpoint>>): Promise<void> {
+  const record = { owner_user_id: ids.user, event_id: event.event_id, event_type: event.event_type, aggregate_id: event.aggregate_id, event_hash: event.event_hash, client_at: event.client_at, event }
+  await new Promise<void>((resolve, reject) => {
+    const request = indexedDB.open(databaseName, 1)
+    request.onupgradeneeded = () => {
+      const keys = { events: 'event_id', outbox: 'event_id', receipts: 'event_id', projections: 'projection_id', meta: 'key', quarantine: 'event_id', import_runs: 'run_id' }
+      for (const [name, keyPath] of Object.entries(keys)) request.result.createObjectStore(name, { keyPath })
+      request.transaction?.objectStore('events').put(record)
+      request.transaction?.objectStore('meta').put({ owner_user_id: ids.user, key: 'identity', value: { kind: 'identity', owner_user_id: ids.user, device_id: ids.device, locked: false, last_verified_at: null } })
+    }
+    request.onsuccess = () => { request.result.close(); resolve() }
+    request.onerror = () => reject(request.error)
+  })
+}
+
+async function persistedSnapshotEvents(databaseName: string): Promise<{ event_id: string }[]> {
+  const database = await new Promise<IDBDatabase>((resolve, reject) => {
+    const request = indexedDB.open(`${databaseName}--migration-snapshots`)
+    request.onsuccess = () => resolve(request.result)
+    request.onerror = () => reject(request.error)
+  })
+  if (!database.objectStoreNames.contains('snapshots')) { database.close(); return [] }
+  const rows = await new Promise<{ snapshot: { stores: { events: { event_id: string }[] } } }[]>((resolve, reject) => {
+    const request = database.transaction('snapshots', 'readonly').objectStore('snapshots').getAll()
+    request.onsuccess = () => resolve(request.result)
+    request.onerror = () => reject(request.error)
+  })
+  database.close()
+  return rows.flatMap((row) => row.snapshot.stores.events ?? [])
+}
+
 
 describe('backup and recovery', () => {
   it('hides partial projections after batch interruption and resumes only the same file hash', async () => {
@@ -48,6 +82,27 @@ describe('backup and recovery', () => {
     expect(await reopened.listOutbox()).toEqual(before)
   })
 
+  it('serializes concurrent same-ID writes with import preflight and leaves no import writes or marker', async () => {
+    const json = await backupWithThreeEvents()
+    const original = JSON.parse(json).events[0]
+    const conflict = await withValidHash({ ...original, payload: { ...original.payload, remaining_ms: 77 } })
+    const store = await openStore()
+    let reachPreflight!: () => void
+    let releasePreflight!: () => void
+    const reached = new Promise<void>((resolve) => { reachPreflight = resolve })
+    const gate = new Promise<void>((resolve) => { releasePreflight = resolve })
+    const backup = new BackupService(store, { faults: { afterPreflight: async () => { reachPreflight(); await gate } } })
+    const importing = backup.importBackup(json)
+    await Promise.race([reached, new Promise((_, reject) => setTimeout(() => reject(new Error('afterPreflight hook was not called')), 1000))])
+    await store.appendEvents([conflict])
+    releasePreflight()
+    await expect(importing).rejects.toThrow('content conflicts')
+    expect(await store.getAllEvents()).toEqual([conflict])
+    expect(await store.db.import_runs.count()).toBe(0)
+    expect(await store.db.quarantine.count()).toBe(0)
+    expect(await store.listOutbox()).toHaveLength(1)
+  })
+
   it('rejects tampered answers, file conflicts and wrong accounts with zero writes', async () => {
     const json = await backupWithThreeEvents()
     const store = await openStore()
@@ -71,6 +126,25 @@ describe('backup and recovery', () => {
     expect(await other.getAllEvents()).toHaveLength(0)
   })
 
+  it('rejects reads, writes, sessions and imports while locked but preserves identity and emergency export', async () => {
+    const store = await openStore()
+    const event = await hashedCheckpoint('20000000-0000-4000-8000-000000000060', '2026-12-01T00:00:00.000Z')
+    await store.appendEvents([event])
+    const json = await new BackupService(store).exportBackupJson()
+    await store.lockAccount()
+    await expect(store.appendEvents([event])).rejects.toThrow('locked')
+    await expect(store.getProjection()).rejects.toThrow('locked')
+    await expect(store.getAllEvents()).rejects.toThrow('locked')
+    const sessions = new SessionService(store)
+    await expect(sessions.saveCheckpoint({ session_id: ids.session, questions: [{ question_id: ids.question, duration_ms: 1, draft: null }], position: 0 })).rejects.toThrow('locked')
+    await expect(sessions.finalizeSession({ session_id: ids.session, questions: [], reason: 'manual' })).rejects.toThrow('locked')
+    await expect(new BackupService(store).importBackup(json)).rejects.toThrow('locked')
+    expect((await store.identity()).locked).toBe(true)
+    await store.unlockAccount('2026-12-01T00:00:02.000Z')
+    expect((await store.identity()).last_verified_at).toBe('2026-12-01T00:00:02.000Z')
+    expect(await store.getAllEvents()).toEqual([event])
+  })
+
   it('requires synchronization/export and confirmation before clearing, while logout preserves data', async () => {
     const store = await openStore()
     await store.appendEvents([await hashedCheckpoint('20000000-0000-4000-8000-000000000030', '2026-12-01T00:00:00.000Z')])
@@ -78,30 +152,51 @@ describe('backup and recovery', () => {
     await expect(backup.clearLocalData({ confirmed: true, synchronizedOrExported: false })).rejects.toThrow('not synchronized')
     await expect(backup.clearLocalData({ confirmed: false, synchronizedOrExported: true })).rejects.toThrow('second explicit confirmation')
     await backup.logout()
-    expect(await store.getAllEvents()).toHaveLength(1)
+    expect(await store.db.events.count()).toBe(1)
     await backup.clearLocalData({ confirmed: true, synchronizedOrExported: true })
     expect(store.db.isOpen()).toBe(false)
   })
 
-  it('keeps a pre-migration snapshot and exports read-only after injected migration failure', async () => {
+  it('upgrades a real v1 database non-destructively and persists its complete pre-upgrade snapshot', async () => {
+    expect(LOCAL_DATABASE_VERSION).toBe(2)
+    const databaseName = 'test-migration-success-v1-v2'
+    const event = await hashedCheckpoint('20000000-0000-4000-8000-000000000032', '2026-12-01T00:00:00.000Z')
+    await createLegacyV1(databaseName, event)
+    const store = await openStore({ databaseName })
+    expect(store.db.verno).toBe(2)
+    expect(store.db.readOnly).toBe(false)
+    expect(await store.getAllEvents()).toEqual([event])
+    expect(await persistedSnapshotEvents(databaseName)).toEqual([expect.objectContaining({ event_id: event.event_id })])
+  })
+
+  it('keeps a persistent pre-migration snapshot and exports read-only after injected migration failure', async () => {
     const databaseName = 'test-migration-failure'
     const event = await hashedCheckpoint('20000000-0000-4000-8000-000000000031', '2026-12-01T00:00:00.000Z')
-    const record = { owner_user_id: ids.user, event_id: event.event_id, event_type: event.event_type, aggregate_id: event.aggregate_id, event_hash: event.event_hash, client_at: event.client_at, event }
-    await new Promise<void>((resolve, reject) => {
-      const request = indexedDB.open(databaseName, 1)
-      request.onupgradeneeded = () => {
-        const events = request.result.createObjectStore('events', { keyPath: 'event_id' })
-        events.put(record)
-      }
-      request.onsuccess = () => { request.result.close(); resolve() }
-      request.onerror = () => reject(request.error)
-    })
+    await createLegacyV1(databaseName, event)
     const store = await openStore({ databaseName, faults: { duringMigration: () => { throw new Error('injected migration failure') } } })
     expect(store.db.readOnly).toBe(true)
     expect(await store.getAllEvents()).toEqual([event])
     const exported = await new BackupService(store).exportBackup()
     expect(exported.events).toEqual([event])
-    expect(exported.user_id).toBe(ids.user)
+    expect(exported.device_id).toBe(ids.device)
+    expect(await persistedSnapshotEvents(databaseName)).toEqual([expect.objectContaining({ event_id: event.event_id })])
     await expect(store.appendEvents([event])).rejects.toThrow('read-only')
+  })
+
+  it('leaves the old v1 database intact and exportable when snapshot creation itself fails', async () => {
+    const databaseName = 'test-before-snapshot-failure'
+    const event = await hashedCheckpoint('20000000-0000-4000-8000-000000000033', '2026-12-01T00:00:00.000Z')
+    await createLegacyV1(databaseName, event)
+    const store = await openStore({ databaseName, faults: { beforeMigrationSnapshot: () => { throw new Error('snapshot storage failed') } } })
+    expect(store.db.readOnly).toBe(true)
+    expect(await store.getAllEvents()).toEqual([event])
+    expect((await new BackupService(store).exportBackup()).events).toEqual([event])
+    const old = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open(databaseName)
+      request.onsuccess = () => resolve(request.result)
+      request.onerror = () => reject(request.error)
+    })
+    expect(old.version).toBe(1)
+    old.close()
   })
 })

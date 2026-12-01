@@ -4,7 +4,7 @@ import { ContentHashSchema, UuidSchema } from '@/domain/primitives.ts'
 import { StudyEventSchema } from '@/domain/events.ts'
 import type { Projection } from '@/domain/projection.ts'
 
-export const LOCAL_DATABASE_VERSION = 1
+export const LOCAL_DATABASE_VERSION = 2
 export const MAX_IMPORT_BYTES = 100 * 1024 * 1024
 
 export const SyncCursorSchema = z.object({

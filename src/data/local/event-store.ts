@@ -70,6 +70,7 @@ export interface AppendResult {
 
 interface PreparedAppend {
   unique: StudyEvent[]
+  accepted: StudyEvent[]
   conflicts: StudyEvent[]
   duplicateCount: number
   existingEvents: StudyEvent[]
@@ -163,6 +164,32 @@ export class LocalEventStore {
     return this.lock.request(`cpa-learning-store:${this.db.databaseName}`, callback)
   }
 
+  private async assertUnlocked(): Promise<void> {
+    if (this.db.readOnly) throw new Error('Local database is read-only after migration failure')
+    const identity = await this.db.meta.get(identityKey)
+    if (identity?.value.kind !== 'identity') throw new Error('Local account identity is unavailable')
+    if (identity.value.locked) throw new Error('Local account is locked; online Auth verification is required before unlocking')
+  }
+
+  async runExclusive<T>(callback: (appendEvents: (input: readonly unknown[], options?: AppendOptions) => Promise<AppendResult>) => Promise<T>): Promise<T> {
+    this.db.assertWritable()
+    return this.withLock(async () => {
+      await this.assertUnlocked()
+      let active = true
+      // No capability token crosses this boundary: callers only receive this
+      // closure, which executes directly in the already-held write lock.
+      const append = async (input: readonly unknown[], options: AppendOptions = {}): Promise<AppendResult> => {
+        if (!active) throw new Error('Exclusive append capability expired after the lock callback returned')
+        return await this.appendEventsLocked(input, options)
+      }
+      try {
+        return await callback(append)
+      } finally {
+        active = false
+      }
+    })
+  }
+
   private async prepare(input: readonly unknown[]): Promise<PreparedAppend> {
     const parsed: StudyEvent[] = []
     for (const value of input) {
@@ -196,6 +223,7 @@ export class LocalEventStore {
     if (projection.conflictingEventIds.length > 0) throw new Error(`Existing event conflicts prevent projection: ${projection.conflictingEventIds.join(', ')}`)
     return {
       unique,
+      accepted: parsed.filter((event) => !conflicts.has(event.event_id)),
       conflicts: [...conflicts.values()],
       duplicateCount,
       existingEvents,
@@ -207,11 +235,18 @@ export class LocalEventStore {
 
   async appendEvents(input: readonly unknown[], options: AppendOptions = {}): Promise<AppendResult> {
     this.db.assertWritable()
+    return this.withLock(async () => {
+      await this.assertUnlocked()
+      return await this.appendEventsLocked(input, options)
+    })
+  }
+
+  private async appendEventsLocked(input: readonly unknown[], options: AppendOptions = {}): Promise<AppendResult> {
+    this.db.assertWritable()
     const enqueue = options.enqueue ?? (options.source !== 'sync')
     const cursor = options.cursor === undefined ? undefined : options.cursor === null ? null : SyncCursorSchema.parse(options.cursor)
-    return this.withLock(async () => {
-      // All WebCrypto work is deliberately completed before entering Dexie's transaction.
-      const prepared = await this.prepare(input)
+    // All WebCrypto work is deliberately completed before entering Dexie's transaction.
+    const prepared = await this.prepare(input)
       if (options.source === 'import' && prepared.conflicts.length > 0) {
         throw new Error(`Import encountered concurrent content conflicts: ${prepared.conflicts.map((event) => event.event_id).join(', ')}`)
       }
@@ -231,7 +266,6 @@ export class LocalEventStore {
           const current = await this.db.events.get(event.event_id)
           if (!current || eventContent(current.event) === eventContent(event)) throw new Error(`Conflicting event ${event.event_id} changed while preparing this write`)
         }
-        await this.faults?.beforeCommit?.()
 
         for (const event of prepared.conflicts) {
           const existing = await this.db.events.get(event.event_id)
@@ -247,8 +281,7 @@ export class LocalEventStore {
           }
           await this.db.quarantine.put(quarantine)
         }
-        if (prepared.unique.length === 0) return { inserted: 0, duplicates: prepared.duplicateCount, conflicts: prepared.conflicts.map((event) => event.event_id), projection: prepared.projection }
-
+        if (prepared.unique.length > 0) {
         const activeSessions = new Set(Object.values(prepared.projection.sessions).filter((session) => session.status === 'active').map((session) => session.session_id))
         for (const event of prepared.unique) await this.db.events.put(asRecord(event))
         if (enqueue) {
@@ -294,6 +327,12 @@ export class LocalEventStore {
         }
         await this.db.projections.put(projectionRecord)
         await this.db.meta.put({ owner_user_id: this.ownerUserId, key: reconcileKey, value: { ...reconcile, revision: nextRevision, generation: prepared.generation } })
+        }
+        if (options.source === 'sync') {
+          for (const event of prepared.accepted) {
+            await this.db.receipts.put({ owner_user_id: this.ownerUserId, event_id: event.event_id, event_hash: event.event_hash, synced_at: this.now().toISOString(), server_at: event.server_at ?? null })
+          }
+        }
         if (cursor !== undefined) {
           await this.db.meta.put({ owner_user_id: this.ownerUserId, key: cursorKey, value: { kind: 'cursor', cursor, updated_at: this.now().toISOString() } })
         }
@@ -302,9 +341,9 @@ export class LocalEventStore {
           if (!run || run.owner_user_id !== this.ownerUserId || run.status !== 'running') throw new Error('Import run is not active')
           await this.db.import_runs.put({ ...run, imported_events: options.importProgress.importedEvents, completed_batches: options.importProgress.completedBatches, updated_at: this.now().toISOString() })
         }
+        await this.faults?.beforeCommit?.()
         return { inserted: prepared.unique.length, duplicates: prepared.duplicateCount, conflicts: prepared.conflicts.map((event) => event.event_id), projection: prepared.projection }
       })
-    })
   }
 
   async commitRemotePage(events: readonly unknown[], cursor: SyncCursor): Promise<AppendResult> {
@@ -317,6 +356,7 @@ export class LocalEventStore {
   }
 
   async getProjection(): Promise<Projection | null> {
+    await this.assertUnlocked()
     const importing = await this.db.import_runs.where('[owner_user_id+status]').anyOf([this.ownerUserId, 'running'], [this.ownerUserId, 'interrupted']).count()
     if (importing > 0) return null
     const record = await this.db.projections.get('current')
@@ -324,7 +364,11 @@ export class LocalEventStore {
   }
 
   async getAllEvents(): Promise<StudyEvent[]> {
-    const records = this.db.readOnly ? this.db.emergencyEvents() : await this.db.events.toArray()
+    // Emergency migration export is the only operation allowed to bypass the
+    // account lock, and it reads the preserved snapshot rather than the live DB.
+    if (this.db.readOnly) return this.db.emergencyEvents().map((record) => record.event)
+    await this.assertUnlocked()
+    const records = await this.db.events.toArray()
     return records.map((record) => record.event)
   }
 
@@ -399,19 +443,25 @@ export class LocalEventStore {
 
   async lockAccount(): Promise<void> {
     this.db.assertWritable()
-    await this.db.transaction('rw', this.db.meta, async () => {
-      const record = await this.db.meta.get(identityKey)
-      if (record?.value.kind !== 'identity') throw new Error('Missing account identity')
-      await this.db.meta.put({ ...record, value: { ...record.value, locked: true } })
+    await this.withLock(async () => {
+      await this.db.transaction('rw', this.db.meta, async () => {
+        const record = await this.db.meta.get(identityKey)
+        if (record?.value.kind !== 'identity') throw new Error('Missing account identity')
+        await this.db.meta.put({ ...record, value: { ...record.value, locked: true } })
+      })
     })
   }
 
-  async unlockAccount(verifiedAt = this.now().toISOString()): Promise<void> {
+  // The Auth layer calls this only after an online account verification. This
+  // local module deliberately performs no network request and cannot self-unlock.
+  async unlockAccount(verifiedAt: string): Promise<void> {
     this.db.assertWritable()
-    await this.db.transaction('rw', this.db.meta, async () => {
-      const record = await this.db.meta.get(identityKey)
-      if (record?.value.kind !== 'identity') throw new Error('Missing account identity')
-      await this.db.meta.put({ ...record, value: { ...record.value, locked: false, last_verified_at: verifiedAt } })
+    await this.withLock(async () => {
+      await this.db.transaction('rw', this.db.meta, async () => {
+        const record = await this.db.meta.get(identityKey)
+        if (record?.value.kind !== 'identity') throw new Error('Missing account identity')
+        await this.db.meta.put({ ...record, value: { ...record.value, locked: false, last_verified_at: verifiedAt } })
+      })
     })
   }
 

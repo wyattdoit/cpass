@@ -27,6 +27,7 @@ export interface ImportResult {
 }
 
 export interface BackupFaults {
+  afterPreflight?: () => void | Promise<void>
   afterBatch?: (completedBatches: number) => void | Promise<void>
 }
 
@@ -163,75 +164,83 @@ export class BackupService {
 
   async importBackup(input: BackupInput): Promise<ImportResult> {
     this.store.db.assertWritable()
-    // Nothing above the first write below may mutate IndexedDB. All file and local
-    // conflicts are found before an import marker is created.
     const preflight = await this.preflightImport(input)
-    const active = await this.store.activeImport()
-    if (active && active.file_hash !== preflight.fileHash) {
-      throw new BackupPreflightError('An unfinished import requires selecting the same backup file (matching SHA-256)')
-    }
-    const resumed = active !== null
-    const localAtStart = await this.store.getAllEvents()
-    const existingIds = new Set(localAtStart.map((event) => event.event_id))
-    const localById = new Map(localAtStart.map((event) => [event.event_id, event]))
-    const concurrentConflicts = preflight.events.filter((event) => {
-      const existing = localById.get(event.event_id)
-      return existing !== undefined && content(existing) !== content(event)
-    })
-    if (concurrentConflicts.length > 0) throw new BackupPreflightError(`Local data changed during preflight with content conflicts: ${concurrentConflicts.map((event) => event.event_id).join(', ')}`)
-    const fresh = preflight.events.filter((event) => !existingIds.has(event.event_id))
-    if (fresh.length === 0) {
-      if (active) {
+    await this.faults?.afterPreflight?.()
+    let markerRunId: string | null = null
+    try {
+      const progress = await this.store.runExclusive(async (appendEvents) => {
+        // The second complete local conflict check, marker creation and every
+        // batch are one non-reentrant lock critical section. Normal appendEvents
+        // cannot interleave, and the restricted closure never reacquires the lock.
+        const active = await this.store.activeImport()
+        if (active && active.file_hash !== preflight.fileHash) {
+          throw new BackupPreflightError('An unfinished import requires selecting the same backup file (matching SHA-256)')
+        }
+        const resumed = active !== null
+        const localAtStart = (await this.store.db.events.toArray()).map((record) => record.event)
+        const existingIds = new Set(localAtStart.map((event) => event.event_id))
+        const localById = new Map(localAtStart.map((event) => [event.event_id, event]))
+        const concurrentConflicts = preflight.events.filter((event) => {
+          const existing = localById.get(event.event_id)
+          return existing !== undefined && content(existing) !== content(event)
+        })
+        if (concurrentConflicts.length > 0) throw new BackupPreflightError(`Local data changed during preflight with content conflicts: ${concurrentConflicts.map((event) => event.event_id).join(', ')}`)
+        const fresh = preflight.events.filter((event) => !existingIds.has(event.event_id))
+        const runId = active?.run_id ?? (fresh.length > 0 ? globalThis.crypto.randomUUID() : null)
+        markerRunId = runId
+        if (runId === null) {
+          return { result: { fileHash: preflight.fileHash, imported: 0, duplicates: preflight.eventCount, batches: 0, resumed }, clearRunId: null }
+        }
+
+        const now = this.now().toISOString()
+        await this.store.db.transaction('rw', this.store.db.import_runs, async () => {
+          const current = await this.store.db.import_runs.get(runId)
+          const run: ImportRunRecord = {
+            owner_user_id: this.store.ownerUserId,
+            run_id: runId,
+            file_hash: preflight.fileHash,
+            status: 'running',
+            total_events: preflight.eventCount,
+            imported_events: preflight.eventCount - fresh.length,
+            completed_batches: current?.completed_batches ?? 0,
+            started_at: current?.started_at ?? now,
+            updated_at: now,
+            completed_at: null,
+            error: null,
+          }
+          await this.store.db.import_runs.put(run)
+        })
+
+        let completed = 0
+        for (let offset = 0; offset < fresh.length; offset += this.batchSize) {
+          const batch = fresh.slice(offset, offset + this.batchSize)
+          completed += 1
+          await appendEvents(batch, {
+            source: 'import',
+            enqueue: true,
+            importProgress: { runId, importedEvents: preflight.eventCount - fresh.length + offset + batch.length, completedBatches: completed },
+          })
+          await this.faults?.afterBatch?.(completed)
+        }
+        return {
+          result: { fileHash: preflight.fileHash, imported: fresh.length, duplicates: preflight.eventCount - fresh.length, batches: completed, resumed },
+          clearRunId: runId,
+        }
+      })
+      if (progress.clearRunId) {
         await this.store.rebuildProjection()
         await this.store.db.transaction('rw', this.store.db.import_runs, async () => {
-          await this.store.db.import_runs.delete(active.run_id)
+          await this.store.db.import_runs.delete(progress.clearRunId as string)
         })
       }
-      return { fileHash: preflight.fileHash, imported: 0, duplicates: preflight.eventCount, batches: 0, resumed }
-    }
-
-    const runId = active?.run_id ?? globalThis.crypto.randomUUID()
-    const now = this.now().toISOString()
-    await this.store.db.transaction('rw', this.store.db.import_runs, async () => {
-      const current = await this.store.db.import_runs.get(runId)
-      const run: ImportRunRecord = {
-        owner_user_id: this.store.ownerUserId,
-        run_id: runId,
-        file_hash: preflight.fileHash,
-        status: 'running',
-        total_events: preflight.eventCount,
-        imported_events: preflight.eventCount - fresh.length,
-        completed_batches: current?.completed_batches ?? 0,
-        started_at: current?.started_at ?? now,
-        updated_at: now,
-        completed_at: null,
-        error: null,
-      }
-      await this.store.db.import_runs.put(run)
-    })
-
-    let completed = 0
-    try {
-      for (let offset = 0; offset < fresh.length; offset += this.batchSize) {
-        const batch = fresh.slice(offset, offset + this.batchSize)
-        completed += 1
-        await this.store.appendEvents(batch, {
-          source: 'import',
-          enqueue: true,
-          importProgress: { runId, importedEvents: preflight.eventCount - fresh.length + offset + batch.length, completedBatches: completed },
-        })
-        await this.faults?.afterBatch?.(completed)
-      }
-      await this.store.rebuildProjection()
-      await this.store.db.transaction('rw', this.store.db.import_runs, async () => {
-        await this.store.db.import_runs.delete(runId)
-      })
-      return { fileHash: preflight.fileHash, imported: fresh.length, duplicates: preflight.eventCount - fresh.length, batches: completed, resumed }
+      return progress.result
     } catch (error) {
-      await this.store.db.transaction('rw', this.store.db.import_runs, async () => {
-        const run = await this.store.db.import_runs.get(runId)
-        if (run) await this.store.db.import_runs.put({ ...run, status: 'interrupted', updated_at: this.now().toISOString(), error: error instanceof Error ? error.message : String(error) })
-      })
+      if (markerRunId) {
+        await this.store.db.transaction('rw', this.store.db.import_runs, async () => {
+          const run = await this.store.db.import_runs.get(markerRunId as string)
+          if (run) await this.store.db.import_runs.put({ ...run, status: 'interrupted', updated_at: this.now().toISOString(), error: error instanceof Error ? error.message : String(error) })
+        })
+      }
       throw error
     }
   }
