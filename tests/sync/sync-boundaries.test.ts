@@ -60,4 +60,103 @@ describe('sync acknowledgement and reconciliation boundaries', () => {
     expect(engine.snapshot().pending).toBe(0)
     await engine.stop()
   })
+
+  it('quarantines an invalid trailing row and advances by the last legal keyset key', async () => {
+    const store = await openStore()
+    const gateway = new FakeEventGateway(store.ownerUserId)
+    const good = await hashedCheckpoint(id(83), at(13))
+    let call = 0
+    gateway.fetchPage = async () => {
+      call += 1
+      return call === 1 ? [
+        { ...good, server_at: at(13) },
+        { ...good, event_id: 'not-a-uuid', event_hash: 'f'.repeat(64), server_at: at(14) },
+      ] : []
+    }
+    const engine = new SyncEngine({ store, gateway, pageSize: 2, autoReconcile: false })
+    await engine.syncNow()
+    expect((await store.getAllEvents()).map((event) => event.event_id)).toEqual([good.event_id])
+    expect(await store.db.quarantine.count()).toBe(1)
+    expect(await store.getCursor()).toMatchObject({ event_id: good.event_id, server_at: at(13) })
+    expect(engine.snapshot().status).toBe('needs_attention')
+    await engine.stop()
+  })
+
+  it('fails permanently and quarantines when no legal keyset cursor can be constructed', async () => {
+    const store = await openStore()
+    const gateway = new FakeEventGateway(store.ownerUserId)
+    const event = await hashedCheckpoint(id(84), at(14))
+    gateway.fetchPage = async () => [{ ...event, event_id: 'invalid', server_at: 'not-a-time' }]
+    const engine = new SyncEngine({ store, gateway, autoReconcile: false })
+    await expect(engine.syncNow()).rejects.toThrow(/keyset|cursor|configuration/i)
+    expect(await store.db.quarantine.count()).toBe(1)
+    expect(engine.snapshot()).toMatchObject({ status: 'needs_attention', nextRetryAt: null })
+    await engine.stop()
+  })
+
+  it('persists seen pages across an interrupted reconciliation without false missing receipts', async () => {
+    const store = await openStore()
+    const gateway = new FakeEventGateway(store.ownerUserId)
+    const [first, second] = await Promise.all([
+      hashedCheckpoint(id(85), at(15)),
+      hashedCheckpoint(id(86), at(16)),
+    ])
+    gateway.rows.set(first.event_id, { ...first, server_at: at(15) })
+    gateway.rows.set(second.event_id, { ...second, server_at: at(16) })
+    const engine = new SyncEngine({ store, gateway, pageSize: 1, autoReconcile: false })
+    await engine.syncNow()
+    expect(await store.db.receipts.count()).toBe(2)
+    let page = 0
+    gateway.beforeFetchPage = async () => {
+      page += 1
+      if (page === 2) throw new Error('reconcile interrupted')
+    }
+    await expect(engine.reconcileNow()).rejects.toThrow('reconcile interrupted')
+    expect((await store.getReconcileState()).last_full_at).toBeNull()
+
+    gateway.beforeFetchPage = null
+    const resumed = new SyncEngine({ store, gateway, pageSize: 1, autoReconcile: false })
+    await resumed.reconcileNow()
+    expect(gateway.pageCalls.at(-2)?.after).toMatchObject({ event_id: first.event_id })
+    expect((await store.getReconcileState()).last_full_at).not.toBeNull()
+    expect(resumed.snapshot().status).toBe('synced')
+    await Promise.all([engine.stop(), resumed.stop()])
+  })
+
+  it('keeps missing-receipt attention until a successful full reconciliation clears it', async () => {
+    const store = await openStore()
+    const gateway = new FakeEventGateway(store.ownerUserId)
+    const event = await hashedCheckpoint(id(87), at(17))
+    await store.appendEvents([event])
+    const engine = new SyncEngine({ store, gateway, autoReconcile: false })
+    await engine.syncNow()
+    const remote = gateway.rows.get(event.event_id)!
+    gateway.rows.delete(event.event_id)
+    await engine.reconcileNow()
+    expect(engine.snapshot().status).toBe('needs_attention')
+    await engine.syncNow()
+    expect(engine.snapshot().status).toBe('needs_attention')
+
+    gateway.rows.set(event.event_id, remote)
+    await engine.reconcileNow()
+    expect(engine.snapshot().status).toBe('synced')
+    await engine.stop()
+  })
+
+  it('marks hash-poison rows found only by an older full-reconcile scan', async () => {
+    let now = new Date('2026-12-01T01:10:00.000Z')
+    const store = await openStore({ now: () => now })
+    const gateway = new FakeEventGateway(store.ownerUserId)
+    const anchor = await hashedCheckpoint(id(88), at(18))
+    gateway.rows.set(anchor.event_id, { ...anchor, server_at: '2026-12-01T01:10:00.000Z' })
+    const engine = new SyncEngine({ store, gateway, now: () => now, autoReconcile: false })
+    await engine.syncNow()
+    now = new Date('2026-12-01T01:20:00.000Z')
+    const poison = await hashedCheckpoint(id(89), at(19))
+    gateway.rows.set(poison.event_id, { ...poison, event_hash: 'f'.repeat(64), server_at: '2026-12-01T00:59:00.000Z' })
+    await engine.reconcileNow()
+    expect(await store.db.quarantine.get(poison.event_id)).toBeTruthy()
+    expect(engine.snapshot().status).toBe('needs_attention')
+    await engine.stop()
+  })
 })

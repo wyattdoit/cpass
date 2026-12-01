@@ -2,9 +2,9 @@ import 'fake-indexeddb/auto'
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { AuthController } from '@/features/auth/auth-controller.ts'
+import { AuthController, exactSiteRoot } from '@/features/auth/auth-controller.ts'
 import type { AuthGateway } from '@/features/auth/auth-controller.ts'
-import { openStore } from '../local/helpers.ts'
+import { hashedCheckpoint, openStore } from '../local/helpers.ts'
 import { ids } from '../domain/fixtures.ts'
 
 class FakeAuth implements AuthGateway {
@@ -14,6 +14,7 @@ class FakeAuth implements AuthGateway {
   exchanges: string[] = []
   exchangeError: Error | null = null
   signOutCalls = 0
+  redirects: string[] = []
 
   async getUser(): Promise<{ id: string } | null> {
     if (!this.online) throw new Error('offline')
@@ -25,7 +26,7 @@ class FakeAuth implements AuthGateway {
     return userId === this.userId && this.allowed
   }
 
-  async signInWithGitHub(redirectTo: string): Promise<void> { void redirectTo }
+  async signInWithGitHub(redirectTo: string): Promise<void> { this.redirects.push(redirectTo) }
   async exchangeCodeForSession(code: string): Promise<void> { this.exchanges.push(code); if (this.exchangeError) throw this.exchangeError }
   async signOut(): Promise<void> { this.signOutCalls += 1; this.userId = null }
 }
@@ -48,6 +49,18 @@ function controller(auth: AuthGateway, stopSync = vi.fn()): AuthController {
 }
 
 describe('Auth coordination with real local account stores', () => {
+  it('uses the exact /cpass/ site root even when the current URL has no trailing slash', async () => {
+    window.history.replaceState(null, '', '/cpass')
+    const auth = new FakeAuth()
+    auth.userId = null
+    const subject = controller(auth)
+    await subject.login()
+    expect(auth.redirects).toEqual([`${window.location.origin}/cpass/`])
+    expect(exactSiteRoot()).toBe(`${window.location.origin}/cpass/`)
+    window.history.replaceState(null, '', '/cpass/index.html#/practice')
+    expect(exactSiteRoot()).toBe(`${window.location.origin}/cpass/`)
+  })
+
   it('exchanges one PKCE code, removes query parameters and preserves the HashRouter route', async () => {
     window.history.replaceState(null, '', '/?code=once&other=1#/practice/123')
     const auth = new FakeAuth()
@@ -93,11 +106,15 @@ describe('Auth coordination with real local account stores', () => {
     const first = controller(firstAuth)
     const second = controller(secondAuth)
     await Promise.all([first.initialize(), second.initialize()])
+    const event = await hashedCheckpoint('20000000-0000-4000-8000-000000000090', '2026-12-01T00:00:00.000Z')
+    await first.store?.appendEvents([event])
     await first.logout()
     await vi.waitFor(() => expect(second.snapshot().status).toBe('signed_out'))
     expect(await first.store?.identity()).toMatchObject({ locked: true })
     expect(await second.store?.identity()).toMatchObject({ locked: true })
-    expect(await first.store?.db.events.count()).toBe(0)
+    expect(await first.store?.db.events.count()).toBe(1)
+    expect(await second.store?.db.events.count()).toBe(1)
+    expect(await first.store?.db.events.get(event.event_id)).toMatchObject({ event_hash: event.event_hash })
   })
 
   it('broadcasts a newly verified OAuth account so existing tabs switch together', async () => {
@@ -112,6 +129,47 @@ describe('Auth coordination with real local account stores', () => {
     await second.initialize()
     await vi.waitFor(() => expect(first.snapshot()).toMatchObject({ status: 'authenticated', userId: otherUser }))
     expect(await first.store?.identity()).toMatchObject({ owner_user_id: otherUser, locked: false })
+  })
+
+  it('fences a delayed account verification when logout starts before its response', async () => {
+    const auth = new FakeAuth()
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    const originalAllowed = auth.isAllowed.bind(auth)
+    vi.spyOn(auth, 'isAllowed').mockImplementation(async (userId) => { await gate; return await originalAllowed(userId) })
+    const subject = controller(auth)
+    const initializing = subject.initialize()
+    await vi.waitFor(() => expect(auth.isAllowed).toHaveBeenCalled())
+    const loggingOut = subject.logout()
+    release()
+    await Promise.all([initializing, loggingOut])
+    expect(subject.snapshot().status).toBe('signed_out')
+    expect(subject.store).toBeNull()
+  })
+
+  it('serializes a broadcast account change with logout and retains the original account data', async () => {
+    const firstAuth = new FakeAuth()
+    const secondAuth = new FakeAuth()
+    const first = controller(firstAuth)
+    const second = controller(secondAuth)
+    await first.initialize()
+    const event = await hashedCheckpoint('20000000-0000-4000-8000-000000000091', '2026-12-01T00:00:00.000Z')
+    await first.store?.appendEvents([event])
+    const otherUser = '10000000-0000-4000-8000-000000000099'
+    firstAuth.userId = otherUser
+    secondAuth.userId = otherUser
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    const originalAllowed = firstAuth.isAllowed.bind(firstAuth)
+    vi.spyOn(firstAuth, 'isAllowed').mockImplementation(async (userId) => { await gate; return await originalAllowed(userId) })
+    const switching = second.switchAccount(otherUser)
+    await vi.waitFor(() => expect(firstAuth.isAllowed).toHaveBeenCalled())
+    const loggingOut = first.logout()
+    release()
+    await Promise.all([switching, loggingOut])
+    expect(first.snapshot().status).toBe('signed_out')
+    expect(await first.store?.db.events.get(event.event_id)).toBeTruthy()
+    expect(await first.store?.identity()).toMatchObject({ locked: true })
   })
 
   it('shows not-allowed without opening a local workspace', async () => {
@@ -133,10 +191,16 @@ describe('Auth coordination with real local account stores', () => {
     await offline.initialize()
     expect(offline.snapshot()).toMatchObject({ status: 'authenticated', userId: ids.user, offline: true })
     await offline.logout()
+    auth.online = true
     auth.userId = ids.user
     const afterLogout = controller(auth)
     await afterLogout.initialize()
     expect(afterLogout.snapshot().status).toBe('signed_out')
+
+    window.history.replaceState(null, '', '/?code=explicit-relogin#/')
+    await afterLogout.retry()
+    expect(afterLogout.snapshot()).toMatchObject({ status: 'authenticated', userId: ids.user })
+    expect(auth.exchanges).toContain('explicit-relogin')
   })
 
   it('requires online verification to switch accounts', async () => {

@@ -82,6 +82,24 @@ if (failures === 0) {
   }
 }
 
+// 5. Exercise the actual local PostgREST/Auth HTTP stack. Mocks in Vitest do
+// not count as proof of wire timestamp, conflict or AbortSignal behavior.
+if (failures === 0) {
+  const result = spawnSync(process.execPath, [path.join(dirname, 'test-postgrest.mjs')], {
+    cwd: root,
+    env: process.env,
+    encoding: 'utf8',
+    timeout: 120_000,
+  })
+  if (result.status !== 0) {
+    failures += 1
+    console.error('FAIL scripts/test-postgrest.mjs')
+    console.error(redactSecrets(`${result.stdout ?? ''}\n${result.stderr ?? ''}`).trim())
+  } else if (result.stdout) {
+    console.log(result.stdout.trimEnd())
+  }
+}
+
 if (failures > 0) {
   console.error(`\n${failures} database test file(s) failed`)
   process.exit(1)

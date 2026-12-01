@@ -1,0 +1,130 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+import type { StudyEvent } from '@/domain/events.ts'
+import type { LockAdapter } from '@/data/local/lock.ts'
+import { hashedCheckpoint, openStore } from '../local/helpers.ts'
+import { submitted, withValidHash } from '../domain/fixtures.ts'
+import { FakeEventGateway } from './helpers.ts'
+import { SyncEngine } from '@/data/sync/sync-engine.ts'
+
+const id = (n: number) => `20000000-0000-4000-8000-${String(n).padStart(12, '0')}`
+const at = (second: number) => `2026-12-01T00:00:${String(second).padStart(2, '0')}.000Z`
+const immediateLock: LockAdapter = { request: async (name, callback) => { void name; return await callback({ token: globalThis.crypto.randomUUID() }) } }
+
+async function flushIndexedDb(): Promise<void> {
+  for (let index = 0; index < 30; index += 1) await new Promise<void>((resolve) => { setImmediate(resolve) })
+}
+
+afterEach(() => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+})
+
+describe('event-driven scheduling and leases', () => {
+  it('emits actual newly committed events, but not remote duplicates', async () => {
+    const store = await openStore()
+    const batches: StudyEvent[][] = []
+    store.onNewEvents((events) => { batches.push([...events]) })
+    const event = await hashedCheckpoint(id(200), at(1))
+    await store.appendEvents([event])
+    expect(batches.map((batch) => batch.map((item) => item.event_id))).toEqual([[event.event_id]])
+    await store.appendEvents([event])
+    expect(batches).toHaveLength(1)
+    await store.commitRemotePage([{ ...event, server_at: at(2) }], { server_at: at(2), event_id: event.event_id, generation: 0 })
+    expect(batches).toHaveLength(1)
+  })
+
+  it('debounces appended events for two seconds and forwards urgent attempts immediately', async () => {
+    const store = await openStore({ now: () => new Date(), lock: immediateLock })
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
+    vi.setSystemTime(new Date('2026-12-01T00:00:00.000Z'))
+    const gateway = new FakeEventGateway(store.ownerUserId)
+    const engine = new SyncEngine({ store, gateway, now: () => new Date(), autoReconcile: false })
+    const unsubscribe = store.onNewEvents((events) => engine.notifyNewEvents(events))
+    const ordinary = await hashedCheckpoint(id(201), at(1))
+    await store.appendEvents([ordinary])
+    await vi.advanceTimersByTimeAsync(1999)
+    await flushIndexedDb()
+    expect(gateway.insertCalls).toBe(0)
+    await vi.advanceTimersByTimeAsync(1)
+    await vi.waitFor(() => expect(gateway.insertCalls).toBe(1))
+
+    const urgent = await withValidHash(submitted({ event_id: id(202) }))
+    await store.appendEvents([urgent])
+    await vi.advanceTimersByTimeAsync(0)
+    await vi.waitFor(() => expect(gateway.insertCalls).toBe(2))
+    expect(gateway.rows.has(urgent.event_id)).toBe(true)
+    unsubscribe()
+    await engine.stop()
+  })
+
+  it('schedules a trailing checkpoint upload at the fifteen-second throttle boundary', async () => {
+    const store = await openStore({ now: () => new Date(), lock: immediateLock })
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
+    vi.setSystemTime(new Date('2026-12-01T00:00:00.000Z'))
+    const gateway = new FakeEventGateway(store.ownerUserId)
+    const engine = new SyncEngine({ store, gateway, now: () => new Date(), autoReconcile: false })
+    const first = await hashedCheckpoint(id(203), at(1))
+    await store.appendEvents([first])
+    await engine.syncNow()
+    const second = await hashedCheckpoint(id(204), at(2))
+    await store.appendEvents([second])
+    engine.notifyNewEvents([second])
+    await vi.advanceTimersByTimeAsync(2000)
+    await flushIndexedDb()
+    expect(gateway.rows.has(second.event_id)).toBe(false)
+    await vi.advanceTimersByTimeAsync(12_999)
+    await flushIndexedDb()
+    expect(gateway.rows.has(second.event_id)).toBe(false)
+    await vi.advanceTimersByTimeAsync(1)
+    await vi.waitFor(() => expect(gateway.rows.has(second.event_id)).toBe(true))
+    await engine.stop()
+  })
+
+  it('renews leases throughout a long upload and acknowledges only after read-back', async () => {
+    const store = await openStore({ leaseTtlMs: 500 })
+    const gateway = new FakeEventGateway(store.ownerUserId)
+    gateway.insertDelayMs = 650
+    const renew = vi.spyOn(store, 'renewOutboxLease')
+    const event = await hashedCheckpoint(id(205), at(5))
+    await store.appendEvents([event])
+    const engine = new SyncEngine({ store, gateway, now: () => new Date(), autoReconcile: false, leaseRenewMs: 100 })
+    const syncing = engine.syncNow()
+    await syncing
+    expect(renew.mock.calls.length).toBeGreaterThanOrEqual(4)
+    expect(await store.db.receipts.get(event.event_id)).toBeTruthy()
+    expect(await store.listOutbox()).toHaveLength(0)
+    await engine.stop()
+  })
+
+  it('single-flights focus, online, sixty-second and manual triggers', async () => {
+    const store = await openStore({ lock: immediateLock })
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
+    const gateway = new FakeEventGateway(store.ownerUserId)
+    const engine = new SyncEngine({ store, gateway, autoReconcile: false })
+    engine.start()
+    await vi.advanceTimersByTimeAsync(0)
+    await vi.waitFor(() => expect(gateway.pageCalls).toHaveLength(1))
+
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    gateway.beforeFetchPage = () => gate
+    const manual = engine.syncNow('manual')
+    await vi.advanceTimersByTimeAsync(0)
+    await vi.waitFor(() => expect(gateway.pageCalls).toHaveLength(2))
+    window.dispatchEvent(new Event('focus'))
+    window.dispatchEvent(new Event('online'))
+    const focused = engine.syncNow('focus')
+    const online = engine.syncNow('online')
+    const anotherManual = engine.syncNow('manual')
+    await vi.advanceTimersByTimeAsync(60_000)
+    await flushIndexedDb()
+    expect(gateway.pageCalls).toHaveLength(2)
+    gateway.beforeFetchPage = null
+    release()
+    await flushIndexedDb()
+    await Promise.all([manual, focused, online, anotherManual])
+    expect(gateway.pageCalls).toHaveLength(2)
+    await engine.stop()
+  })
+})

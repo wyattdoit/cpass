@@ -1,9 +1,10 @@
 import { canonicalJson, hashableEvent, verifyEventHash } from '@/domain/canonical.ts'
-import { StudyEventSchema } from '@/domain/events.ts'
+import { StudyEventSchema, SupabaseTimestampSchema } from '@/domain/events.ts'
 import type { StudyEvent } from '@/domain/events.ts'
 import { UuidSchema } from '@/domain/primitives.ts'
 import type { LocalEventStore } from '@/data/local/event-store.ts'
 import type { SyncCursor } from '@/data/local/schema.ts'
+import { normalizeSupabaseRow, supabaseCursorTimestamp } from '@/data/supabase/event-api.ts'
 import type { EventGateway, RemotePageQuery } from '@/data/supabase/event-api.ts'
 
 import { uploadBatch } from './batching.ts'
@@ -46,13 +47,40 @@ function abortError(): Error {
   return new DOMException('Synchronization was cancelled', 'AbortError')
 }
 
-function pageKey(value: unknown): PageKey {
-  if (typeof value !== 'object' || value === null) throw new SyncFailure('Remote page row has no keyset cursor', 'permanent')
+function tryPageKey(value: unknown): PageKey | null {
+  if (typeof value !== 'object' || value === null) return null
   const row = value as Record<string, unknown>
-  const eventId = UuidSchema.parse(row['event_id'])
-  const serverAt = row['server_at']
-  if (typeof serverAt !== 'string' || Number.isNaN(Date.parse(serverAt))) throw new SyncFailure('Remote page row has an invalid server_at', 'permanent')
-  return { server_at: serverAt, event_id: eventId }
+  const eventId = UuidSchema.safeParse(row['event_id'])
+  const serverAt = SupabaseTimestampSchema.safeParse(row['server_at'])
+  const cursorAt = supabaseCursorTimestamp(value)
+  if (!eventId.success || !serverAt.success || cursorAt === null) return null
+  return { server_at: cursorAt, event_id: eventId.data }
+}
+
+function fixedPrecisionTimestamp(value: string): string {
+  const base = new Date(value).toISOString()
+  const fraction = (value.match(/\.(\d+)/)?.[1] ?? '').padEnd(6, '0').slice(0, 6)
+  return base.replace(/\.\d{3}Z$/, `.${fraction}Z`)
+}
+
+function compareKeys(left: PageKey, right: PageKey): number {
+  return fixedPrecisionTimestamp(left.server_at).localeCompare(fixedPrecisionTimestamp(right.server_at)) || left.event_id.localeCompare(right.event_id)
+}
+
+function lastLegalPageKey(rows: readonly unknown[], after: PageKey | null): PageKey {
+  let previous = after
+  let last: PageKey | null = null
+  for (const row of rows) {
+    const key = tryPageKey(row)
+    if (!key) continue
+    if (previous && compareKeys(key, previous) <= 0) {
+      throw new SyncFailure('Remote keyset configuration returned a non-advancing or out-of-order page', 'permanent')
+    }
+    last = key
+    previous = key
+  }
+  if (!last) throw new SyncFailure('Remote page has no legal keyset cursor; check gateway/schema configuration', 'permanent')
+  return last
 }
 
 export class SyncEngine {
@@ -74,6 +102,8 @@ export class SyncEngine {
   private controller: AbortController | null = null
   private debounceTimer: ReturnType<typeof setTimeout> | null = null
   private retryTimer: ReturnType<typeof setTimeout> | null = null
+  private throttleTimer: ReturnType<typeof setTimeout> | null = null
+  private throttleDueAt: number | null = null
   private intervalTimer: ReturnType<typeof setInterval> | null = null
   private runHadAttention = false
   private state: SyncSnapshot = { status: 'synced', pending: 0, error: null, consecutiveFailures: 0, lastSyncedAt: null, nextRetryAt: null }
@@ -100,12 +130,12 @@ export class SyncEngine {
   subscribe(listener: (snapshot: SyncSnapshot) => void): () => void {
     this.listeners.add(listener)
     listener(this.snapshot())
-    void this.refreshPending()
+    void this.refreshPending().catch(() => {})
     return () => { this.listeners.delete(listener) }
   }
 
   start(): void {
-    if (this.started) return
+    if (this.started || !this.active) return
     this.started = true
     if (typeof window !== 'undefined') {
       window.addEventListener('focus', this.onFocus)
@@ -116,11 +146,18 @@ export class SyncEngine {
   }
 
   notifyNewEvents(events: readonly StudyEvent[]): void {
-    if (!this.active) return
+    if (!this.active || events.length === 0) return
     if (this.debounceTimer) clearTimeout(this.debounceTimer)
     const urgent = events.some((event) => urgentTypes.has(event.event_type))
-    if (urgent) void this.syncNow('urgent').catch(() => {})
-    else this.debounceTimer = setTimeout(() => { void this.syncNow('new_events').catch(() => {}) }, 2000)
+    if (urgent) {
+      this.debounceTimer = null
+      void this.syncNow('urgent').catch(() => {})
+    } else {
+      this.debounceTimer = setTimeout(() => {
+        this.debounceTimer = null
+        void this.syncNow('new_events').catch(() => {})
+      }, 2000)
+    }
   }
 
   async syncNow(reason: SyncTrigger = 'manual'): Promise<void> {
@@ -148,10 +185,12 @@ export class SyncEngine {
     this.epoch += 1
     this.controller?.abort(abortError())
     this.controller = null
-    for (const timer of [this.debounceTimer, this.retryTimer]) if (timer) clearTimeout(timer)
+    for (const timer of [this.debounceTimer, this.retryTimer, this.throttleTimer]) if (timer) clearTimeout(timer)
     if (this.intervalTimer) clearInterval(this.intervalTimer)
     this.debounceTimer = null
     this.retryTimer = null
+    this.throttleTimer = null
+    this.throttleDueAt = null
     this.intervalTimer = null
     if (typeof window !== 'undefined') {
       window.removeEventListener('focus', this.onFocus)
@@ -182,13 +221,14 @@ export class SyncEngine {
     if (reason === 'reconcile' || await this.reconcileDue()) await this.reconcile(epoch, signal)
     this.assertActive(epoch)
     const pending = await this.refreshPending()
-    const timestamp = this.now().toISOString()
+    const persistentAttention = (await this.store.missingReceiptAttention()).length > 0 || await this.store.db.quarantine.count() > 0
+    const attention = this.runHadAttention || persistentAttention
     this.update({
-      status: this.runHadAttention ? 'needs_attention' : 'synced',
+      status: attention ? 'needs_attention' : 'synced',
       pending,
-      error: this.runHadAttention ? '存在需要处理的冲突、缺失回执或无效事件' : null,
+      error: attention ? '存在需要处理的冲突、缺失回执或无效事件' : null,
       consecutiveFailures: 0,
-      lastSyncedAt: timestamp,
+      lastSyncedAt: this.now().toISOString(),
       nextRetryAt: null,
     })
   }
@@ -208,7 +248,10 @@ export class SyncEngine {
         }
         if (!bypassThrottle && row.event_type === 'session.checkpointed') {
           const last = this.checkpointSentAt.get(row.aggregate_id)
-          if (last !== undefined && nowMs - last < 15_000) continue
+          if (last !== undefined && nowMs - last < 15_000) {
+            this.scheduleTrailing(last + 15_000)
+            continue
+          }
         }
         const record = await this.store.db.events.get(row.event_id)
         if (!record) {
@@ -228,6 +271,17 @@ export class SyncEngine {
     }
   }
 
+  private scheduleTrailing(dueAt: number): void {
+    if (!this.active || (this.throttleDueAt !== null && this.throttleDueAt <= dueAt)) return
+    if (this.throttleTimer) clearTimeout(this.throttleTimer)
+    this.throttleDueAt = dueAt
+    this.throttleTimer = setTimeout(() => {
+      this.throttleTimer = null
+      this.throttleDueAt = null
+      void this.syncNow('interval').catch(() => {})
+    }, Math.max(0, dueAt - this.now().getTime()))
+  }
+
   private async pushBatch(events: readonly StudyEvent[], epoch: number, signal: AbortSignal): Promise<boolean> {
     const eventIds = events.map((event) => event.event_id)
     const generation = await this.store.getGeneration()
@@ -245,7 +299,7 @@ export class SyncEngine {
       await this.gateway.insertIgnore(events, signal)
       this.assertActive(epoch)
       if (await this.store.getGeneration() !== generation) throw new SyncFailure('Account generation changed during upload', 'permanent')
-      const remoteRows = await this.gateway.fetchByIds(eventIds, signal)
+      const remoteRows = (await this.gateway.fetchByIds(eventIds, signal)).map(normalizeSupabaseRow)
       this.assertActive(epoch)
       const remoteById = new Map<string, unknown>()
       for (const row of remoteRows) {
@@ -294,16 +348,27 @@ export class SyncEngine {
     while (true) {
       this.assertActive(epoch)
       const query: RemotePageQuery = { after, since, limit: this.pageSize }
-      const rows = await this.gateway.fetchPage(query, signal)
+      const rows = (await this.gateway.fetchPage(query, signal)).map(normalizeSupabaseRow)
       this.assertActive(epoch)
       if (rows.length === 0) break
-      const key = pageKey(rows.at(-1))
-      cursor = { ...key, generation: await this.store.getGeneration() }
-      const result = await this.store.commitRemotePage(rows, cursor)
-      if (result.conflicts.length > 0) this.runHadAttention = true
-      if (await this.store.db.quarantine.count() > 0) this.runHadAttention = true
+      let key: PageKey
+      try {
+        key = lastLegalPageKey(rows, after)
+      } catch (error) {
+        await this.store.quarantineRemoteEvents(rows)
+        throw error
+      }
+      const generation = await this.store.getGeneration()
+      let next: SyncCursor = { ...key, generation }
+      // The first overlapping page may contain only events older than the
+      // existing high-water mark. Never move that mark backwards.
+      if (cursor && compareKeys(next, cursor) < 0) next = { ...cursor, generation }
+      const quarantinedBefore = await this.store.db.quarantine.count()
+      const result = await this.store.commitRemotePage(rows, next)
+      if (result.conflicts.length > 0 || await this.store.db.quarantine.count() > quarantinedBefore) this.runHadAttention = true
+      cursor = next
       if (rows.length < this.pageSize) break
-      after = cursor
+      after = next
       since = null
     }
   }
@@ -311,7 +376,7 @@ export class SyncEngine {
   private async reconcileDue(): Promise<boolean> {
     if (!this.autoReconcile) return false
     const state = await this.store.getReconcileState()
-    if (state.last_full_at === null || state.scan.completed_generation !== state.generation) return true
+    if (state.last_full_at === null || state.scan.in_progress || state.scan.completed_generation !== state.generation) return true
     return this.now().getTime() - Date.parse(state.last_full_at) >= this.reconcileIntervalMs
   }
 
@@ -319,24 +384,26 @@ export class SyncEngine {
     const generation = await this.store.getGeneration()
     const scan = await this.store.beginReconcile(generation)
     let after = scan.cursor
-    const seen = new Set<string>()
     while (true) {
       this.assertActive(epoch)
-      const rows = await this.gateway.fetchPage({ after, since: null, limit: this.pageSize }, signal)
+      const rows = (await this.gateway.fetchPage({ after, since: null, limit: this.pageSize }, signal)).map(normalizeSupabaseRow)
       this.assertActive(epoch)
       if (rows.length === 0) break
-      const key = pageKey(rows.at(-1))
-      for (const row of rows) {
-        const eventId = typeof row === 'object' && row !== null ? (row as Record<string, unknown>)['event_id'] : undefined
-        if (typeof eventId === 'string') seen.add(eventId)
+      let key: PageKey
+      try {
+        key = lastLegalPageKey(rows, after)
+      } catch (error) {
+        await this.store.quarantineRemoteEvents(rows)
+        throw error
       }
       after = { ...key, generation }
+      const quarantinedBefore = await this.store.db.quarantine.count()
       const result = await this.store.commitReconcilePage(rows, after)
-      if (result.conflicts.length > 0) this.runHadAttention = true
+      if (result.conflicts.length > 0 || await this.store.db.quarantine.count() > quarantinedBefore) this.runHadAttention = true
       if (rows.length < this.pageSize) break
     }
     this.assertActive(epoch)
-    const missingReceipts = await this.store.completeReconcile(generation, seen, this.now().toISOString())
+    const missingReceipts = await this.store.completeReconcile(generation, this.now().toISOString())
     if (missingReceipts.length > 0) this.runHadAttention = true
   }
 

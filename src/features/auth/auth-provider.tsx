@@ -65,15 +65,17 @@ export function AuthProvider({ children, gateway: suppliedGateway, eventGateway:
       pendingStop.delete(sync)
     }
     if (controller && sync) activeSync.set(controller, sync)
+    const unsubscribe = sync ? store?.onNewEvents((events) => sync.notifyNewEvents(events)) : undefined
     sync?.start()
     return () => {
+      unsubscribe?.()
       if (controller) activeSync.delete(controller)
       if (sync) pendingStop.set(sync, setTimeout(() => {
         pendingStop.delete(sync)
         void sync.stop()
       }, 0))
     }
-  }, [controller, sync])
+  }, [controller, store, sync])
 
   const value: AuthContextValue = {
     ...state,

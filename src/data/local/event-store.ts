@@ -31,6 +31,7 @@ export interface AppendOptions {
   enqueue?: boolean
   cursor?: SyncCursor | null
   cursorTarget?: 'cursor' | 'reconcile_scan'
+  reconcileSeenEventIds?: readonly string[]
   importProgress?: { runId: string; importedEvents: number; completedBatches: number }
 }
 
@@ -87,7 +88,7 @@ function defaultReconcile(): Extract<MetaRecord['value'], { kind: 'reconcile' }>
 }
 
 function defaultReconcileScan(): Extract<MetaRecord['value'], { kind: 'reconcile_scan' }> {
-  return { kind: 'reconcile_scan', cursor: null, started_generation: 0, completed_generation: null }
+  return { kind: 'reconcile_scan', scan_id: globalThis.crypto.randomUUID(), cursor: null, started_generation: 0, completed_generation: null, in_progress: false, page_count: 0 }
 }
 
 interface RemotePageValidation {
@@ -107,6 +108,7 @@ export class LocalEventStore {
   private readonly now: () => Date
   private readonly leaseTtlMs: number
   private deviceId: string
+  private readonly newEventListeners = new Set<(events: readonly StudyEvent[]) => void>()
 
   private constructor(db: LocalLearningDatabase, options: LocalEventStoreOptions) {
     this.db = db
@@ -313,7 +315,7 @@ export class LocalEventStore {
       if (options.source === 'import' && prepared.conflicts.length > 0) {
         throw new Error(`Import encountered concurrent content conflicts: ${prepared.conflicts.map((event) => event.event_id).join(', ')}`)
       }
-      return this.db.transaction('rw', [this.db.events, this.db.outbox, this.db.receipts, this.db.projections, this.db.meta, this.db.quarantine, this.db.import_runs], async () => {
+      const result = await this.db.transaction('rw', [this.db.events, this.db.outbox, this.db.receipts, this.db.projections, this.db.meta, this.db.quarantine, this.db.import_runs], async () => {
         await this.assertFenced(handle.token)
         for (const record of remoteQuarantine) await this.db.quarantine.put(record)
         const reconcileRecord = await this.db.meta.get(reconcileKey)
@@ -404,7 +406,13 @@ export class LocalEventStore {
           if (options.cursorTarget === 'reconcile_scan') {
             const record = await this.db.meta.get(reconcileScanKey)
             const scan = record?.value.kind === 'reconcile_scan' ? record.value : defaultReconcileScan()
-            await this.db.meta.put({ owner_user_id: this.ownerUserId, key: reconcileScanKey, value: { ...scan, cursor } })
+            if (!scan.in_progress || cursor === null || scan.started_generation !== cursor.generation) throw new Error('Full reconciliation scan is not active for this account generation')
+            await this.db.meta.put({
+              owner_user_id: this.ownerUserId,
+              key: `reconcile_seen:${scan.scan_id}:${scan.page_count}`,
+              value: { kind: 'reconcile_seen_page', scan_id: scan.scan_id, page: scan.page_count, event_ids: [...new Set(options.reconcileSeenEventIds ?? [])] },
+            })
+            await this.db.meta.put({ owner_user_id: this.ownerUserId, key: reconcileScanKey, value: { ...scan, cursor, page_count: scan.page_count + 1 } })
           } else {
             await this.db.meta.put({ owner_user_id: this.ownerUserId, key: cursorKey, value: { kind: 'cursor', cursor, updated_at: this.now().toISOString() } })
           }
@@ -417,6 +425,12 @@ export class LocalEventStore {
         await this.faults?.beforeCommit?.()
         return { inserted: prepared.unique.length, duplicates: prepared.duplicateCount, conflicts: prepared.conflicts.map((event) => event.event_id), projection: prepared.projection }
       })
+      if (enqueue && options.source !== 'import' && prepared.unique.length > 0) {
+        for (const listener of this.newEventListeners) {
+          try { listener([...prepared.unique]) } catch { /* Sync listeners are isolated from committed local writes. */ }
+        }
+      }
+      return result
   }
 
   private async prepareRemotePage(input: readonly unknown[]): Promise<RemotePageValidation> {
@@ -470,7 +484,12 @@ export class LocalEventStore {
       await this.assertUnlocked()
       const parsedCursor = cursor === null ? null : SyncCursorSchema.parse(cursor)
       const preparedRemote = await this.prepareRemotePage(events)
-      return await this.appendEventsLocked(preparedRemote.valid, { source: 'sync', enqueue: false, cursor: parsedCursor, cursorTarget: 'reconcile_scan' }, undefined, handle, preparedRemote.quarantine)
+      const seenEventIds = events.flatMap((event) => {
+        const eventId = typeof event === 'object' && event !== null ? (event as Record<string, unknown>)['event_id'] : undefined
+        const parsed = UuidSchema.safeParse(eventId)
+        return parsed.success ? [parsed.data] : []
+      })
+      return await this.appendEventsLocked(preparedRemote.valid, { source: 'sync', enqueue: false, cursor: parsedCursor, cursorTarget: 'reconcile_scan', reconcileSeenEventIds: seenEventIds }, undefined, handle, preparedRemote.quarantine)
     })
   }
 
@@ -500,14 +519,22 @@ export class LocalEventStore {
         await this.assertFenced(handle.token)
         const record = await this.db.meta.get(reconcileScanKey)
         const previous = record?.value.kind === 'reconcile_scan' ? record.value : defaultReconcileScan()
-        const value = previous.started_generation === generation ? previous : { ...previous, started_generation: generation, cursor: null }
+        if (previous.in_progress && previous.started_generation === generation) return previous
+        const records = await this.db.meta.where('owner_user_id').equals(this.ownerUserId).toArray()
+        for (const item of records) {
+          if (item.value.kind === 'reconcile_seen_page' && item.value.scan_id === previous.scan_id) await this.db.meta.delete(item.key)
+        }
+        const value: Extract<MetaRecord['value'], { kind: 'reconcile_scan' }> = {
+          kind: 'reconcile_scan', scan_id: globalThis.crypto.randomUUID(), started_generation: generation,
+          completed_generation: previous.completed_generation ?? null, cursor: null, in_progress: true, page_count: 0,
+        }
         await this.db.meta.put({ owner_user_id: this.ownerUserId, key: reconcileScanKey, value })
         return value
       })
     })
   }
 
-  async completeReconcile(generation: number, seenEventIds: ReadonlySet<string>, completedAt = this.now().toISOString()): Promise<string[]> {
+  async completeReconcile(generation: number, completedAt = this.now().toISOString()): Promise<string[]> {
     this.db.assertWritable()
     return this.withLock(async (handle) => {
       await this.assertUnlocked()
@@ -517,11 +544,40 @@ export class LocalEventStore {
         const scanRecord = await this.db.meta.get(reconcileScanKey)
         const reconcile = reconcileRecord?.value.kind === 'reconcile' ? reconcileRecord.value : defaultReconcile()
         const scan = scanRecord?.value.kind === 'reconcile_scan' ? scanRecord.value : defaultReconcileScan()
-        if (reconcile.generation !== generation || scan.started_generation !== generation) throw new Error('Account generation changed during full reconciliation')
-        await this.db.meta.put({ owner_user_id: this.ownerUserId, key: reconcileKey, value: { ...reconcile, last_full_at: completedAt, generation } })
-        await this.db.meta.put({ owner_user_id: this.ownerUserId, key: reconcileScanKey, value: { ...scan, cursor: null, completed_generation: generation } })
+        if (!scan.in_progress || reconcile.generation !== generation || scan.started_generation !== generation) throw new Error('Account generation changed during full reconciliation')
+        const records = await this.db.meta.where('owner_user_id').equals(this.ownerUserId).toArray()
+        const pages = records.filter((item) => item.value.kind === 'reconcile_seen_page' && item.value.scan_id === scan.scan_id)
+        const seenEventIds = new Set<string>()
+        for (const page of pages) {
+          if (page.value.kind === 'reconcile_seen_page') for (const eventId of page.value.event_ids) seenEventIds.add(eventId)
+        }
         const receipts = await this.db.receipts.where('owner_user_id').equals(this.ownerUserId).toArray()
-        return receipts.filter((receipt) => !seenEventIds.has(receipt.event_id)).map((receipt) => receipt.event_id)
+        const missing = receipts.filter((receipt) => !seenEventIds.has(receipt.event_id)).map((receipt) => receipt.event_id)
+        await this.db.meta.put({ owner_user_id: this.ownerUserId, key: reconcileKey, value: { ...reconcile, last_full_at: completedAt, generation } })
+        await this.db.meta.put({ owner_user_id: this.ownerUserId, key: reconcileScanKey, value: { ...scan, cursor: null, completed_generation: generation, in_progress: false, page_count: 0 } })
+        if (missing.length > 0) {
+          await this.db.meta.put({ owner_user_id: this.ownerUserId, key: 'sync_attention', value: { kind: 'sync_attention', reason: 'missing_receipts', event_ids: missing, updated_at: completedAt } })
+        } else {
+          await this.db.meta.delete('sync_attention')
+        }
+        for (const page of pages) await this.db.meta.delete(page.key)
+        return missing
+      })
+    })
+  }
+
+  async missingReceiptAttention(): Promise<readonly string[]> {
+    const record = await this.db.meta.get('sync_attention')
+    return record?.value.kind === 'sync_attention' && record.value.reason === 'missing_receipts' ? record.value.event_ids : []
+  }
+
+  async clearMissingReceiptAttention(): Promise<void> {
+    this.db.assertWritable()
+    await this.withLock(async (handle) => {
+      await this.assertUnlocked()
+      await this.db.transaction('rw', this.db.meta, async () => {
+        await this.assertFenced(handle.token)
+        await this.db.meta.delete('sync_attention')
       })
     })
   }
@@ -532,6 +588,11 @@ export class LocalEventStore {
     if (importing > 0) return null
     const record = await this.db.projections.get('current')
     return record?.value ?? null
+  }
+
+  onNewEvents(listener: (events: readonly StudyEvent[]) => void): () => void {
+    this.newEventListeners.add(listener)
+    return () => { this.newEventListeners.delete(listener) }
   }
 
   async getAllEvents(): Promise<StudyEvent[]> {

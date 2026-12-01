@@ -144,19 +144,25 @@ describe('resilient synchronization', () => {
     gateway.beforeInsert = () => new Promise<void>((resolve) => { release = resolve })
     const engine = new SyncEngine({ store, gateway, autoReconcile: false })
     const running = engine.syncNow()
+    const rejection = expect(running).rejects.toThrow()
     await vi.waitFor(() => expect(gateway.insertCalls).toBe(1))
     await engine.stop()
     await store.lockAccount()
     release()
-    await expect(running).rejects.toThrow()
+    await rejection
     expect(await store.listOutbox().catch(() => [{ event_id: item.event_id }])).toHaveLength(1)
     expect(await store.db.receipts.count()).toBe(0)
   })
 
   it('uses bounded exponential retry then five-minute retry and per-session checkpoint throttle', async () => {
     expect(retryDelayMs(1, 0)).toBe(1000)
+    expect(retryDelayMs(1, 1)).toBe(1200)
+    expect(retryDelayMs(2, 0)).toBe(1800)
+    expect(retryDelayMs(2, 1)).toBe(2400)
     expect(retryDelayMs(7, 0)).toBe(60_000)
+    expect(retryDelayMs(7, 1)).toBe(60_000)
     expect(retryDelayMs(8, 0)).toBe(300_000)
+    expect(retryDelayMs(8, 1)).toBe(300_000)
     expect(retryDelayMs(2, 0.5)).toBeGreaterThanOrEqual(1900)
     expect(retryDelayMs(2, 0.5)).toBeLessThanOrEqual(2100)
 

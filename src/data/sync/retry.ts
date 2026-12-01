@@ -10,7 +10,9 @@ export class SyncFailure extends Error {
 export function retryDelayMs(consecutiveFailures: number, random = Math.random()): number {
   if (consecutiveFailures >= 8) return 300_000
   const base = Math.min(60_000, 1000 * 2 ** Math.max(0, consecutiveFailures - 1))
-  return Math.round(base * (random === 0 ? 1 : 0.9 + Math.max(0, Math.min(1, random)) * 0.2))
+  if (base >= 60_000) return 60_000
+  const jittered = Math.round(base * (0.9 + Math.max(0, Math.min(1, random)) * 0.3))
+  return Math.max(1000, Math.min(60_000, jittered))
 }
 
 export function classifySyncError(error: unknown): SyncFailure {
