@@ -66,14 +66,71 @@ export function eventInsertRow(event: StudyEvent): Record<string, unknown> {
   }
 }
 
+function numericStatus(value: unknown): number | undefined {
+  if (typeof value === 'number' && Number.isFinite(value)) return value
+  if (typeof value === 'string' && value.trim()) {
+    const parsed = Number(value)
+    return Number.isFinite(parsed) ? parsed : undefined
+  }
+  return undefined
+}
+
+function statusFromCode(code: unknown): number | undefined {
+  if (code === 'PGRST301') return 401
+  if (code === '42501') return 403
+  return undefined
+}
+
+export class SyncTransportError extends Error {
+  readonly code: string | undefined
+  readonly details: unknown
+  readonly hint: unknown
+  readonly status: number | undefined
+  readonly statusCode: number | undefined
+
+  constructor(input: unknown) {
+    const value = typeof input === 'object' && input !== null ? input as Record<string, unknown> : {}
+    super(typeof value['message'] === 'string' ? value['message'] : String(input), { cause: input })
+    this.name = 'SyncTransportError'
+    this.code = typeof value['code'] === 'string' ? value['code'] : undefined
+    this.details = value['details']
+    this.hint = value['hint']
+    this.status = numericStatus(value['status']) ?? numericStatus(value['statusCode']) ?? statusFromCode(this.code)
+    this.statusCode = numericStatus(value['statusCode']) ?? this.status
+  }
+}
+
+export function toSyncTransportError(error: unknown): SyncTransportError {
+  return error instanceof SyncTransportError ? error : new SyncTransportError(error)
+}
+
+function abortReason(signal: AbortSignal): Error {
+  return signal.reason instanceof Error ? signal.reason : new DOMException('Aborted', 'AbortError')
+}
+
+async function raceWithAbort<T>(operation: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return await operation
+  return await new Promise<T>((resolve, reject) => {
+    const aborted = () => {
+      signal.removeEventListener('abort', aborted)
+      reject(abortReason(signal))
+    }
+    signal.addEventListener('abort', aborted, { once: true })
+    if (signal.aborted) aborted()
+    void operation.then(
+      (value) => { signal.removeEventListener('abort', aborted); resolve(value) },
+      (error: unknown) => { signal.removeEventListener('abort', aborted); reject(error) },
+    )
+  })
+}
+
 export class SupabaseEventApi implements EventGateway {
   constructor(private readonly client: SupabaseClient) {}
 
   async userId(signal?: AbortSignal): Promise<string> {
-    const { data, error } = await this.client.auth.getUser()
-    if (signal?.aborted) throw signal.reason
-    if (error) throw error
-    if (!data.user) throw Object.assign(new Error('Authentication is required'), { status: 401 })
+    const { data, error } = await raceWithAbort(this.client.auth.getUser(), signal)
+    if (error) throw toSyncTransportError(error)
+    if (!data.user) throw new SyncTransportError({ message: 'Authentication is required', status: 401 })
     return data.user.id
   }
 
@@ -86,14 +143,14 @@ export class SupabaseEventApi implements EventGateway {
     })
     if (signal) query = query.abortSignal(signal)
     const { error } = await query
-    if (error) throw error
+    if (error) throw toSyncTransportError(error)
   }
 
   async fetchByIds(eventIds: readonly string[], signal?: AbortSignal): Promise<unknown[]> {
     let query = this.client.from('study_events').select('*').in('event_id', eventIds)
     if (signal) query = query.abortSignal(signal)
     const { data, error } = await query
-    if (error) throw error
+    if (error) throw toSyncTransportError(error)
     return (data ?? []).map(normalizeSupabaseRow)
   }
 
@@ -109,7 +166,7 @@ export class SupabaseEventApi implements EventGateway {
     request = request.order('server_at', { ascending: true }).order('event_id', { ascending: true }).limit(query.limit)
     if (signal) request = request.abortSignal(signal)
     const { data, error } = await request
-    if (error) throw error
+    if (error) throw toSyncTransportError(error)
     return (data ?? []).map(normalizeSupabaseRow)
   }
 }

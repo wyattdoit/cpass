@@ -170,4 +170,34 @@ describe('event-driven scheduling and leases', () => {
     expect(maximumActivePulls).toBe(1)
     await engine.stop()
   })
+
+  it('starts an independent flight when a blocked userId request is stopped and replaced', async () => {
+    const databaseName = `test-sync-restart-${globalThis.crypto.randomUUID()}`
+    const oldStore = await openStore({ databaseName, lock: immediateLock })
+    const newStore = await openStore({ databaseName, lock: immediateLock })
+    const gateway = new FakeEventGateway(oldStore.ownerUserId)
+    const event = await hashedCheckpoint(id(208), at(8))
+    await oldStore.appendEvents([event])
+    gateway.userDelayMs = 60_000
+    const oldEngine = new SyncEngine({ store: oldStore, gateway, autoReconcile: false })
+    const oldRunning = oldEngine.syncNow()
+    const oldRejection = expect(oldRunning).rejects.toThrow()
+    await vi.waitFor(() => expect(gateway.userCalls).toBe(1))
+
+    const stopping = oldEngine.stop()
+    gateway.userDelayMs = 0
+    const newEngine = new SyncEngine({ store: newStore, gateway, autoReconcile: false })
+    const restarted = newEngine.syncNow().then(
+      () => ({ ok: true as const }),
+      (error: unknown) => ({ ok: false as const, error }),
+    )
+    await stopping
+    await oldRejection
+    const result = await restarted
+    expect(result.ok).toBe(true)
+    expect(gateway.userCalls).toBeGreaterThanOrEqual(2)
+    expect(newEngine.snapshot().lastSyncedAt).not.toBeNull()
+    expect(await newStore.db.receipts.get(event.event_id)).toBeTruthy()
+    await newEngine.stop()
+  })
 })

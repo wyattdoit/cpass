@@ -8,6 +8,28 @@ const id = (n: number) => `20000000-0000-4000-8000-${String(n).padStart(12, '0')
 const at = (second: number) => `2026-12-01T00:00:${String(second).padStart(2, '0')}.000Z`
 
 describe('sync acknowledgement and reconciliation boundaries', () => {
+  it('advances overlap scan keys independently of the persisted high-water mark', async () => {
+    const store = await openStore()
+    const gateway = new FakeEventGateway(store.ownerUserId)
+    const high = await hashedCheckpoint(id(90), at(20))
+    gateway.rows.set(high.event_id, { ...high, server_at: '2026-12-01T01:10:00.000Z' })
+    const engine = new SyncEngine({ store, gateway, pageSize: 1, autoReconcile: false })
+    await engine.syncNow()
+    expect(await store.getCursor()).toMatchObject({ event_id: high.event_id })
+
+    const firstScan = await hashedCheckpoint(id(91), at(21))
+    const delayedStored = await hashedCheckpoint(id(92), at(22))
+    gateway.rows.set(firstScan.event_id, { ...firstScan, server_at: '2026-12-01T01:09:00.000Z' })
+    gateway.rows.set(delayedStored.event_id, { ...delayedStored, server_at: '2026-12-01T01:09:30.000Z' })
+    gateway.pageCalls.length = 0
+    await engine.syncNow()
+
+    expect(gateway.pageCalls[1]?.after).toMatchObject({ event_id: firstScan.event_id, server_at: '2026-12-01T01:09:00.000Z' })
+    expect((await store.getAllEvents()).map((event) => event.event_id)).toContain(delayedStored.event_id)
+    expect(await store.getCursor()).toMatchObject({ event_id: high.event_id, server_at: '2026-12-01T01:10:00.000Z' })
+    await engine.stop()
+  })
+
   it('never acknowledges a row missing from the read-back response', async () => {
     const store = await openStore()
     const gateway = new FakeEventGateway(store.ownerUserId)

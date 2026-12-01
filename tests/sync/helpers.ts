@@ -55,6 +55,8 @@ export class FakeEventGateway implements EventGateway {
   readonly hidden = new Map<string, StudyEvent>()
   currentUserId: string
   insertFailures = 0
+  userCalls = 0
+  userDelayMs = 0
   insertCalls = 0
   insertDelayMs = 0
   fetchDelayMs = 0
@@ -68,6 +70,8 @@ export class FakeEventGateway implements EventGateway {
   }
 
   async userId(signal?: AbortSignal): Promise<string> {
+    this.userCalls += 1
+    await abortableDelay(this.userDelayMs, signal)
     throwIfAborted(signal)
     return this.currentUserId
   }

@@ -43,6 +43,8 @@ interface PageKey {
 interface ActiveFlight {
   promise: Promise<void>
   pendingReason: SyncTrigger | null
+  owner: SyncEngine
+  epoch: number
 }
 
 const activeFlights = new Map<string, ActiveFlight>()
@@ -174,12 +176,12 @@ export class SyncEngine {
   async syncNow(reason: SyncTrigger = 'manual'): Promise<void> {
     if (!this.active) throw abortError()
     const existing = activeFlights.get(this.store.db.databaseName)
-    if (existing) {
+    if (existing && existing.owner.active && existing.owner.epoch === existing.epoch) {
       existing.pendingReason = mergePendingReason(existing.pendingReason, reason)
       return await existing.promise
     }
     const epoch = this.epoch
-    const flight: ActiveFlight = { promise: Promise.resolve(), pendingReason: null }
+    const flight: ActiveFlight = { promise: Promise.resolve(), pendingReason: null, owner: this, epoch }
     const promise = (async () => {
       let nextReason: SyncTrigger | null = reason
       try {
@@ -397,7 +399,9 @@ export class SyncEngine {
       if (result.conflicts.length > 0 || await this.store.db.quarantine.count() > quarantinedBefore) this.runHadAttention = true
       cursor = next
       if (rows.length < this.pageSize) break
-      after = next
+      // The overlap scan advances by the actual page key. The durable
+      // high-water mark may be newer and must never skip an older delayed row.
+      after = { ...key, generation: next.generation }
       since = null
     }
   }
