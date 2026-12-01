@@ -223,7 +223,6 @@ export const ManifestSchema = z
   .object({
     schema_version: z.literal(SCHEMA_VERSION),
     release: ContentHashSchema,
-    generated_at: z.string().min(1),
     totals: ManifestTotalsSchema,
     subjects: z.array(SubjectSummarySchema),
     questions: z.array(QuestionSummarySchema),
@@ -236,7 +235,6 @@ export const BankSchema = z
   .object({
     schema_version: z.literal(SCHEMA_VERSION),
     release: ContentHashSchema,
-    generated_at: z.string().min(1),
     subjects: z.array(SubjectFileSchema),
     chapters: z.array(ChapterMetaSchema),
     questions: z.array(QuestionVersionRecordSchema),

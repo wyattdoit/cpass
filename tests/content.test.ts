@@ -1,4 +1,5 @@
-import { existsSync, readFileSync, readdirSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 
 import {
@@ -422,11 +423,39 @@ describe('会话序列化上限', () => {
   })
 })
 
+describe('构建输出确定性', () => {
+  function snapshotGeneratedContent(): Record<string, string> {
+    const root = join(process.cwd(), 'public', 'content')
+    const snapshots: Record<string, string> = {}
+    const walk = (dir: string) => {
+      for (const entry of readdirSync(dir)) {
+        const full = join(dir, entry)
+        if (statSync(full).isDirectory()) {
+          walk(full)
+        } else {
+          snapshots[full] = readFileSync(full, 'utf8')
+        }
+      }
+    }
+    walk(root)
+    return snapshots
+  }
+
+  it('连续两次构建生成的 manifest 与归档字节完全一致', () => {
+    execFileSync(process.execPath, ['scripts/build-content.mjs'], { cwd: process.cwd(), stdio: 'pipe' })
+    const first = snapshotGeneratedContent()
+
+    execFileSync(process.execPath, ['scripts/build-content.mjs'], { cwd: process.cwd(), stdio: 'pipe' })
+    const second = snapshotGeneratedContent()
+
+    expect(second).toEqual(first)
+  })
+})
+
 describe('release 纯接口', () => {
   const manifest = {
     schema_version: 1,
     release: 'a'.repeat(64),
-    generated_at: '2026-12-01T00:00:00.000Z',
     totals: { subjects: 1, chapters: 1, questions: 1, exams: 0 },
     subjects: [
       {
@@ -471,7 +500,6 @@ describe('release 纯接口', () => {
     const bank = {
       schema_version: 1,
       release: 'a'.repeat(64),
-      generated_at: '2026-12-01T00:00:00.000Z',
       subjects: [subjectFile()],
       chapters: [
         {

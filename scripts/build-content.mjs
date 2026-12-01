@@ -99,14 +99,12 @@ function build() {
   const parsedSubjects = subjects.map((subject) => subject)
 
   const release = sha256Hex(stableStringify(bankCore))
-  const generatedAt = new Date().toISOString()
 
   const bank = {
     ...bankCore,
     chapters: parsedChapters,
     subjects: parsedSubjects,
     release,
-    generated_at: generatedAt,
   }
 
   const bankCheck = BankSchema.safeParse(bank)
@@ -162,7 +160,6 @@ function build() {
   const manifest = ManifestSchema.parse({
     schema_version: SCHEMA_VERSION,
     release,
-    generated_at: generatedAt,
     totals: {
       subjects: subjects.length,
       chapters: chapters.length,
