@@ -32,6 +32,23 @@ values
   ('44444444-4444-4444-4444-444444444444')
 on conflict (user_id) do nothing;
 
+-- Negative tests must match a target SQLSTATE (or an allowed set), never accept
+-- any thrown error. Grants are explicit because this helper is created after
+-- the migration revoked default function privileges for future postgres objects.
+create or replace function public.t_assert_sqlstate(actual text, expected text[], label text)
+returns void
+language plpgsql
+security invoker
+as $$
+begin
+  if actual is null or not (actual = any(expected)) then
+    raise exception 'TEST FAILED: % SQLSTATE is % (expected %)', label, coalesce(actual, '<null>'), array_to_string(expected, ',');
+  end if;
+end;
+$$;
+
+grant execute on function public.t_assert_sqlstate(text, text[], text) to authenticated, anon;
+
 -- ---------------------------------------------------------------------------
 -- 1. An allowed member can insert and read their own immutable event.
 -- ---------------------------------------------------------------------------
@@ -90,6 +107,7 @@ do $$
 declare
   leaked integer;
   rejected boolean := false;
+  state text;
 begin
   perform set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}', true);
   execute 'set local role authenticated';
@@ -119,6 +137,10 @@ begin
        '2026-01-01T00:00:02.000Z');
   exception when others then
     rejected := true;
+    state := sqlstate;
+    if state not in ('23514','42501','54000') then
+      raise exception 'unexpected test SQLSTATE: %', state;
+    end if;
   end;
 
   if not rejected then
@@ -132,6 +154,7 @@ end $$;
 do $$
 declare
   rejected boolean := false;
+  state text;
   leaked integer;
 begin
   perform set_config('request.jwt.claims', '{"sub":"33333333-3333-3333-3333-333333333333","role":"authenticated"}', true);
@@ -157,6 +180,10 @@ begin
        '2026-01-01T00:00:03.000Z');
   exception when others then
     rejected := true;
+    state := sqlstate;
+    if state not in ('23514','42501','54000') then
+      raise exception 'unexpected test SQLSTATE: %', state;
+    end if;
   end;
 
   if not rejected then
@@ -170,6 +197,7 @@ end $$;
 do $$
 declare
   rejected boolean := false;
+  state text;
 begin
   perform set_config('request.jwt.claims', '{"role":"anon"}', true);
   execute 'set local role anon';
@@ -178,6 +206,10 @@ begin
     perform * from public.study_events;
   exception when others then
     rejected := true;
+    state := sqlstate;
+    if state not in ('23514','42501','54000') then
+      raise exception 'unexpected test SQLSTATE: %', state;
+    end if;
   end;
   if not rejected then
     raise exception 'TEST FAILED: anon read study_events';
@@ -188,6 +220,10 @@ begin
     perform * from public.allowed_users;
   exception when others then
     rejected := true;
+    state := sqlstate;
+    if state not in ('23514','42501','54000') then
+      raise exception 'unexpected test SQLSTATE: %', state;
+    end if;
   end;
   if not rejected then
     raise exception 'TEST FAILED: anon read allowed_users';
@@ -281,6 +317,7 @@ end $$;
 do $$
 declare
   rejected boolean := false;
+  state text;
 begin
   perform set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}', true);
   execute 'set local role authenticated';
@@ -300,6 +337,10 @@ begin
        '2026-01-01T00:00:05.000Z');
   exception when others then
     rejected := true;
+    state := sqlstate;
+    if state not in ('23514','42501','54000') then
+      raise exception 'unexpected test SQLSTATE: %', state;
+    end if;
   end;
   if not rejected then
     raise exception 'TEST FAILED: invalid event_type accepted';
@@ -312,6 +353,7 @@ end $$;
 do $$
 declare
   rejected boolean := false;
+  state text;
 begin
   perform set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}', true);
   execute 'set local role authenticated';
@@ -331,6 +373,10 @@ begin
        '2026-01-01T00:00:06.000Z');
   exception when others then
     rejected := true;
+    state := sqlstate;
+    if state not in ('23514','42501','54000') then
+      raise exception 'unexpected test SQLSTATE: %', state;
+    end if;
   end;
   if not rejected then
     raise exception 'TEST FAILED: invalid schema_version accepted';
@@ -343,6 +389,7 @@ end $$;
 do $$
 declare
   rejected boolean := false;
+  state text;
 begin
   perform set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}', true);
   execute 'set local role authenticated';
@@ -362,6 +409,10 @@ begin
        '2026-01-01T00:00:07.000Z');
   exception when others then
     rejected := true;
+    state := sqlstate;
+    if state not in ('23514','42501','54000') then
+      raise exception 'unexpected test SQLSTATE: %', state;
+    end if;
   end;
   if not rejected then
     raise exception 'TEST FAILED: unknown payload field accepted';
@@ -374,6 +425,7 @@ end $$;
 do $$
 declare
   rejected boolean := false;
+  state text;
 begin
   perform set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}', true);
   execute 'set local role authenticated';
@@ -406,6 +458,10 @@ begin
        '2026-01-01T00:00:08.000Z');
   exception when others then
     rejected := true;
+    state := sqlstate;
+    if state not in ('23514','42501','54000') then
+      raise exception 'unexpected test SQLSTATE: %', state;
+    end if;
   end;
   if not rejected then
     raise exception 'TEST FAILED: mismatched answer variant accepted';
@@ -458,6 +514,7 @@ end $$;
 do $$
 declare
   rejected boolean := false;
+  state text;
 begin
   perform set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}', true);
   execute 'set local role authenticated';
@@ -483,6 +540,10 @@ begin
        '2026-01-01T00:00:10.000Z');
   exception when others then
     rejected := true;
+    state := sqlstate;
+    if state not in ('23514','42501','54000') then
+      raise exception 'unexpected test SQLSTATE: %', state;
+    end if;
   end;
   if not rejected then
     raise exception 'TEST FAILED: rubric total above max_score accepted';
@@ -495,6 +556,7 @@ end $$;
 do $$
 declare
   rejected boolean := false;
+  state text;
 begin
   perform set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}', true);
   execute 'set local role authenticated';
@@ -520,6 +582,10 @@ begin
        '2026-01-01T00:00:11.000Z');
   exception when others then
     rejected := true;
+    state := sqlstate;
+    if state not in ('23514','42501','54000') then
+      raise exception 'unexpected test SQLSTATE: %', state;
+    end if;
   end;
   if not rejected then
     raise exception 'TEST FAILED: duplicate rubric id accepted';
@@ -532,6 +598,7 @@ end $$;
 do $$
 declare
   rejected boolean := false;
+  state text;
 begin
   perform set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}', true);
   execute 'set local role authenticated';
@@ -562,6 +629,10 @@ begin
        '2026-01-01T00:00:12.000Z');
   exception when others then
     rejected := true;
+    state := sqlstate;
+    if state not in ('23514','42501','54000') then
+      raise exception 'unexpected test SQLSTATE: %', state;
+    end if;
   end;
   if not rejected then
     raise exception 'TEST FAILED: duplicate question id accepted';
@@ -574,6 +645,7 @@ end $$;
 do $$
 declare
   rejected boolean := false;
+  state text;
 begin
   perform set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}', true);
   execute 'set local role authenticated';
@@ -604,6 +676,10 @@ begin
        '2026-01-01T00:00:13.000Z');
   exception when others then
     rejected := true;
+    state := sqlstate;
+    if state not in ('23514','42501','54000') then
+      raise exception 'unexpected test SQLSTATE: %', state;
+    end if;
   end;
   if not rejected then
     raise exception 'TEST FAILED: incomplete final answer accepted';
@@ -616,6 +692,7 @@ end $$;
 do $$
 declare
   rejected boolean := false;
+  state text;
 begin
   perform set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}', true);
   execute 'set local role authenticated';
@@ -645,6 +722,10 @@ begin
        '2026-01-01T00:00:14.000Z');
   exception when others then
     rejected := true;
+    state := sqlstate;
+    if state not in ('23514','42501','54000') then
+      raise exception 'unexpected test SQLSTATE: %', state;
+    end if;
   end;
   if not rejected then
     raise exception 'TEST FAILED: invalid session config accepted';
@@ -657,6 +738,7 @@ end $$;
 do $$
 declare
   rejected boolean := false;
+  state text;
 begin
   perform set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}', true);
   execute 'set local role authenticated';
@@ -689,6 +771,10 @@ begin
        '2026-01-01T00:00:15.000Z');
   exception when others then
     rejected := true;
+    state := sqlstate;
+    if state not in ('23514','42501','54000') then
+      raise exception 'unexpected test SQLSTATE: %', state;
+    end if;
   end;
   if not rejected then
     raise exception 'TEST FAILED: 5001-code-point answer accepted';
@@ -703,6 +789,7 @@ declare
   questions jsonb := '[]'::jsonb;
   i integer;
   rejected boolean := false;
+  state text;
 begin
   perform set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}', true);
   execute 'set local role authenticated';
@@ -741,6 +828,10 @@ begin
        '2026-01-01T00:00:16.000Z');
   exception when others then
     rejected := true;
+    state := sqlstate;
+    if state not in ('23514','42501','54000') then
+      raise exception 'unexpected test SQLSTATE: %', state;
+    end if;
   end;
   if not rejected then
     raise exception 'TEST FAILED: 101-question session accepted';
@@ -753,6 +844,7 @@ end $$;
 do $$
 declare
   rejected boolean := false;
+  state text;
 begin
   perform set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}', true);
   execute 'set local role authenticated';
@@ -777,6 +869,10 @@ begin
        '2026-01-01T00:00:17.000Z');
   exception when others then
     rejected := true;
+    state := sqlstate;
+    if state not in ('23514','42501','54000') then
+      raise exception 'unexpected test SQLSTATE: %', state;
+    end if;
   end;
   if not rejected then
     raise exception 'TEST FAILED: over-4MiB event accepted';
@@ -842,6 +938,7 @@ end $$;
 do $$
 declare
   rejected boolean := false;
+  state text;
 begin
   perform set_config('request.jwt.claims', '{"role":"anon"}', true);
   execute 'set local role anon';
@@ -861,6 +958,10 @@ begin
        '2026-01-01T00:00:19.000Z');
   exception when others then
     rejected := true;
+    state := sqlstate;
+    if state not in ('23514','42501','54000') then
+      raise exception 'unexpected test SQLSTATE: %', state;
+    end if;
   end;
   if not rejected then
     raise exception 'TEST FAILED: anon inserted event';
@@ -893,6 +994,7 @@ end $$;
 do $$
 declare
   rejected boolean := false;
+  state text;
 begin
   perform set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}', true);
   execute 'set local role authenticated';
@@ -901,6 +1003,10 @@ begin
     insert into public.allowed_users (user_id) values ('66666666-6666-6666-6666-666666666666');
   exception when others then
     rejected := true;
+    state := sqlstate;
+    if state not in ('23514','42501','54000') then
+      raise exception 'unexpected test SQLSTATE: %', state;
+    end if;
   end;
   if not rejected then
     raise exception 'TEST FAILED: member inserted into allow-list';
@@ -913,6 +1019,7 @@ end $$;
 do $$
 declare
   rejected boolean := false;
+  state text;
 begin
   insert into public.allowed_users (user_id) values ('55555555-5555-5555-5555-555555555555');
   delete from public.allowed_users where user_id = '55555555-5555-5555-5555-555555555555';
@@ -935,6 +1042,10 @@ begin
        '2026-01-01T00:00:20.000Z');
   exception when others then
     rejected := true;
+    state := sqlstate;
+    if state not in ('23514','42501','54000') then
+      raise exception 'unexpected test SQLSTATE: %', state;
+    end if;
   end;
   if not rejected then
     raise exception 'TEST FAILED: removed member still inserted';
@@ -1075,6 +1186,7 @@ end $$;
 do $$
 declare
   rejected boolean := false;
+  state text;
 begin
   perform set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}', true);
   execute 'set local role authenticated';
@@ -1094,6 +1206,10 @@ begin
        '2026-01-01T00:00:24.000Z');
   exception when others then
     rejected := true;
+    state := sqlstate;
+    if state not in ('23514','42501','54000') then
+      raise exception 'unexpected test SQLSTATE: %', state;
+    end if;
   end;
   if not rejected then
     raise exception 'TEST FAILED: malformed event_hash accepted';

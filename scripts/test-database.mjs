@@ -17,9 +17,10 @@ const dbContainer = process.env.SUPABASE_DB_CONTAINER ?? 'supabase_db_cpa-learni
 
 function runSilent(command, args, successMessage) {
   const result = spawnSync(command, args, { cwd: root, env: process.env, encoding: 'utf8' })
-  const output = redactSecrets(`${result.stdout ?? ''}\n${result.stderr ?? ''}`).trim()
   if (result.status !== 0) {
-    const error = new Error(`Command failed (${result.status}): ${command} ${args.join(' ')}\n${output}`)
+    // Never echo captured CLI output on failure: it may contain local demo
+    // keys. Preserve only the fixed command and exit code as a safe diagnostic.
+    const error = new Error(`Command failed (${result.status}): ${command} ${args.join(' ')}`)
     error.code = result.status
     throw error
   }
@@ -42,11 +43,46 @@ function runSqlFile(sql) {
   }
 }
 
+function verifySupabaseAdminDefaults() {
+  const password = process.env.SUPABASE_ADMIN_PASSWORD ?? 'postgres'
+  const sql = [
+    'alter default privileges for role supabase_admin in schema public revoke all on tables from anon, authenticated;',
+    'alter default privileges for role supabase_admin in schema public revoke all on sequences from anon, authenticated;',
+    'alter default privileges for role supabase_admin in schema public revoke all on functions from anon, authenticated;',
+    'create table public._probe_supabase_admin_defaults (id int);',
+    `do $$
+     declare
+       leaked boolean;
+     begin
+       leaked := has_table_privilege('authenticated', 'public._probe_supabase_admin_defaults', 'SELECT')
+              or has_table_privilege('anon', 'public._probe_supabase_admin_defaults', 'SELECT');
+       if leaked then
+         raise exception 'supabase_admin probe: anon/authenticated inherited default privileges';
+       end if;
+     end $$;`,
+    'drop table public._probe_supabase_admin_defaults;',
+  ].join('\n')
+  try {
+    execFileSync(
+      'docker',
+      ['exec', '-i', '-e', `PGPASSWORD=${password}`, dbContainer, 'psql', '-U', 'supabase_admin', '-h', '127.0.0.1', '-d', 'postgres', '-v', 'ON_ERROR_STOP=1', '-f', '-'],
+      { input: sql, encoding: 'utf8', maxBuffer: 4 * 1024 * 1024 },
+    )
+  } catch (error) {
+    throw new Error('supabase_admin default-privileges probe failed')
+  }
+  console.log('supabase_admin default privileges verified')
+}
+
 // 1. Start the local Supabase stack. Requires Docker and the CLI devDependency.
 runSilent('npx', ['supabase', 'start'], 'Local Supabase stack ready')
 
 // 2. Reset reapplies every migration from scratch and skips the seed.
 runSilent('npx', ['supabase', 'db', 'reset', '--no-seed'], 'Local database reset to migrations')
+
+// 2b. Verify supabase_admin's default privileges the same way, using a real
+//     supabase_admin connection (not the postgres migration role).
+verifySupabaseAdminDefaults()
 
 // 3. Run every real-SQL test file.
 const files = (await readdir(testsDir)).filter((name) => name.endsWith('.sql')).sort()

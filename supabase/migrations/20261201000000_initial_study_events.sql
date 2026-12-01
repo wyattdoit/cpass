@@ -280,6 +280,40 @@ begin
 end;
 $$;
 
+-- A finalized question answer is either unanswered, or answered with an
+-- attempt_id and a structurally valid answer object.
+create or replace function public.study_final_answer_is_valid(final_answer jsonb)
+returns boolean
+language plpgsql immutable strict parallel safe
+as $$
+begin
+  if jsonb_typeof(final_answer) <> 'object' then
+    return false;
+  end if;
+
+  if final_answer ? 'status' then
+    if final_answer = '{"status":"unanswered"}'::jsonb then
+      return true;
+    end if;
+
+    if final_answer = '{"status":"answered"}'::jsonb then
+      return false;
+    end if;
+  end if;
+
+  if (final_answer - array['status','attempt_id','answer']) <> '{}'::jsonb then
+    return false;
+  end if;
+
+  if (final_answer->>'status') <> 'answered' then
+    return false;
+  end if;
+
+  return public.study_json_is_uuid(final_answer->'attempt_id')
+     and coalesce(public.study_any_answer_is_valid(final_answer->'answer'), false);
+end;
+$$;
+
 -- ---------------------------------------------------------------------------
 -- Per-event payload validation. Grouped by one of the six immutable event
 -- types. This checks only structure and locally-decidable domain rules; it
@@ -471,17 +505,7 @@ begin
           return false;
         end if;
 
-        if jsonb_typeof(q->'answer') <> 'object' then return false; end if;
-        if q->'answer' ? 'status' and (q->'answer' - array['status']) = '{}'::jsonb
-           and (q->'answer'->>'status') = 'unanswered' then
-          null;
-        elsif (q->'answer') ?& array['status','attempt_id','answer']
-              and (q->'answer' - array['status','attempt_id','answer']) = '{}'::jsonb
-              and (q->'answer'->>'status') = 'answered'
-              and public.study_json_is_uuid(q->'answer'->'attempt_id')
-              and public.study_any_answer_is_valid(q->'answer'->'answer') then
-          null;
-        else
+        if not public.study_final_answer_is_valid(q->'answer') then
           return false;
         end if;
       end loop;
@@ -719,6 +743,21 @@ alter default privileges for role postgres in schema public
 alter default privileges for role postgres in schema public
   revoke all on functions from anon, authenticated;
 
+-- supabase_admin is the local superuser and can create objects too. Revoke the
+-- same API-role defaults where the current migration role is allowed to; on a
+-- non-superuser local run this cannot ALTER DEFAULT PRIVILEGES for another
+-- role, so it degrades to a notice and the db:test runner re-checks it by
+-- creating a probe table as supabase_admin itself.
+do $$
+begin
+  execute 'alter default privileges for role supabase_admin in schema public revoke all on tables from anon, authenticated';
+  execute 'alter default privileges for role supabase_admin in schema public revoke all on sequences from anon, authenticated';
+  execute 'alter default privileges for role supabase_admin in schema public revoke all on functions from anon, authenticated';
+exception when insufficient_privilege then
+  raise notice 'supabase_admin default privileges not alterable by current role; db:test verifies them directly';
+end;
+$$;
+
 -- Keep validation helpers callable by authenticated (CHECK constraints and the
 -- Data API may evaluate them), but do not expose them to anonymous users and
 -- never expose the internal quota trigger function.
@@ -739,6 +778,7 @@ revoke all on function
   public.study_answer_is_valid(jsonb, text),
   public.study_any_answer_is_valid(jsonb),
   public.study_draft_is_valid(jsonb),
+  public.study_final_answer_is_valid(jsonb),
   public.study_canonical_json(jsonb),
   public.study_event_envelope_bytes(uuid, uuid, text, text, jsonb, integer, uuid, timestamptz),
   public.study_event_payload_is_valid(text, jsonb, uuid, text)
@@ -759,6 +799,7 @@ grant execute on function
   public.study_answer_is_valid(jsonb, text),
   public.study_any_answer_is_valid(jsonb),
   public.study_draft_is_valid(jsonb),
+  public.study_final_answer_is_valid(jsonb),
   public.study_canonical_json(jsonb),
   public.study_event_envelope_bytes(uuid, uuid, text, text, jsonb, integer, uuid, timestamptz),
   public.study_event_payload_is_valid(text, jsonb, uuid, text)
