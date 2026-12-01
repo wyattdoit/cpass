@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 
 import {
   formatIssues,
@@ -21,13 +21,30 @@ import {
 } from '../src/domain/content.ts'
 
 const contentRoot = join(process.cwd(), 'content')
-const publicContentDir = join(process.cwd(), 'public', 'content')
+
+function compareCodeUnits(a, b) {
+  if (a < b) return -1
+  if (a > b) return 1
+  return 0
+}
 
 function sha256Hex(value) {
   return createHash('sha256').update(value).digest('hex')
 }
 
-function build() {
+function readOutArg(argv) {
+  const outIndex = argv.indexOf('--out')
+  if (outIndex === -1) {
+    return join(process.cwd(), 'public', 'content')
+  }
+  const value = argv[outIndex + 1]
+  if (!value) {
+    throw new Error('--out 参数需要提供目录路径')
+  }
+  return resolve(value)
+}
+
+function build(outputContentDir) {
   const loaded = loadContentSources(contentRoot)
   const issues = [
     ...loaded.issues,
@@ -63,7 +80,7 @@ function build() {
           path: asset,
           sha256: resourceHashes.get(asset) ?? sha256Hex(''),
         }))
-        .sort((a, b) => a.path.localeCompare(b.path))
+        .sort((a, b) => compareCodeUnits(a.path, b.path))
       const contentHash = sha256Hex(
         stableStringify({
           question: canonical,
@@ -72,7 +89,7 @@ function build() {
       )
       return { content_hash: contentHash, question: canonical }
     })
-    .sort((a, b) => a.question.id.localeCompare(b.question.id))
+    .sort((a, b) => compareCodeUnits(a.question.id, b.question.id))
 
   const chapters = loaded.chapters
     .map((chapter) => ({
@@ -82,10 +99,10 @@ function build() {
       order: chapter.order,
       description: chapter.description,
     }))
-    .sort((a, b) => a.id.localeCompare(b.id))
+    .sort((a, b) => compareCodeUnits(a.id, b.id))
 
-  const subjects = [...loaded.subjects].sort((a, b) => a.id.localeCompare(b.id))
-  const exams = [...loaded.exams].sort((a, b) => a.exam_id.localeCompare(b.exam_id))
+  const subjects = [...loaded.subjects].sort((a, b) => compareCodeUnits(a.id, b.id))
+  const exams = [...loaded.exams].sort((a, b) => compareCodeUnits(a.exam_id, b.exam_id))
 
   const bankCore = {
     schema_version: SCHEMA_VERSION,
@@ -96,14 +113,12 @@ function build() {
   }
 
   const parsedChapters = chapters.map((chapter) => ChapterMetaSchema.parse(chapter))
-  const parsedSubjects = subjects.map((subject) => subject)
 
   const release = sha256Hex(stableStringify(bankCore))
 
   const bank = {
     ...bankCore,
     chapters: parsedChapters,
-    subjects: parsedSubjects,
     release,
   }
 
@@ -174,7 +189,7 @@ function build() {
     },
   })
 
-  const releaseDir = join(publicContentDir, 'releases', release)
+  const releaseDir = join(outputContentDir, 'releases', release)
   mkdirSync(releaseDir, { recursive: true })
 
   const manifestJson = `${JSON.stringify(manifest, null, 2)}\n`
@@ -182,7 +197,7 @@ function build() {
 
   writeFileSync(join(releaseDir, 'manifest.json'), manifestJson)
   writeFileSync(join(releaseDir, 'bank.json'), bankJson)
-  writeFileSync(join(publicContentDir, 'manifest.json'), manifestJson)
+  writeFileSync(join(outputContentDir, 'manifest.json'), manifestJson)
 
   return {
     release,
@@ -195,7 +210,8 @@ function build() {
 }
 
 try {
-  const summary = build()
+  const outputContentDir = readOutArg(process.argv.slice(2))
+  const summary = build(outputContentDir)
   console.log(
     `内容构建完成：release ${summary.release.slice(0, 16)}… ` +
       `${summary.subjects} 科、${summary.chapters} 章、${summary.questions} 题、${summary.exams} 卷。`,

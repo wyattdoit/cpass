@@ -1,4 +1,4 @@
-import { BankSchema, ManifestSchema } from '@/domain/content'
+import { BankSchema, ContentHashSchema, ManifestSchema, isSafeBankFileName } from '@/domain/content'
 import type { Bank, Manifest } from '@/domain/content'
 
 export type ValidationResult<T> = { ok: true; value: T } | { ok: false; issues: string[] }
@@ -45,6 +45,12 @@ export function manifestUrl(baseUrl = DEFAULT_CONTENT_BASE): string {
 }
 
 export function bankUrl(manifest: Manifest, baseUrl = DEFAULT_CONTENT_BASE): string {
+  if (!ContentHashSchema.safeParse(manifest.release).success) {
+    throw new Error('非法 release 标识，拒绝生成题库地址')
+  }
+  if (!isSafeBankFileName(manifest.files.bank)) {
+    throw new Error('非法 bank 文件名，拒绝生成题库地址')
+  }
   return `${trimTrailingSlash(baseUrl)}/releases/${manifest.release}/${manifest.files.bank}`
 }
 

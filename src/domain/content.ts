@@ -215,7 +215,7 @@ export const ManifestTotalsSchema = z
 
 export const ManifestFilesSchema = z
   .object({
-    bank: z.string().min(1),
+    bank: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]*$/, '必须是不含路径分隔符的安全单文件名'),
   })
   .strict()
 
@@ -380,14 +380,39 @@ export function isValidSelfScore(maxScore: number, score: number): boolean {
   return Number.isInteger(score) && score >= 0 && score <= maxScore
 }
 
+function compareCodeUnits(a: string, b: string): number {
+  if (a < b) return -1
+  if (a > b) return 1
+  return 0
+}
+
+export function isSafeRelativeAssetPath(value: string): boolean {
+  if (!value || value.trim() !== value || value.startsWith('/')) {
+    return false
+  }
+  if (value.includes('\\')) {
+    return false
+  }
+  const parts = value.split('/')
+  return parts.every((part) => part !== '' && part !== '.' && part !== '..')
+}
+
+export function isSafeBankFileName(value: string): boolean {
+  return /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(value)
+}
+
 export function canonicalizeMultipleChoiceAnswer(answer: readonly string[]): string[] {
-  return [...answer].sort((a, b) => a.localeCompare(b))
+  return [...answer].sort(compareCodeUnits)
 }
 
 export function canonicalizeTermIds(termIds: readonly string[]): string[] {
-  return [...termIds].sort((a, b) => a.localeCompare(b))
+  return [...termIds].sort(compareCodeUnits)
 }
 
+/**
+ * 用于生成内容哈希的规范化。注意 tags 与 assets 的顺序具有语义，因此不排序；
+ * 多选题答案与 term_ids 顺序无语义，按 Unicode code unit 排序以保持跨运行稳定。
+ */
 export function canonicalizeQuestion<T extends Question>(question: T): T {
   if (question.type === 'multiple_choice') {
     return {
@@ -415,7 +440,7 @@ function sortKeysDeep(value: unknown): unknown {
   if (value !== null && typeof value === 'object') {
     const record = value as Record<string, unknown>
     return Object.keys(record)
-      .sort((a, b) => a.localeCompare(b))
+      .sort(compareCodeUnits)
       .reduce<Record<string, unknown>>((acc, key) => {
         acc[key] = sortKeysDeep(record[key])
         return acc

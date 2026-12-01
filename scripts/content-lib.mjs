@@ -8,6 +8,7 @@ import {
   SUBJECT_IDS,
   MAX_SESSION_QUESTIONS,
   MAX_SUBJECTIVE_ANSWER_CODE_POINTS,
+  isSafeRelativeAssetPath,
   validateContentBundle,
   validateSyntheticSessionLimit,
 } from '../src/domain/content.ts'
@@ -99,23 +100,12 @@ export function loadContentSources(contentRoot) {
   return { subjects, chapters, exams, issues }
 }
 
-function isValidAssetPath(value) {
-  if (value.trim() === '' || value.startsWith('/')) {
-    return false
-  }
-  const normalized = value.split('/').filter((part) => part !== '' && part !== '.')
-  if (normalized.some((part) => part === '..')) {
-    return false
-  }
-  return true
-}
-
 export function validateAssets(contentRoot, chapters) {
   const issues = []
   for (const chapter of chapters) {
     for (const question of chapter.questions) {
       for (const asset of question.assets) {
-        if (!isValidAssetPath(asset)) {
+        if (!isSafeRelativeAssetPath(asset)) {
           issues.push({
             path: contentRoot,
             code: 'invalid_asset_path',

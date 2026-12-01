@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, relative } from 'node:path'
 
 import {
   ChapterSourceSchema,
@@ -11,6 +12,8 @@ import {
   SUBJECT_IDS,
   canonicalizeMultipleChoiceAnswer,
   countUnicodeCodePoints,
+  isSafeBankFileName,
+  isSafeRelativeAssetPath,
   isValidSelfScore,
   repeatCodePoints,
   utf8ByteLength,
@@ -21,6 +24,7 @@ import type {
   ChapterSource,
   ContentBundle,
   ExamConfig,
+  Manifest,
   MultipleChoiceQuestion,
   SingleChoiceQuestion,
   SubjectiveQuestion,
@@ -423,9 +427,38 @@ describe('会话序列化上限', () => {
   })
 })
 
+const manifest: Manifest = {
+  schema_version: 1,
+  release: 'a'.repeat(64),
+  totals: { subjects: 1, chapters: 1, questions: 1, exams: 0 },
+  subjects: [
+    {
+      id: 'accounting',
+      name: '会计',
+      english_name: 'Accounting',
+      description: '示例科目',
+      chapter_count: 1,
+      question_count: 1,
+      term_count: 1,
+    },
+  ],
+  questions: [
+    {
+      id: '00000000-0000-4000-8000-000000000011',
+      version: 1,
+      content_hash: 'b'.repeat(64),
+      subject_id: 'accounting',
+      chapter_id: '00000000-0000-4000-8000-000000000012',
+      type: 'single_choice',
+      max_score: 2,
+    },
+  ],
+  exams: [],
+  files: { bank: 'bank.json' },
+}
+
 describe('构建输出确定性', () => {
-  function snapshotGeneratedContent(): Record<string, string> {
-    const root = join(process.cwd(), 'public', 'content')
+  function snapshotGeneratedContent(root: string): Record<string, string> {
     const snapshots: Record<string, string> = {}
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir)) {
@@ -433,7 +466,7 @@ describe('构建输出确定性', () => {
         if (statSync(full).isDirectory()) {
           walk(full)
         } else {
-          snapshots[full] = readFileSync(full, 'utf8')
+          snapshots[relative(root, full)] = readFileSync(full, 'utf8')
         }
       }
     }
@@ -441,48 +474,58 @@ describe('构建输出确定性', () => {
     return snapshots
   }
 
-  it('连续两次构建生成的 manifest 与归档字节完全一致', () => {
-    execFileSync(process.execPath, ['scripts/build-content.mjs'], { cwd: process.cwd(), stdio: 'pipe' })
-    const first = snapshotGeneratedContent()
+  function buildInTempDir(): { root: string; files: Record<string, string> } {
+    const root = mkdtempSync(join(tmpdir(), 'cpa-content-build-'))
+    execFileSync(process.execPath, ['scripts/build-content.mjs', '--out', root], { cwd: process.cwd(), stdio: 'pipe' })
+    return { root, files: snapshotGeneratedContent(root) }
+  }
 
-    execFileSync(process.execPath, ['scripts/build-content.mjs'], { cwd: process.cwd(), stdio: 'pipe' })
-    const second = snapshotGeneratedContent()
+  it('使用 --out 临时目录构建，且不修改 tracked public/content', () => {
+    const publicRoot = join(process.cwd(), 'public', 'content')
+    const before = snapshotGeneratedContent(publicRoot)
+    const first = buildInTempDir()
+    const second = buildInTempDir()
 
-    expect(second).toEqual(first)
+    expect(second.files).toEqual(first.files)
+    expect(first.files).toEqual(expect.objectContaining({}))
+    expect(Object.keys(first.files).length).toBeGreaterThan(0)
+    expect(snapshotGeneratedContent(publicRoot)).toEqual(before)
+
+    rmSync(first.root, { recursive: true, force: true })
+    rmSync(second.root, { recursive: true, force: true })
+  })
+})
+
+describe('资源路径与 bank 文件名安全', () => {
+  it('资源路径拒绝反斜杠、绝对路径、上级目录和空段', () => {
+    expect(isSafeRelativeAssetPath('assets/example-diagram.svg')).toBe(true)
+    expect(isSafeRelativeAssetPath('assets\\example-diagram.svg')).toBe(false)
+    expect(isSafeRelativeAssetPath('/assets/example.svg')).toBe(false)
+    expect(isSafeRelativeAssetPath('assets/../example.svg')).toBe(false)
+    expect(isSafeRelativeAssetPath('assets//example.svg')).toBe(false)
+    expect(isSafeRelativeAssetPath('assets/./example.svg')).toBe(false)
+    expect(isSafeRelativeAssetPath('assets\\..\\example.svg')).toBe(false)
+  })
+
+  it('files.bank 只接受安全单文件名，bankUrl 拒绝越界路径', () => {
+    expect(isSafeBankFileName('bank.json')).toBe(true)
+    expect(isSafeBankFileName('bank-v1.json')).toBe(true)
+    expect(isSafeBankFileName('../bank.json')).toBe(false)
+    expect(isSafeBankFileName('releases/bank.json')).toBe(false)
+    expect(isSafeBankFileName('bank\\v1.json')).toBe(false)
+    expect(isSafeBankFileName('')).toBe(false)
+
+    expect(ManifestSchema.safeParse({ ...manifest, files: { bank: '../bank.json' } }).success).toBe(false)
+    expect(ManifestSchema.safeParse({ ...manifest, files: { bank: 'releases/bank.json' } }).success).toBe(false)
+
+    const valid = parseManifest(manifest)
+    expect(bankUrl(valid, './content')).toBe(`./content/releases/${'a'.repeat(64)}/bank.json`)
+    expect(() => bankUrl({ ...valid, files: { bank: '../bank.json' } } as Manifest, './content')).toThrow()
+    expect(() => bankUrl({ ...valid, release: 'not-a-hash' } as Manifest, './content')).toThrow()
   })
 })
 
 describe('release 纯接口', () => {
-  const manifest = {
-    schema_version: 1,
-    release: 'a'.repeat(64),
-    totals: { subjects: 1, chapters: 1, questions: 1, exams: 0 },
-    subjects: [
-      {
-        id: 'accounting',
-        name: '会计',
-        english_name: 'Accounting',
-        description: '示例科目',
-        chapter_count: 1,
-        question_count: 1,
-        term_count: 1,
-      },
-    ],
-    questions: [
-      {
-        id: '00000000-0000-4000-8000-000000000011',
-        version: 1,
-        content_hash: 'b'.repeat(64),
-        subject_id: 'accounting',
-        chapter_id: '00000000-0000-4000-8000-000000000012',
-        type: 'single_choice',
-        max_score: 2,
-      },
-    ],
-    exams: [],
-    files: { bank: 'bank.json' },
-  }
-
   it('校验并读取有效 manifest', () => {
     expect(ManifestSchema.safeParse(manifest).success).toBe(true)
     expect(validateManifest(manifest)).toMatchObject({ ok: true })
