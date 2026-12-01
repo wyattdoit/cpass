@@ -1,0 +1,255 @@
+import { canonicalJson, hashableEvent, verifyEventHash } from '@/domain/canonical.ts'
+import type { StudyEvent } from '@/domain/events.ts'
+
+import type { LocalEventStore } from './event-store.ts'
+import { BackupSchema, MAX_IMPORT_BYTES } from './schema.ts'
+import type { ImportRunRecord, LocalBackup, MetaRecord, OutboxRecord } from './schema.ts'
+
+export type BackupInput = string | Blob | Uint8Array
+
+export interface ImportPreflight {
+  fileHash: string
+  byteLength: number
+  eventCount: number
+  newEventCount: number
+  duplicateCount: number
+  from: string | null
+  to: string | null
+  events: StudyEvent[]
+}
+
+export interface ImportResult {
+  fileHash: string
+  imported: number
+  duplicates: number
+  batches: number
+  resumed: boolean
+}
+
+export interface BackupFaults {
+  afterBatch?: (completedBatches: number) => void | Promise<void>
+}
+
+export interface BackupOptions {
+  batchSize?: number
+  now?: () => Date
+  faults?: BackupFaults
+}
+
+async function bytesOf(input: BackupInput): Promise<Uint8Array> {
+  if (typeof input === 'string') {
+    const bytes = new TextEncoder().encode(input)
+    if (bytes.byteLength > MAX_IMPORT_BYTES) throw new Error('Backup exceeds the 100 MiB import limit')
+    return bytes
+  }
+  if (input instanceof Uint8Array) {
+    if (input.byteLength > MAX_IMPORT_BYTES) throw new Error('Backup exceeds the 100 MiB import limit')
+    return input
+  }
+  if (input.size > MAX_IMPORT_BYTES) throw new Error('Backup exceeds the 100 MiB import limit')
+  return new Uint8Array(await input.arrayBuffer())
+}
+
+async function sha256(bytes: Uint8Array): Promise<string> {
+  if (globalThis.crypto?.subtle) {
+    const copy = new Uint8Array(bytes)
+    const result = await globalThis.crypto.subtle.digest('SHA-256', copy)
+    return [...new Uint8Array(result)].map((byte) => byte.toString(16).padStart(2, '0')).join('')
+  }
+  const nodeCrypto = 'node:crypto'
+  const { createHash } = await import(/* @vite-ignore */ nodeCrypto) as typeof import('node:crypto')
+  return createHash('sha256').update(bytes).digest('hex')
+}
+
+function content(event: StudyEvent): string {
+  return canonicalJson(hashableEvent(event))
+}
+
+export class BackupPreflightError extends Error {
+  constructor(message: string, readonly conflicts: string[] = []) {
+    super(message)
+    this.name = 'BackupPreflightError'
+  }
+}
+
+export class BackupService {
+  private readonly batchSize: number
+  private readonly now: () => Date
+  private readonly faults: BackupFaults | undefined
+
+  constructor(readonly store: LocalEventStore, options: BackupOptions = {}) {
+    this.batchSize = Math.max(1, Math.floor(options.batchSize ?? 100))
+    this.now = options.now ?? (() => new Date())
+    this.faults = options.faults
+  }
+
+  async exportBackup(): Promise<LocalBackup> {
+    const emergencyMeta = this.store.db.readOnly ? this.store.db.emergencyTable<MetaRecord>('meta') : []
+    const identityValue = emergencyMeta.find((record) => record.key === 'identity')?.value
+    const identity = this.store.db.readOnly
+      ? identityValue?.kind === 'identity' ? identityValue : null
+      : await this.store.identity()
+    const events = await this.store.getAllEvents()
+    const outbox = this.store.db.readOnly ? this.store.db.emergencyTable<OutboxRecord>('outbox') : await this.store.listOutbox()
+    const cursorRecord = this.store.db.readOnly ? emergencyMeta.find((record) => record.key === 'cursor') : await this.store.db.meta.get('cursor')
+    const reconcileRecord = this.store.db.readOnly ? emergencyMeta.find((record) => record.key === 'reconcile') : await this.store.db.meta.get('reconcile')
+    const releaseRecord = this.store.db.readOnly ? emergencyMeta.find((record) => record.key === 'release') : await this.store.db.meta.get('release')
+    const cursor = cursorRecord?.value.kind === 'cursor' ? cursorRecord.value.cursor : null
+    const reconcile: Extract<MetaRecord['value'], { kind: 'reconcile' }> = reconcileRecord?.value.kind === 'reconcile' ? reconcileRecord.value : { kind: 'reconcile', last_full_at: null, revision: 0, generation: 0 }
+    return {
+      format: 'cpa-learning-backup',
+      format_version: 1,
+      exported_at: this.now().toISOString(),
+      user_id: this.store.ownerUserId,
+      device_id: identity?.device_id ?? '00000000-0000-4000-8000-000000000000',
+      release_manifest: releaseRecord?.value.kind === 'release' ? releaseRecord.value.manifest : null,
+      events,
+      diagnostics: {
+        cursor,
+        last_full_reconcile_at: reconcile.last_full_at,
+        outbox_event_ids: outbox.map((row) => row.event_id),
+        revision: reconcile.revision,
+        generation: reconcile.generation,
+      },
+    }
+  }
+
+  async exportBackupJson(): Promise<string> {
+    return JSON.stringify(await this.exportBackup())
+  }
+
+  async preflightImport(input: BackupInput): Promise<ImportPreflight> {
+    const bytes = await bytesOf(input)
+    let decoded: unknown
+    try {
+      decoded = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
+    } catch {
+      throw new BackupPreflightError('Backup is not valid UTF-8 JSON')
+    }
+    const parsed = BackupSchema.safeParse(decoded)
+    if (!parsed.success) throw new BackupPreflightError(`Backup schema validation failed: ${parsed.error.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`).join('; ')}`)
+    const backup = parsed.data
+    if (backup.user_id !== this.store.ownerUserId) throw new BackupPreflightError('Backup belongs to another account')
+    const local = await this.store.getAllEvents()
+    const localById = new Map(local.map((event) => [event.event_id, event]))
+    const fileById = new Map<string, StudyEvent>()
+    const conflicts: string[] = []
+    for (const event of backup.events) {
+      if (event.user_id !== this.store.ownerUserId || !await verifyEventHash(event)) {
+        throw new BackupPreflightError(`Backup event ${event.event_id} failed ownership or hash verification`)
+      }
+      const previous = fileById.get(event.event_id)
+      if (previous && content(previous) !== content(event)) conflicts.push(event.event_id)
+      else if (previous) continue
+      else fileById.set(event.event_id, event)
+      const existing = localById.get(event.event_id)
+      if (existing && content(existing) !== content(event)) conflicts.push(event.event_id)
+    }
+    if (conflicts.length > 0) throw new BackupPreflightError(`Backup contains event ID content conflicts: ${[...new Set(conflicts)].join(', ')}`, [...new Set(conflicts)])
+    const unique = [...fileById.values()]
+    const fresh = unique.filter((event) => !localById.has(event.event_id))
+    const times = unique.map((event) => event.client_at).sort()
+    return {
+      fileHash: await sha256(bytes),
+      byteLength: bytes.byteLength,
+      eventCount: unique.length,
+      newEventCount: fresh.length,
+      duplicateCount: unique.length - fresh.length,
+      from: times[0] ?? null,
+      to: times.at(-1) ?? null,
+      events: unique,
+    }
+  }
+
+  async importBackup(input: BackupInput): Promise<ImportResult> {
+    this.store.db.assertWritable()
+    // Nothing above the first write below may mutate IndexedDB. All file and local
+    // conflicts are found before an import marker is created.
+    const preflight = await this.preflightImport(input)
+    const active = await this.store.activeImport()
+    if (active && active.file_hash !== preflight.fileHash) {
+      throw new BackupPreflightError('An unfinished import requires selecting the same backup file (matching SHA-256)')
+    }
+    const resumed = active !== null
+    const localAtStart = await this.store.getAllEvents()
+    const existingIds = new Set(localAtStart.map((event) => event.event_id))
+    const localById = new Map(localAtStart.map((event) => [event.event_id, event]))
+    const concurrentConflicts = preflight.events.filter((event) => {
+      const existing = localById.get(event.event_id)
+      return existing !== undefined && content(existing) !== content(event)
+    })
+    if (concurrentConflicts.length > 0) throw new BackupPreflightError(`Local data changed during preflight with content conflicts: ${concurrentConflicts.map((event) => event.event_id).join(', ')}`)
+    const fresh = preflight.events.filter((event) => !existingIds.has(event.event_id))
+    if (fresh.length === 0) {
+      if (active) {
+        await this.store.rebuildProjection()
+        await this.store.db.transaction('rw', this.store.db.import_runs, async () => {
+          await this.store.db.import_runs.delete(active.run_id)
+        })
+      }
+      return { fileHash: preflight.fileHash, imported: 0, duplicates: preflight.eventCount, batches: 0, resumed }
+    }
+
+    const runId = active?.run_id ?? globalThis.crypto.randomUUID()
+    const now = this.now().toISOString()
+    await this.store.db.transaction('rw', this.store.db.import_runs, async () => {
+      const current = await this.store.db.import_runs.get(runId)
+      const run: ImportRunRecord = {
+        owner_user_id: this.store.ownerUserId,
+        run_id: runId,
+        file_hash: preflight.fileHash,
+        status: 'running',
+        total_events: preflight.eventCount,
+        imported_events: preflight.eventCount - fresh.length,
+        completed_batches: current?.completed_batches ?? 0,
+        started_at: current?.started_at ?? now,
+        updated_at: now,
+        completed_at: null,
+        error: null,
+      }
+      await this.store.db.import_runs.put(run)
+    })
+
+    let completed = 0
+    try {
+      for (let offset = 0; offset < fresh.length; offset += this.batchSize) {
+        const batch = fresh.slice(offset, offset + this.batchSize)
+        completed += 1
+        await this.store.appendEvents(batch, {
+          source: 'import',
+          enqueue: true,
+          importProgress: { runId, importedEvents: preflight.eventCount - fresh.length + offset + batch.length, completedBatches: completed },
+        })
+        await this.faults?.afterBatch?.(completed)
+      }
+      await this.store.rebuildProjection()
+      await this.store.db.transaction('rw', this.store.db.import_runs, async () => {
+        await this.store.db.import_runs.delete(runId)
+      })
+      return { fileHash: preflight.fileHash, imported: fresh.length, duplicates: preflight.eventCount - fresh.length, batches: completed, resumed }
+    } catch (error) {
+      await this.store.db.transaction('rw', this.store.db.import_runs, async () => {
+        const run = await this.store.db.import_runs.get(runId)
+        if (run) await this.store.db.import_runs.put({ ...run, status: 'interrupted', updated_at: this.now().toISOString(), error: error instanceof Error ? error.message : String(error) })
+      })
+      throw error
+    }
+  }
+
+  async clearLocalData(options: { confirmed: boolean; synchronizedOrExported: boolean }): Promise<void> {
+    this.store.db.assertWritable()
+    const outbox = await this.store.listOutbox()
+    if (outbox.length > 0 && !options.synchronizedOrExported) {
+      throw new Error(`${outbox.length} events are not synchronized. Synchronize or export a backup before clearing local data.`)
+    }
+    if (!options.confirmed) throw new Error('Clearing local data requires a second explicit confirmation')
+    await this.store.db.close()
+    await this.store.db.delete()
+  }
+
+  async logout(): Promise<void> {
+    await this.store.lockAccount()
+  }
+}
+
+export { MAX_IMPORT_BYTES }

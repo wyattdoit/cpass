@@ -1,0 +1,78 @@
+import 'fake-indexeddb/auto'
+
+import { describe, expect, it } from 'vitest'
+
+import { ids } from '../domain/fixtures.ts'
+import { SessionService } from '@/data/local/session-service.ts'
+import type { SessionQuestionDefinition } from '@/data/local/session-service.ts'
+
+import { openStore } from './helpers.ts'
+
+function id(index: number, prefix = '4'): string {
+  return `${prefix}${String(index).padStart(7, '0')}-0000-4000-8000-${String(index + 1).padStart(12, '0')}`
+}
+
+function question(index: number): SessionQuestionDefinition {
+  return {
+    question_id: id(index),
+    version: 1,
+    content_hash: index.toString(16).padStart(64, '0'),
+    question_type: index === 0 ? 'multiple_choice' : index === 1 ? 'subjective' : 'single_choice',
+    chapter_id: '10000000-0000-4000-8000-000000000007',
+    max_score: 2,
+    correct: index < 2 ? null : true,
+  }
+}
+
+const release = 'b'.repeat(64)
+
+describe('session service', () => {
+  it('finalizes 100 questions atomically, skips blank answers and is read-only thereafter', async () => {
+    const store = await openStore()
+    const sessions = new SessionService(store)
+    const questions = Array.from({ length: 100 }, (_, index) => question(index))
+    const created = await sessions.createSession({ session_id: ids.session, mode: 'exam', exam_id: '10000000-0000-4000-8000-000000000008', config_version: 1, bank_release: release, subject_id: 'accounting', remaining_ms: 60_000, questions, client_at: '2026-12-01T00:00:00.000Z' })
+    expect(created.payload.questions).toHaveLength(100)
+    const drafts = questions.map((item, index) => ({
+      question_id: item.question_id,
+      duration_ms: 1000 + index,
+      draft: index === 0 ? { selected_options: [] } : index === 1 ? { text: '' } as const : { selected_option: 'A' },
+    }))
+    await sessions.saveCheckpoint({ session_id: ids.session, questions: drafts, position: 99, client_at: '2026-12-01T00:00:10.000Z' })
+    const result = await sessions.finalizeSession({ session_id: ids.session, questions, reason: 'manual', final_at: '2026-12-01T00:01:00.000Z' })
+    expect(result.attempts).toHaveLength(98)
+    expect(result.final.payload.questions.filter((item) => item.answer.status === 'unanswered')).toHaveLength(2)
+    const repeated = await sessions.finalizeSession({ session_id: ids.session, questions, reason: 'timeout', final_at: '2026-12-01T00:02:00.000Z' })
+    expect(repeated.alreadyFinalized).toBe(true)
+    expect(repeated.final.event_id).toBe(result.final.event_id)
+    expect(await sessions.saveCheckpoint({ session_id: ids.session, questions: drafts, position: 0 })).toBeNull()
+    expect(await store.getAllEvents()).toHaveLength(101) // create, checkpoint, 98 attempts, final
+    expect(await store.listOutbox()).toHaveLength(100) // latest checkpoint + attempts + final
+    const projection = await store.getProjection()
+    expect(projection?.sessions[ids.session]?.status).toBe('finalized')
+    expect(projection?.sessions[ids.session]?.incomplete).toBe(false)
+  })
+
+  it('creates and resumes practice sessions with complete ordered state', async () => {
+    const store = await openStore()
+    const sessions = new SessionService(store)
+    await sessions.createSession({ session_id: ids.session, mode: 'practice', bank_release: release, subject_id: 'accounting', questions: [question(2)], client_at: '2026-12-01T00:00:00.000Z' })
+    await sessions.saveCheckpoint({ session_id: ids.session, questions: [{ question_id: id(2), duration_ms: 3456, draft: { selected_option: 'A' } }], position: 0, client_at: '2026-12-01T00:00:05.000Z' })
+    const resumed = await sessions.resumeSession(ids.session, [question(2)], new Date('2026-12-01T00:00:10.000Z'))
+    expect(resumed.remaining_ms).toBe(0)
+    expect(resumed.checkpoint.questions[0]).toMatchObject({ duration_ms: 3456, draft: { selected_option: 'A' } })
+    expect(resumed.finalized).toBeNull()
+  })
+
+  it('uses the same idempotent finalization for timeout recovery', async () => {
+    const store = await openStore()
+    const sessions = new SessionService(store)
+    await sessions.createSession({ session_id: ids.session, mode: 'exam', exam_id: '10000000-0000-4000-8000-000000000008', bank_release: release, subject_id: 'accounting', remaining_ms: 5000, questions: [question(2)], client_at: '2026-12-01T00:00:00.000Z' })
+    const recovered = await sessions.resumeSession(ids.session, [question(2)], new Date('2026-12-01T00:00:06.000Z'))
+    expect(recovered.finalized?.payload.final_reason).toBe('timeout')
+    expect(recovered.finalized?.payload.questions[0]?.answer.status).toBe('unanswered')
+    const again = await sessions.resumeSession(ids.session, [question(2)], new Date('2026-12-01T00:00:07.000Z'))
+    expect(again.finalized?.event_id).toBe(recovered.finalized?.event_id)
+    expect(await store.getAllEvents()).toHaveLength(2)
+  })
+})

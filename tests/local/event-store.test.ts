@@ -1,0 +1,106 @@
+import 'fake-indexeddb/auto'
+
+import { describe, expect, it } from 'vitest'
+
+import { withValidHash } from '../domain/fixtures.ts'
+
+import { hashedCheckpoint, openStore } from './helpers.ts'
+
+describe('transactional event store', () => {
+  it('rolls back event, outbox and projection when a transaction fails', async () => {
+    const store = await openStore({ faults: { beforeCommit: () => { throw new Error('injected commit failure') } } })
+    const event = await hashedCheckpoint('20000000-0000-4000-8000-000000000001', '2026-12-01T00:00:00.000Z')
+    await expect(store.appendEvents([event])).rejects.toThrow('injected commit failure')
+    expect(await store.getAllEvents()).toHaveLength(0)
+    expect(await store.listOutbox()).toHaveLength(0)
+    expect(await store.getProjection()).toBeNull()
+  })
+
+  it('is idempotent for equal content and quarantines different content without overwriting', async () => {
+    const store = await openStore()
+    const event = await hashedCheckpoint('20000000-0000-4000-8000-000000000002', '2026-12-01T00:00:00.000Z')
+    await store.appendEvents([event])
+    const duplicate = await store.appendEvents([event])
+    expect(duplicate).toMatchObject({ inserted: 0, duplicates: 1, conflicts: [] })
+    const conflict = await withValidHash({ ...event, payload: { ...event.payload, position: 0, remaining_ms: 1 } })
+    const result = await store.appendEvents([conflict])
+    expect(result.conflicts).toEqual([event.event_id])
+    expect((await store.getAllEvents())[0]?.event_hash).toBe(event.event_hash)
+    expect(await store.db.quarantine.count()).toBe(1)
+    expect(await store.listOutbox()).toHaveLength(1)
+  })
+
+  it('rejects invalid hash and cross-account events before any write', async () => {
+    const store = await openStore()
+    const event = await hashedCheckpoint('20000000-0000-4000-8000-000000000003', '2026-12-01T00:00:00.000Z')
+    await expect(store.appendEvents([{ ...event, event_hash: 'f'.repeat(64) }])).rejects.toThrow('invalid hash')
+    await expect(store.appendEvents([{ ...event, user_id: '20000000-0000-4000-8000-000000000099' }])).rejects.toThrow()
+    expect(await store.getAllEvents()).toHaveLength(0)
+  })
+
+  it('commits remote events, projection and each page cursor atomically', async () => {
+    let fail = true
+    const store = await openStore({ faults: { beforeCommit: () => { if (fail) throw new Error('page failed') } } })
+    const event = await hashedCheckpoint('20000000-0000-4000-8000-000000000004', '2026-12-01T00:00:00.000Z')
+    const cursor = { server_at: '2026-12-01T00:00:01.000Z', event_id: event.event_id, generation: 1 }
+    await expect(store.commitRemotePage([event], cursor)).rejects.toThrow('page failed')
+    expect(await store.getCursor()).toBeNull()
+    expect(await store.getAllEvents()).toHaveLength(0)
+    fail = false
+    await store.commitRemotePage([event], cursor)
+    expect(await store.getCursor()).toEqual(cursor)
+    expect(await store.listOutbox()).toHaveLength(0)
+    expect((await store.getProjection())?.validEvents).toHaveLength(1)
+  })
+
+  it('merges only pending checkpoints and never loses a newer checkpoint on late acknowledgement', async () => {
+    const store = await openStore()
+    const a = await hashedCheckpoint('20000000-0000-4000-8000-000000000005', '2026-12-01T00:00:00.000Z')
+    const b = await hashedCheckpoint('20000000-0000-4000-8000-000000000006', '2026-12-01T00:00:01.000Z')
+    const c = await hashedCheckpoint('20000000-0000-4000-8000-000000000007', '2026-12-01T00:00:02.000Z')
+    await store.appendEvents([a])
+    await store.leaseOutbox([a.event_id], '30000000-0000-4000-8000-000000000001')
+    await store.appendEvents([b])
+    expect((await store.listOutbox()).map((row) => row.event_id).sort()).toEqual([a.event_id, b.event_id].sort())
+    await store.appendEvents([c])
+    expect((await store.listOutbox()).map((row) => row.event_id).sort()).toEqual([a.event_id, c.event_id].sort())
+    await store.acknowledgeUploaded([a.event_id], '30000000-0000-4000-8000-000000000001')
+    expect((await store.listOutbox()).map((row) => row.event_id)).toEqual([c.event_id])
+    expect(await store.getAllEvents()).toHaveLength(3)
+  })
+
+  it('keeps the newest pending checkpoint when events arrive out of order', async () => {
+    const store = await openStore()
+    const older = await hashedCheckpoint('20000000-0000-4000-8000-000000000040', '2026-12-01T00:00:00.000Z')
+    const newer = await hashedCheckpoint('20000000-0000-4000-8000-000000000041', '2026-12-01T00:00:01.000Z')
+    await store.appendEvents([newer])
+    await store.appendEvents([older])
+    expect((await store.listOutbox()).map((row) => row.event_id)).toEqual([newer.event_id])
+    expect(await store.getAllEvents()).toHaveLength(2)
+  })
+
+  it('performs a real full projection rebuild and invalidates stale generations', async () => {
+    const store = await openStore()
+    const event = await hashedCheckpoint('20000000-0000-4000-8000-000000000042', '2026-12-01T00:00:00.000Z')
+    await store.appendEvents([event])
+    const before = await store.db.projections.get('current')
+    await store.db.projections.put({ ...before!, value: null })
+    const rebuilt = await store.rebuildProjection()
+    const after = await store.db.projections.get('current')
+    expect(rebuilt.validEvents).toEqual([event])
+    expect((await store.getProjection())?.validEvents).toEqual([event])
+    expect(after?.generation).toBe((before?.generation ?? 0) + 1)
+  })
+
+  it('keeps account databases and records isolated and logout only locks', async () => {
+    const a = await openStore()
+    const otherUser = '20000000-0000-4000-8000-000000000010'
+    const b = await openStore({}, otherUser)
+    await a.appendEvents([await hashedCheckpoint('20000000-0000-4000-8000-000000000008', '2026-12-01T00:00:00.000Z')])
+    expect(await b.getAllEvents()).toHaveLength(0)
+    expect(a.db.databaseName).not.toBe(b.db.databaseName)
+    await a.lockAccount()
+    expect((await a.identity()).locked).toBe(true)
+    expect(await a.getAllEvents()).toHaveLength(1)
+  })
+})
