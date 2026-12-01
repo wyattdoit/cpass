@@ -32,23 +32,6 @@ values
   ('44444444-4444-4444-4444-444444444444')
 on conflict (user_id) do nothing;
 
--- Negative tests must match a target SQLSTATE (or an allowed set), never accept
--- any thrown error. Grants are explicit because this helper is created after
--- the migration revoked default function privileges for future postgres objects.
-create or replace function public.t_assert_sqlstate(actual text, expected text[], label text)
-returns void
-language plpgsql
-security invoker
-as $$
-begin
-  if actual is null or not (actual = any(expected)) then
-    raise exception 'TEST FAILED: % SQLSTATE is % (expected %)', label, coalesce(actual, '<null>'), array_to_string(expected, ',');
-  end if;
-end;
-$$;
-
-grant execute on function public.t_assert_sqlstate(text, text[], text) to authenticated, anon;
-
 -- ---------------------------------------------------------------------------
 -- 1. An allowed member can insert and read their own immutable event.
 -- ---------------------------------------------------------------------------
@@ -138,13 +121,13 @@ begin
   exception when others then
     rejected := true;
     state := sqlstate;
-    if state not in ('23514','42501','54000') then
-      raise exception 'unexpected test SQLSTATE: %', state;
-    end if;
   end;
 
   if not rejected then
     raise exception 'TEST FAILED: alice inserted into bob namespace';
+  end if;
+  if state <> '42501' then
+    raise exception 'TEST FAILED: alice-into-bob SQLSTATE is % (expected 42501)', state;
   end if;
 end $$;
 
@@ -181,13 +164,13 @@ begin
   exception when others then
     rejected := true;
     state := sqlstate;
-    if state not in ('23514','42501','54000') then
-      raise exception 'unexpected test SQLSTATE: %', state;
-    end if;
   end;
 
   if not rejected then
     raise exception 'TEST FAILED: unlisted user inserted event';
+  end if;
+  if state <> '42501' then
+    raise exception 'TEST FAILED: unlisted-user insert SQLSTATE is % (expected 42501)', state;
   end if;
 end $$;
 
@@ -207,12 +190,12 @@ begin
   exception when others then
     rejected := true;
     state := sqlstate;
-    if state not in ('23514','42501','54000') then
-      raise exception 'unexpected test SQLSTATE: %', state;
-    end if;
   end;
   if not rejected then
     raise exception 'TEST FAILED: anon read study_events';
+  end if;
+  if state <> '42501' then
+    raise exception 'TEST FAILED: anon-read-events SQLSTATE is % (expected 42501)', state;
   end if;
 
   rejected := false;
@@ -221,12 +204,12 @@ begin
   exception when others then
     rejected := true;
     state := sqlstate;
-    if state not in ('23514','42501','54000') then
-      raise exception 'unexpected test SQLSTATE: %', state;
-    end if;
   end;
   if not rejected then
     raise exception 'TEST FAILED: anon read allowed_users';
+  end if;
+  if state <> '42501' then
+    raise exception 'TEST FAILED: anon-read-allowlist SQLSTATE is % (expected 42501)', state;
   end if;
 end $$;
 
@@ -338,12 +321,12 @@ begin
   exception when others then
     rejected := true;
     state := sqlstate;
-    if state not in ('23514','42501','54000') then
-      raise exception 'unexpected test SQLSTATE: %', state;
-    end if;
   end;
   if not rejected then
     raise exception 'TEST FAILED: invalid event_type accepted';
+  end if;
+  if state <> '23514' then
+    raise exception 'TEST FAILED: event_type SQLSTATE is % (expected 23514)', state;
   end if;
 end $$;
 
@@ -374,12 +357,12 @@ begin
   exception when others then
     rejected := true;
     state := sqlstate;
-    if state not in ('23514','42501','54000') then
-      raise exception 'unexpected test SQLSTATE: %', state;
-    end if;
   end;
   if not rejected then
     raise exception 'TEST FAILED: invalid schema_version accepted';
+  end if;
+  if state <> '23514' then
+    raise exception 'TEST FAILED: schema_version SQLSTATE is % (expected 23514)', state;
   end if;
 end $$;
 
@@ -410,12 +393,12 @@ begin
   exception when others then
     rejected := true;
     state := sqlstate;
-    if state not in ('23514','42501','54000') then
-      raise exception 'unexpected test SQLSTATE: %', state;
-    end if;
   end;
   if not rejected then
     raise exception 'TEST FAILED: unknown payload field accepted';
+  end if;
+  if state <> '23514' then
+    raise exception 'TEST FAILED: unknown-field SQLSTATE is % (expected 23514)', state;
   end if;
 end $$;
 
@@ -459,12 +442,12 @@ begin
   exception when others then
     rejected := true;
     state := sqlstate;
-    if state not in ('23514','42501','54000') then
-      raise exception 'unexpected test SQLSTATE: %', state;
-    end if;
   end;
   if not rejected then
     raise exception 'TEST FAILED: mismatched answer variant accepted';
+  end if;
+  if state <> '23514' then
+    raise exception 'TEST FAILED: answer-variant SQLSTATE is % (expected 23514)', state;
   end if;
 end $$;
 
@@ -541,12 +524,12 @@ begin
   exception when others then
     rejected := true;
     state := sqlstate;
-    if state not in ('23514','42501','54000') then
-      raise exception 'unexpected test SQLSTATE: %', state;
-    end if;
   end;
   if not rejected then
     raise exception 'TEST FAILED: rubric total above max_score accepted';
+  end if;
+  if state <> '23514' then
+    raise exception 'TEST FAILED: rubric-total SQLSTATE is % (expected 23514)', state;
   end if;
 end $$;
 
@@ -583,12 +566,12 @@ begin
   exception when others then
     rejected := true;
     state := sqlstate;
-    if state not in ('23514','42501','54000') then
-      raise exception 'unexpected test SQLSTATE: %', state;
-    end if;
   end;
   if not rejected then
     raise exception 'TEST FAILED: duplicate rubric id accepted';
+  end if;
+  if state <> '23514' then
+    raise exception 'TEST FAILED: duplicate-rubric SQLSTATE is % (expected 23514)', state;
   end if;
 end $$;
 
@@ -630,12 +613,12 @@ begin
   exception when others then
     rejected := true;
     state := sqlstate;
-    if state not in ('23514','42501','54000') then
-      raise exception 'unexpected test SQLSTATE: %', state;
-    end if;
   end;
   if not rejected then
     raise exception 'TEST FAILED: duplicate question id accepted';
+  end if;
+  if state <> '23514' then
+    raise exception 'TEST FAILED: duplicate-question SQLSTATE is % (expected 23514)', state;
   end if;
 end $$;
 
@@ -677,12 +660,12 @@ begin
   exception when others then
     rejected := true;
     state := sqlstate;
-    if state not in ('23514','42501','54000') then
-      raise exception 'unexpected test SQLSTATE: %', state;
-    end if;
   end;
   if not rejected then
     raise exception 'TEST FAILED: incomplete final answer accepted';
+  end if;
+  if state <> '23514' then
+    raise exception 'TEST FAILED: incomplete-final SQLSTATE is % (expected 23514)', state;
   end if;
 end $$;
 
@@ -723,12 +706,12 @@ begin
   exception when others then
     rejected := true;
     state := sqlstate;
-    if state not in ('23514','42501','54000') then
-      raise exception 'unexpected test SQLSTATE: %', state;
-    end if;
   end;
   if not rejected then
     raise exception 'TEST FAILED: invalid session config accepted';
+  end if;
+  if state <> '23514' then
+    raise exception 'TEST FAILED: session-config SQLSTATE is % (expected 23514)', state;
   end if;
 end $$;
 
@@ -772,12 +755,12 @@ begin
   exception when others then
     rejected := true;
     state := sqlstate;
-    if state not in ('23514','42501','54000') then
-      raise exception 'unexpected test SQLSTATE: %', state;
-    end if;
   end;
   if not rejected then
     raise exception 'TEST FAILED: 5001-code-point answer accepted';
+  end if;
+  if state <> '23514' then
+    raise exception 'TEST FAILED: 5001-char SQLSTATE is % (expected 23514)', state;
   end if;
 end $$;
 
@@ -829,12 +812,12 @@ begin
   exception when others then
     rejected := true;
     state := sqlstate;
-    if state not in ('23514','42501','54000') then
-      raise exception 'unexpected test SQLSTATE: %', state;
-    end if;
   end;
   if not rejected then
     raise exception 'TEST FAILED: 101-question session accepted';
+  end if;
+  if state <> '23514' then
+    raise exception 'TEST FAILED: 101-questions SQLSTATE is % (expected 23514)', state;
   end if;
 end $$;
 
@@ -870,12 +853,12 @@ begin
   exception when others then
     rejected := true;
     state := sqlstate;
-    if state not in ('23514','42501','54000') then
-      raise exception 'unexpected test SQLSTATE: %', state;
-    end if;
   end;
   if not rejected then
     raise exception 'TEST FAILED: over-4MiB event accepted';
+  end if;
+  if state <> '23514' then
+    raise exception 'TEST FAILED: over-4MiB SQLSTATE is % (expected 23514)', state;
   end if;
 end $$;
 
@@ -959,12 +942,12 @@ begin
   exception when others then
     rejected := true;
     state := sqlstate;
-    if state not in ('23514','42501','54000') then
-      raise exception 'unexpected test SQLSTATE: %', state;
-    end if;
   end;
   if not rejected then
     raise exception 'TEST FAILED: anon inserted event';
+  end if;
+  if state <> '42501' then
+    raise exception 'TEST FAILED: anon-insert SQLSTATE is % (expected 42501)', state;
   end if;
 end $$;
 
@@ -1004,12 +987,12 @@ begin
   exception when others then
     rejected := true;
     state := sqlstate;
-    if state not in ('23514','42501','54000') then
-      raise exception 'unexpected test SQLSTATE: %', state;
-    end if;
   end;
   if not rejected then
     raise exception 'TEST FAILED: member inserted into allow-list';
+  end if;
+  if state <> '42501' then
+    raise exception 'TEST FAILED: allowlist-insert SQLSTATE is % (expected 42501)', state;
   end if;
 end $$;
 
@@ -1043,12 +1026,12 @@ begin
   exception when others then
     rejected := true;
     state := sqlstate;
-    if state not in ('23514','42501','54000') then
-      raise exception 'unexpected test SQLSTATE: %', state;
-    end if;
   end;
   if not rejected then
     raise exception 'TEST FAILED: removed member still inserted';
+  end if;
+  if state <> '42501' then
+    raise exception 'TEST FAILED: removed-member SQLSTATE is % (expected 42501)', state;
   end if;
 end $$;
 
@@ -1207,12 +1190,12 @@ begin
   exception when others then
     rejected := true;
     state := sqlstate;
-    if state not in ('23514','42501','54000') then
-      raise exception 'unexpected test SQLSTATE: %', state;
-    end if;
   end;
   if not rejected then
     raise exception 'TEST FAILED: malformed event_hash accepted';
+  end if;
+  if state <> '23514' then
+    raise exception 'TEST FAILED: event_hash SQLSTATE is % (expected 23514)', state;
   end if;
 end $$;
 
@@ -1223,6 +1206,8 @@ do $$
 declare
   rejected_update boolean := false;
   rejected_delete boolean := false;
+  update_state text;
+  delete_state text;
 begin
   perform set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}', true);
   execute 'set local role authenticated';
@@ -1232,9 +1217,13 @@ begin
     where user_id = '11111111-1111-1111-1111-111111111111';
   exception when others then
     rejected_update := true;
+    update_state := sqlstate;
   end;
   if not rejected_update then
     raise exception 'TEST FAILED: member updated allow-list row';
+  end if;
+  if update_state <> '42501' then
+    raise exception 'TEST FAILED: allowlist-update SQLSTATE is % (expected 42501)', update_state;
   end if;
 
   begin
@@ -1242,9 +1231,13 @@ begin
     where user_id = '11111111-1111-1111-1111-111111111111';
   exception when others then
     rejected_delete := true;
+    delete_state := sqlstate;
   end;
   if not rejected_delete then
     raise exception 'TEST FAILED: member deleted allow-list row';
+  end if;
+  if delete_state <> '42501' then
+    raise exception 'TEST FAILED: allowlist-delete SQLSTATE is % (expected 42501)', delete_state;
   end if;
 end $$;
 

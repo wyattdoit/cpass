@@ -87,6 +87,7 @@ delete from public.allowed_users where user_id = '<auth.users.id>';
 - 每用户上限 200,000 个事件，通过内部计数表和行锁在触发器内并发安全地执行；第 200,000 个成功、第 200,001 个失败，重复 `event_id` 在满额时仍可 `ON CONFLICT DO NOTHING` 后回读核对。
 - 数据库校验事件结构、类型、答案变体、自评分 0..max 与评分点合计、5000 字符、100 题、重复 ID、会话配置和 4 MiB 体积等关键约束，但不声称能验证浏览器上报的答案或 hash 是否“真实”；`event_hash` 是规范化 SHA-256 的诊断辅助，不是数字签名。
 - 浏览器只持有 publishable/anon key。`secret`、`service_role`、数据库密码、访问令牌和 OAuth Client Secret 永不写入前端、示例环境文件或本仓库。
+- 所有结构变更必须走 `supabase/migrations/` 流水线。迁移通过 `ALTER DEFAULT PRIVILEGES FOR ROLE current_user ... REVOKE` 先撤销 `anon`/`authenticated` 的默认表/序列/函数权限，再查 `pg_default_acl` fail-closed 校验；以后新增的每张业务表仍须在迁移内显式 `REVOKE` 并仅授予所需列级权限，不能依赖 Data API 自动暴露。
 
 ## 当前结构
 

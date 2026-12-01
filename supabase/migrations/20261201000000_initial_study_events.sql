@@ -733,28 +733,32 @@ grant insert (user_id, event_id, event_hash, event_type, aggregate_id, payload,
 
 grant select (user_id, created_at) on public.allowed_users to authenticated;
 
--- New objects created by the migration role (postgres) must not inherit broad
--- API-role grants. This is enforced here rather than relying on Data API
--- auto-exposure configuration.
-alter default privileges for role postgres in schema public
+-- New objects created by the migration role must not inherit broad API-role
+-- grants. `current_user` makes this portable: whatever role runs the migration
+-- (postgres on host, supabase_admin in a local runner, etc.) always hardens its
+-- own default ACL instead of relying on a fixed role name. Fail closed if the
+-- resulting pg_default_acl still exposes the public schema to anon/auth.
+alter default privileges for role current_user in schema public
   revoke all on tables from anon, authenticated;
-alter default privileges for role postgres in schema public
+alter default privileges for role current_user in schema public
   revoke all on sequences from anon, authenticated;
-alter default privileges for role postgres in schema public
+alter default privileges for role current_user in schema public
   revoke all on functions from anon, authenticated;
 
--- supabase_admin is the local superuser and can create objects too. Revoke the
--- same API-role defaults where the current migration role is allowed to; on a
--- non-superuser local run this cannot ALTER DEFAULT PRIVILEGES for another
--- role, so it degrades to a notice and the db:test runner re-checks it by
--- creating a probe table as supabase_admin itself.
 do $$
 begin
-  execute 'alter default privileges for role supabase_admin in schema public revoke all on tables from anon, authenticated';
-  execute 'alter default privileges for role supabase_admin in schema public revoke all on sequences from anon, authenticated';
-  execute 'alter default privileges for role supabase_admin in schema public revoke all on functions from anon, authenticated';
-exception when insufficient_privilege then
-  raise notice 'supabase_admin default privileges not alterable by current role; db:test verifies them directly';
+  if exists (
+    select 1
+    from pg_default_acl d
+    cross join lateral aclexplode(d.defaclacl) as acl(grantor, grantee, privilege_type, is_grantable)
+    join pg_roles g on g.oid = acl.grantee
+    where d.defaclrole = (select oid from pg_roles where rolname = current_user)
+      and d.defaclnamespace = (select oid from pg_namespace where nspname = 'public')
+      and d.defaclobjtype in ('r', 'S', 'f')
+      and g.rolname in ('anon', 'authenticated')
+  ) then
+    raise exception 'default privileges for % still expose public schema to anon/authenticated', current_user;
+  end if;
 end;
 $$;
 
