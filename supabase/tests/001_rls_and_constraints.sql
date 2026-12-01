@@ -201,6 +201,8 @@ do $$
 declare
   rejected_update boolean := false;
   rejected_delete boolean := false;
+  update_state text;
+  delete_state text;
 begin
   perform set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}', true);
   execute 'set local role authenticated';
@@ -211,9 +213,13 @@ begin
       and event_id = '00000000-0000-4000-8000-000000000001';
   exception when others then
     rejected_update := true;
+    update_state := sqlstate;
   end;
   if not rejected_update then
     raise exception 'TEST FAILED: member updated event';
+  end if;
+  if update_state <> '42501' then
+    raise exception 'TEST FAILED: update rejection SQLSTATE is % (expected 42501)', update_state;
   end if;
 
   begin
@@ -222,9 +228,13 @@ begin
       and event_id = '00000000-0000-4000-8000-000000000001';
   exception when others then
     rejected_delete := true;
+    delete_state := sqlstate;
   end;
   if not rejected_delete then
     raise exception 'TEST FAILED: member deleted event';
+  end if;
+  if delete_state <> '42501' then
+    raise exception 'TEST FAILED: delete rejection SQLSTATE is % (expected 42501)', delete_state;
   end if;
 end $$;
 
@@ -234,6 +244,7 @@ end $$;
 do $$
 declare
   rejected boolean := false;
+  state text;
 begin
   perform set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}', true);
   execute 'set local role authenticated';
@@ -254,9 +265,13 @@ begin
        now());
   exception when others then
     rejected := true;
+    state := sqlstate;
   end;
   if not rejected then
     raise exception 'TEST FAILED: member explicitly wrote server_at';
+  end if;
+  if state <> '42501' then
+    raise exception 'TEST FAILED: server_at write rejection SQLSTATE is % (expected 42501)', state;
   end if;
 end $$;
 
@@ -403,6 +418,7 @@ end $$;
 do $$
 declare
   rejected boolean := false;
+  state text;
 begin
   perform set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}', true);
   execute 'set local role authenticated';
@@ -426,9 +442,13 @@ begin
        '2026-01-01T00:00:09.000Z');
   exception when others then
     rejected := true;
+    state := sqlstate;
   end;
   if not rejected then
     raise exception 'TEST FAILED: self_score above max_score accepted';
+  end if;
+  if state <> '23514' then
+    raise exception 'TEST FAILED: self_score rejection SQLSTATE is % (expected 23514)', state;
   end if;
 end $$;
 
@@ -927,6 +947,7 @@ end $$;
 do $$
 declare
   rejected boolean := false;
+  state text;
 begin
   -- Seed the internal counter as the superuser (not writable by the frontend).
   delete from public.study_events where user_id = '44444444-4444-4444-4444-444444444444';
@@ -951,7 +972,7 @@ begin
      '00000000-0000-4000-8000-0000000000e7',
      '2026-01-01T00:00:21.000Z');
 
-  -- The 200,001st distinct event fails.
+  -- The 200,001st distinct event fails with the quota SQLSTATE.
   begin
     insert into public.study_events
       (user_id, event_id, event_hash, event_type, aggregate_id, payload, schema_version, device_id, client_at)
@@ -967,9 +988,14 @@ begin
        '2026-01-01T00:00:22.000Z');
   exception when others then
     rejected := true;
+    state := sqlstate;
   end;
+
   if not rejected then
     raise exception 'TEST FAILED: 200001st event accepted';
+  end if;
+  if state <> '54000' then
+    raise exception 'TEST FAILED: quota rejection SQLSTATE is % (expected 54000)', state;
   end if;
 
   -- A duplicate at full quota must still be reconcilable via ON CONFLICT.
@@ -988,16 +1014,25 @@ begin
   on conflict (user_id, event_id) do nothing;
 end $$;
 
--- Assert the counter landed exactly on 200,000 (read as superuser).
+-- Assert the counter landed exactly on 200,000 and the failed 200,001st insert
+-- left no row behind (transaction/subtransaction rollback).
 do $$
 declare
   used bigint;
+  leaked integer;
 begin
   select public.user_event_quotas.used into used
   from public.user_event_quotas
   where user_id = '44444444-4444-4444-4444-444444444444';
   if used <> 200000 then
     raise exception 'TEST FAILED: quota counter is % after boundary, expected 200000', used;
+  end if;
+
+  select count(*) into leaked from public.study_events
+  where user_id = '44444444-4444-4444-4444-444444444444'
+    and event_id = '00000000-0000-4000-8000-000000000031';
+  if leaked <> 0 then
+    raise exception 'TEST FAILED: rejected 200001st event left a row';
   end if;
 end $$;
 
@@ -1103,6 +1138,7 @@ end $$;
 do $$
 declare
   rejected boolean := false;
+  state text;
 begin
   perform set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}', true);
   execute 'set local role authenticated';
@@ -1132,9 +1168,13 @@ begin
        '2026-01-01T00:00:25.000Z');
   exception when others then
     rejected := true;
+    state := sqlstate;
   end;
   if not rejected then
     raise exception 'TEST FAILED: impossible UTC timestamp accepted';
+  end if;
+  if state <> '23514' then
+    raise exception 'TEST FAILED: UTC timestamp rejection SQLSTATE is % (expected 23514)', state;
   end if;
 end $$;
 
@@ -1144,6 +1184,7 @@ end $$;
 do $$
 declare
   rejected boolean := false;
+  state text;
 begin
   perform set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}', true);
   execute 'set local role authenticated';
@@ -1170,9 +1211,13 @@ begin
        '2026-01-01T00:00:26.000Z');
   exception when others then
     rejected := true;
+    state := sqlstate;
   end;
   if not rejected then
     raise exception 'TEST FAILED: impossible exam_date accepted';
+  end if;
+  if state <> '23514' then
+    raise exception 'TEST FAILED: exam_date rejection SQLSTATE is % (expected 23514)', state;
   end if;
 end $$;
 
@@ -1182,6 +1227,7 @@ end $$;
 do $$
 declare
   rejected boolean := false;
+  state text;
 begin
   perform set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}', true);
   execute 'set local role authenticated';
@@ -1209,17 +1255,21 @@ begin
        '2026-01-01T00:00:27.000Z');
   exception when others then
     rejected := true;
+    state := sqlstate;
   end;
   if not rejected then
     raise exception 'TEST FAILED: impossible scheduled_date accepted';
   end if;
+  if state <> '23514' then
+    raise exception 'TEST FAILED: scheduled_date rejection SQLSTATE is % (expected 23514)', state;
+  end if;
 end $$;
 
 -- ---------------------------------------------------------------------------
--- 32. The 4 MiB limit covers the whole envelope, not only payload::text.
---     A structurally-legal plan.changed with many exam_schedule entries has a
---     payload below 4 MiB but a complete event above it, so it must be
---     rejected by the envelope check.
+-- 32. The 4 MiB limit covers the whole canonical envelope, not only the
+--     payload. A schema-legal plan.changed with many exam_schedule entries
+--     has a canonical payload below 4 MiB but a complete event above it, so it
+--     must be rejected. We also assert the shared frontend/DB byte count.
 -- ---------------------------------------------------------------------------
 do $$
 declare
@@ -1228,11 +1278,12 @@ declare
   payload_bytes bigint;
   envelope_bytes bigint;
   rejected boolean := false;
+  state text;
 begin
   select jsonb_agg(jsonb_build_object(
     'exam_id', '00000000-0000-4000-8000-0000000000cb',
     'scheduled_date', '2026-01-01')) into arr
-  from generate_series(1, 49341);
+  from generate_series(1, 51777);
 
   payload_v := jsonb_build_object(
     'plan_id', '00000000-0000-4000-8000-0000000000cc',
@@ -1243,11 +1294,10 @@ begin
     'plan_version', 1,
     'exam_schedule', arr);
 
-  payload_bytes := octet_length(payload_v::text);
+  payload_bytes := octet_length(public.study_canonical_json(payload_v));
   envelope_bytes := public.study_event_envelope_bytes(
     '11111111-1111-1111-1111-111111111111'::uuid,
     '00000000-0000-4000-8000-000000000046'::uuid,
-    repeat('a', 64),
     'plan.changed',
     '00000000-0000-4000-8000-0000000000cc',
     payload_v,
@@ -1255,6 +1305,12 @@ begin
     '00000000-0000-4000-8000-0000000000ef'::uuid,
     '2026-01-01T00:00:28.000Z'::timestamptz);
 
+  if payload_bytes <> 4194127 then
+    raise exception 'TEST FAILED: payload byte count drifted, got % (expected 4194127)', payload_bytes;
+  end if;
+  if envelope_bytes <> 4194429 then
+    raise exception 'TEST FAILED: envelope byte count drifted, got % (expected 4194429)', envelope_bytes;
+  end if;
   if payload_bytes >= 4194304 then
     raise exception 'TEST FAILED: counterexample payload should be below 4MiB, got % bytes', payload_bytes;
   end if;
@@ -1280,8 +1336,189 @@ begin
        '2026-01-01T00:00:28.000Z');
   exception when others then
     rejected := true;
+    state := sqlstate;
   end;
   if not rejected then
     raise exception 'TEST FAILED: over-envelope event accepted';
   end if;
+  if state <> '23514' then
+    raise exception 'TEST FAILED: over-envelope rejection SQLSTATE is % (expected 23514)', state;
+  end if;
+end $$;
+
+-- ---------------------------------------------------------------------------
+-- 33. Canonical 4 MiB boundary: an event of exactly 4,194,304 bytes is
+--     accepted; one byte more is rejected. Both use the same canonical
+--     envelope bytes as the frontend, so the database must never reject a
+--     frontend-legal event sitting exactly on the limit.
+-- ---------------------------------------------------------------------------
+do $$
+declare
+  payload_v jsonb;
+  boundary_bytes bigint;
+  over_bytes bigint;
+  seen integer;
+  rejected boolean := false;
+  state text;
+begin
+  payload_v := jsonb_build_object(
+    'attempt_id', '00000000-0000-4000-8000-0000000000bd',
+    'self_score', 0,
+    'max_score', 1,
+    'rubric_results', jsonb_build_array(
+      jsonb_build_object('rubric_id', repeat('x', 4193867), 'score', 0)));
+
+  boundary_bytes := public.study_event_envelope_bytes(
+    '11111111-1111-1111-1111-111111111111'::uuid,
+    '00000000-0000-4000-8000-000000000047'::uuid,
+    'attempt.self_graded',
+    '00000000-0000-4000-8000-0000000000be',
+    payload_v, 1,
+    '00000000-0000-4000-8000-0000000000ef'::uuid,
+    '2026-01-01T00:00:28.000Z'::timestamptz);
+  if boundary_bytes <> 4194304 then
+    raise exception 'TEST FAILED: boundary bytes are % (expected 4194304)', boundary_bytes;
+  end if;
+
+  payload_v := jsonb_build_object(
+    'attempt_id', '00000000-0000-4000-8000-0000000000bd',
+    'self_score', 0,
+    'max_score', 1,
+    'rubric_results', jsonb_build_array(
+      jsonb_build_object('rubric_id', repeat('x', 4193868), 'score', 0)));
+  over_bytes := public.study_event_envelope_bytes(
+    '11111111-1111-1111-1111-111111111111'::uuid,
+    '00000000-0000-4000-8000-000000000048'::uuid,
+    'attempt.self_graded',
+    '00000000-0000-4000-8000-0000000000be',
+    payload_v, 1,
+    '00000000-0000-4000-8000-0000000000ef'::uuid,
+    '2026-01-01T00:00:28.000Z'::timestamptz);
+  if over_bytes <> 4194305 then
+    raise exception 'TEST FAILED: over-boundary bytes are % (expected 4194305)', over_bytes;
+  end if;
+
+  perform set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}', true);
+  execute 'set local role authenticated';
+
+  -- Exactly at the limit: insert succeeds.
+  insert into public.study_events
+    (user_id, event_id, event_hash, event_type, aggregate_id, payload, schema_version, device_id, client_at)
+  values
+    ('11111111-1111-1111-1111-111111111111',
+     '00000000-0000-4000-8000-000000000047',
+     repeat('a', 64),
+     'attempt.self_graded',
+     '00000000-0000-4000-8000-0000000000be',
+     jsonb_build_object(
+       'attempt_id', '00000000-0000-4000-8000-0000000000bd',
+       'self_score', 0,
+       'max_score', 1,
+       'rubric_results', jsonb_build_array(
+         jsonb_build_object('rubric_id', repeat('x', 4193867), 'score', 0))),
+     1,
+     '00000000-0000-4000-8000-0000000000ef',
+     '2026-01-01T00:00:28.000Z');
+
+  select count(*) into seen from public.study_events
+  where user_id = '11111111-1111-1111-1111-111111111111'
+    and event_id = '00000000-0000-4000-8000-000000000047';
+  if seen <> 1 then
+    raise exception 'TEST FAILED: exact-boundary event rejected';
+  end if;
+
+  -- One byte over: insert must fail with a CHECK violation.
+  begin
+    insert into public.study_events
+      (user_id, event_id, event_hash, event_type, aggregate_id, payload, schema_version, device_id, client_at)
+    values
+      ('11111111-1111-1111-1111-111111111111',
+       '00000000-0000-4000-8000-000000000048',
+       repeat('a', 64),
+       'attempt.self_graded',
+       '00000000-0000-4000-8000-0000000000be',
+       jsonb_build_object(
+         'attempt_id', '00000000-0000-4000-8000-0000000000bd',
+         'self_score', 0,
+         'max_score', 1,
+         'rubric_results', jsonb_build_array(
+           jsonb_build_object('rubric_id', repeat('x', 4193868), 'score', 0))),
+       1,
+       '00000000-0000-4000-8000-0000000000ef',
+       '2026-01-01T00:00:28.000Z');
+  exception when others then
+    rejected := true;
+    state := sqlstate;
+  end;
+  if not rejected then
+    raise exception 'TEST FAILED: exact-boundary+1 event accepted';
+  end if;
+  if state <> '23514' then
+    raise exception 'TEST FAILED: over-boundary SQLSTATE is % (expected 23514)', state;
+  end if;
+end $$;
+
+-- ---------------------------------------------------------------------------
+-- 34. authenticated has no TRUNCATE / TRIGGER / MAINTAIN / REFERENCES on the
+--     business tables, and TRUNCATE is rejected.
+-- ---------------------------------------------------------------------------
+do $$
+declare
+  state text;
+  rejected boolean := false;
+begin
+  perform set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}', true);
+  execute 'set local role authenticated';
+
+  if has_table_privilege('authenticated', 'public.study_events', 'TRUNCATE') then
+    raise exception 'TEST FAILED: authenticated holds TRUNCATE on study_events';
+  end if;
+  if has_table_privilege('authenticated', 'public.study_events', 'TRIGGER') then
+    raise exception 'TEST FAILED: authenticated holds TRIGGER on study_events';
+  end if;
+  if has_table_privilege('authenticated', 'public.study_events', 'MAINTAIN') then
+    raise exception 'TEST FAILED: authenticated holds MAINTAIN on study_events';
+  end if;
+  if has_table_privilege('authenticated', 'public.study_events', 'REFERENCES') then
+    raise exception 'TEST FAILED: authenticated holds REFERENCES on study_events';
+  end if;
+  if has_table_privilege('authenticated', 'public.allowed_users', 'TRUNCATE') then
+    raise exception 'TEST FAILED: authenticated holds TRUNCATE on allowed_users';
+  end if;
+
+  begin
+    truncate public.study_events;
+  exception when others then
+    rejected := true;
+    state := sqlstate;
+  end;
+  if not rejected then
+    raise exception 'TEST FAILED: authenticated truncated study_events';
+  end if;
+  if state <> '42501' then
+    raise exception 'TEST FAILED: TRUNCATE rejection SQLSTATE is % (expected 42501)', state;
+  end if;
+end $$;
+
+-- ---------------------------------------------------------------------------
+-- 35. New tables created by the migration role do not auto-grant anon or
+--     authenticated high privileges.
+-- ---------------------------------------------------------------------------
+do $$
+declare
+  has_priv boolean;
+begin
+  create table public._probe_role_defaults (id serial primary key, note text);
+
+  has_priv := has_table_privilege('authenticated', 'public._probe_role_defaults', 'SELECT');
+  if has_priv then
+    raise exception 'TEST FAILED: authenticated inherited SELECT on new table';
+  end if;
+
+  has_priv := has_table_privilege('anon', 'public._probe_role_defaults', 'SELECT');
+  if has_priv then
+    raise exception 'TEST FAILED: anon inherited SELECT on new table';
+  end if;
+
+  drop table public._probe_role_defaults;
 end $$;

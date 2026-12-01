@@ -9,6 +9,7 @@ import {
   SubjectIdSchema,
   UuidSchema,
 } from './primitives.ts'
+import { canonicalJson, hashableEvent } from './canonical.ts'
 
 function countUnicodeCodePoints(value: string): number {
   return Array.from(value).length
@@ -208,7 +209,14 @@ const EventUnionSchema = z.discriminatedUnion('event_type', [
 ])
 
 export const StudyEventSchema = EventUnionSchema.superRefine((event, context) => {
-  if (utf8ByteLength(JSON.stringify(event)) > MAX_EVENT_UTF8_BYTES) context.addIssue({ code: 'custom', message: 'serialized event exceeds 4 MiB' })
+  try {
+    if (utf8ByteLength(canonicalJson(hashableEvent(event))) > MAX_EVENT_UTF8_BYTES) {
+      context.addIssue({ code: 'custom', message: 'canonical serialized event exceeds 4 MiB' })
+    }
+  } catch {
+    // Invalid envelope fields (e.g. malformed client_at) are reported by the
+    // field schemas themselves; the size check only applies to valid events.
+  }
 })
 
 export type AttemptSubmittedEvent = z.infer<typeof AttemptSubmittedSchema>

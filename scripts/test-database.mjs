@@ -1,7 +1,8 @@
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { readdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { redactSecrets } from './log-redaction.mjs'
 
 const dirname = path.dirname(fileURLToPath(import.meta.url))
 const root = path.resolve(dirname, '..')
@@ -14,8 +15,15 @@ const testsDir = path.join(supabaseDir, 'tests')
 // fixtures always run as `postgres` before switching to authenticated/anon.
 const dbContainer = process.env.SUPABASE_DB_CONTAINER ?? 'supabase_db_cpa-learning-space'
 
-function exec(command, args) {
-  execFileSync(command, args, { cwd: root, stdio: 'inherit', env: process.env })
+function runSilent(command, args, successMessage) {
+  const result = spawnSync(command, args, { cwd: root, env: process.env, encoding: 'utf8' })
+  const output = redactSecrets(`${result.stdout ?? ''}\n${result.stderr ?? ''}`).trim()
+  if (result.status !== 0) {
+    const error = new Error(`Command failed (${result.status}): ${command} ${args.join(' ')}\n${output}`)
+    error.code = result.status
+    throw error
+  }
+  console.log(successMessage)
 }
 
 function runSqlFile(sql) {
@@ -27,15 +35,18 @@ function runSqlFile(sql) {
     )
     return { ok: true, output: '' }
   } catch (error) {
-    return { ok: false, output: `${error.stdout ?? ''}${error.stderr ?? ''}`.trim() }
+    return {
+      ok: false,
+      output: redactSecrets(`${error.stdout ?? ''}${error.stderr ?? ''}`).trim(),
+    }
   }
 }
 
 // 1. Start the local Supabase stack. Requires Docker and the CLI devDependency.
-exec('npx', ['supabase', 'start'])
+runSilent('npx', ['supabase', 'start'], 'Local Supabase stack ready')
 
 // 2. Reset reapplies every migration from scratch and skips the seed.
-exec('npx', ['supabase', 'db', 'reset', '--no-seed'])
+runSilent('npx', ['supabase', 'db', 'reset', '--no-seed'], 'Local database reset to migrations')
 
 // 3. Run every real-SQL test file.
 const files = (await readdir(testsDir)).filter((name) => name.endsWith('.sql')).sort()
@@ -55,10 +66,18 @@ for (const file of files) {
 // 4. Prove the 200,000-event quota is concurrency-safe with two real Postgres
 //    connections (a single connection must never stand in for this proof).
 if (failures === 0) {
-  try {
-    exec(process.execPath, [path.join(dirname, 'test-database-concurrency.mjs')])
-  } catch (error) {
+  const result = spawnSync(process.execPath, [path.join(dirname, 'test-database-concurrency.mjs')], {
+    cwd: root,
+    env: process.env,
+    encoding: 'utf8',
+    timeout: 60_000,
+  })
+  if (result.status !== 0) {
     failures += 1
+    console.error('FAIL scripts/test-database-concurrency.mjs')
+    console.error(redactSecrets(`${result.stdout ?? ''}\n${result.stderr ?? ''}`).trim())
+  } else if (result.stdout) {
+    console.log(result.stdout.trimEnd())
   }
 }
 

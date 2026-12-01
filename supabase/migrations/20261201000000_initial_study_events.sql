@@ -106,16 +106,41 @@ begin
 end;
 $$;
 
--- The 4 MiB event limit applies to the complete serialised envelope plus
--- payload, matching the frontend's JSON.stringify(event) check. The database
--- serialises timestamptz as a UTC `Z` string, so byte counts are a faithful,
--- deterministic approximation of the client canonical JSON (which also uses
--- milliseconds and `Z`); it is not required to be byte-identical to a specific
--- JSON encoder's key order.
+-- Canonical compact JSON matching the frontend canonicalJson: object keys are
+-- sorted by C/ASCII code unit, array order is preserved, and each scalar is
+-- emitted like JSON.stringify. String values are re-serialised through to_json
+-- so quoting/escaping stays JSON-accurate. Used only for the 4 MiB size limit.
+create or replace function public.study_canonical_json(v jsonb)
+returns text
+language sql immutable strict parallel safe
+as $$
+  select case jsonb_typeof(v)
+    when 'null' then 'null'
+    when 'boolean' then v::text
+    when 'number' then v::text
+    when 'string' then to_json(v #>> '{}')::text
+    when 'array' then (
+      select '[' || string_agg(public.study_canonical_json(value), ',' order by ordinality) || ']'
+      from jsonb_array_elements(v) with ordinality as item(value, ordinality)
+    )
+    when 'object' then (
+      select '{' || string_agg(
+                 to_json(key)::text || ':' || public.study_canonical_json(value),
+                 ',' order by key collate "C")
+                 || '}'
+      from jsonb_each(v) as item(key, value)
+    )
+    else 'null'
+  end
+$$;
+
+-- The 4 MiB limit is measured on the same canonical UTF-8 bytes the frontend
+-- computes from its upload event (the hash envelope fields, no event_hash and
+-- no server_at). server_at is database-generated and never participates in the
+-- upload size or hash.
 create or replace function public.study_event_envelope_bytes(
   user_id uuid,
   event_id uuid,
-  event_hash text,
   event_type text,
   aggregate_id text,
   payload jsonb,
@@ -127,17 +152,16 @@ returns bigint
 language plpgsql immutable strict parallel safe
 as $$
 begin
-  return octet_length(jsonb_build_object(
+  return octet_length(public.study_canonical_json(jsonb_build_object(
     'user_id', user_id,
     'event_id', event_id,
-    'event_hash', event_hash,
     'event_type', event_type,
     'aggregate_id', aggregate_id,
     'payload', payload,
     'schema_version', schema_version,
     'device_id', device_id,
     'client_at', to_char(client_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
-  )::text);
+  )));
 end;
 $$;
 
@@ -550,7 +574,7 @@ create table public.study_events (
   )),
   aggregate_id text not null check (char_length(aggregate_id) between 1 and 64),
   payload jsonb not null check (
-    public.study_event_envelope_bytes(user_id, event_id, event_hash, event_type, aggregate_id, payload, schema_version, device_id, client_at) <= 4194304
+    public.study_event_envelope_bytes(user_id, event_id, event_type, aggregate_id, payload, schema_version, device_id, client_at) <= 4194304
     and public.study_event_payload_is_valid(event_type, payload, event_id, aggregate_id)
   ),
   schema_version integer not null check (schema_version in (1, 2)),
@@ -641,7 +665,7 @@ alter table public.user_event_quotas force row level security;
 create policy "allowed_users_select_self"
   on public.allowed_users
   for select to authenticated
-  using (auth.uid() = user_id);
+  using ((select auth.uid()) = user_id);
 
 -- Members may read their own events. The allow-list is re-checked on every
 -- query, so removing a member takes effect on their very next request.
@@ -649,25 +673,31 @@ create policy "study_events_select_own_when_allowed"
   on public.study_events
   for select to authenticated
   using (
-    user_id = auth.uid()
-    and exists (select 1 from public.allowed_users where user_id = auth.uid())
+    user_id = (select auth.uid())
+    and exists (select 1 from public.allowed_users where user_id = (select auth.uid()))
   );
 
 create policy "study_events_insert_own_when_allowed"
   on public.study_events
   for insert to authenticated
   with check (
-    user_id = auth.uid()
-    and exists (select 1 from public.allowed_users where user_id = auth.uid())
+    user_id = (select auth.uid())
+    and exists (select 1 from public.allowed_users where user_id = (select auth.uid()))
   );
 
 -- No UPDATE or DELETE policy is granted: the event log is immutable to API
 -- roles. The internal quota table is deliberately left with no policy (deny).
 
 -- ---------------------------------------------------------------------------
--- Column-level grants. SELECT exposes all event columns (including server_at);
--- INSERT exposes every column except server_at, which the database generates.
+-- Column-level grants. Start from a hard deny for every role (including
+-- authenticated), then grant only the minimum columns. This leaves no table
+-- privilege such as TRUNCATE / TRIGGER / MAINTAIN / REFERENCES on API roles.
 -- ---------------------------------------------------------------------------
+
+revoke all on public.study_events from public, anon, authenticated;
+revoke all on public.allowed_users from public, anon, authenticated;
+-- The internal quota table is invisible and unwritable to every API role.
+revoke all on public.user_event_quotas from public, anon, authenticated;
 
 grant select (user_id, event_id, event_hash, event_type, aggregate_id, payload,
               schema_version, device_id, client_at, server_at)
@@ -679,12 +709,15 @@ grant insert (user_id, event_id, event_hash, event_type, aggregate_id, payload,
 
 grant select (user_id, created_at) on public.allowed_users to authenticated;
 
--- Explicitly forbid everything else on business tables.
-revoke all on public.study_events from public, anon;
-revoke all on public.allowed_users from public, anon;
-
--- The internal quota table is invisible and unwritable to every API role.
-revoke all on public.user_event_quotas from public, anon, authenticated;
+-- New objects created by the migration role (postgres) must not inherit broad
+-- API-role grants. This is enforced here rather than relying on Data API
+-- auto-exposure configuration.
+alter default privileges for role postgres in schema public
+  revoke all on tables from anon, authenticated;
+alter default privileges for role postgres in schema public
+  revoke all on sequences from anon, authenticated;
+alter default privileges for role postgres in schema public
+  revoke all on functions from anon, authenticated;
 
 -- Keep validation helpers callable by authenticated (CHECK constraints and the
 -- Data API may evaluate them), but do not expose them to anonymous users and
@@ -706,7 +739,8 @@ revoke all on function
   public.study_answer_is_valid(jsonb, text),
   public.study_any_answer_is_valid(jsonb),
   public.study_draft_is_valid(jsonb),
-  public.study_event_envelope_bytes(uuid, uuid, text, text, text, jsonb, integer, uuid, timestamptz),
+  public.study_canonical_json(jsonb),
+  public.study_event_envelope_bytes(uuid, uuid, text, text, jsonb, integer, uuid, timestamptz),
   public.study_event_payload_is_valid(text, jsonb, uuid, text)
   from public, anon;
 
@@ -725,6 +759,7 @@ grant execute on function
   public.study_answer_is_valid(jsonb, text),
   public.study_any_answer_is_valid(jsonb),
   public.study_draft_is_valid(jsonb),
-  public.study_event_envelope_bytes(uuid, uuid, text, text, text, jsonb, integer, uuid, timestamptz),
+  public.study_canonical_json(jsonb),
+  public.study_event_envelope_bytes(uuid, uuid, text, text, jsonb, integer, uuid, timestamptz),
   public.study_event_payload_is_valid(text, jsonb, uuid, text)
   to authenticated;
