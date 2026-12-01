@@ -1000,3 +1000,288 @@ begin
     raise exception 'TEST FAILED: quota counter is % after boundary, expected 200000', used;
   end if;
 end $$;
+
+-- ---------------------------------------------------------------------------
+-- 26. schema_version 2 is accepted (both supported schema versions write).
+-- ---------------------------------------------------------------------------
+do $$
+declare
+  seen integer;
+begin
+  perform set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}', true);
+  execute 'set local role authenticated';
+
+  insert into public.study_events
+    (user_id, event_id, event_hash, event_type, aggregate_id, payload, schema_version, device_id, client_at)
+  values
+    ('11111111-1111-1111-1111-111111111111',
+     '00000000-0000-4000-8000-000000000041',
+     repeat('a', 64),
+     'favorite.changed',
+     '00000000-0000-4000-8000-0000000000c4',
+     jsonb_build_object('favorite', true, 'question_version', 1, 'content_hash', repeat('a', 64)),
+     2,
+     '00000000-0000-4000-8000-0000000000ea',
+     '2026-01-01T00:00:23.000Z');
+
+  select count(*) into seen
+  from public.study_events
+  where user_id = '11111111-1111-1111-1111-111111111111'
+    and event_id = '00000000-0000-4000-8000-000000000041'
+    and schema_version = 2;
+  if seen <> 1 then
+    raise exception 'TEST FAILED: schema_version 2 event rejected';
+  end if;
+end $$;
+
+-- ---------------------------------------------------------------------------
+-- 27. A malformed event_hash is rejected.
+-- ---------------------------------------------------------------------------
+do $$
+declare
+  rejected boolean := false;
+begin
+  perform set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}', true);
+  execute 'set local role authenticated';
+
+  begin
+    insert into public.study_events
+      (user_id, event_id, event_hash, event_type, aggregate_id, payload, schema_version, device_id, client_at)
+    values
+      ('11111111-1111-1111-1111-111111111111',
+       '00000000-0000-4000-8000-000000000042',
+       repeat('A', 64),
+       'favorite.changed',
+       '00000000-0000-4000-8000-0000000000c5',
+       jsonb_build_object('favorite', true, 'question_version', 1, 'content_hash', repeat('a', 64)),
+       1,
+       '00000000-0000-4000-8000-0000000000eb',
+       '2026-01-01T00:00:24.000Z');
+  exception when others then
+    rejected := true;
+  end;
+  if not rejected then
+    raise exception 'TEST FAILED: malformed event_hash accepted';
+  end if;
+end $$;
+
+-- ---------------------------------------------------------------------------
+-- 28. Members cannot UPDATE or DELETE their allow-list row.
+-- ---------------------------------------------------------------------------
+do $$
+declare
+  rejected_update boolean := false;
+  rejected_delete boolean := false;
+begin
+  perform set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}', true);
+  execute 'set local role authenticated';
+
+  begin
+    update public.allowed_users set created_at = now()
+    where user_id = '11111111-1111-1111-1111-111111111111';
+  exception when others then
+    rejected_update := true;
+  end;
+  if not rejected_update then
+    raise exception 'TEST FAILED: member updated allow-list row';
+  end if;
+
+  begin
+    delete from public.allowed_users
+    where user_id = '11111111-1111-1111-1111-111111111111';
+  exception when others then
+    rejected_delete := true;
+  end;
+  if not rejected_delete then
+    raise exception 'TEST FAILED: member deleted allow-list row';
+  end if;
+end $$;
+
+-- ---------------------------------------------------------------------------
+-- 29. Impossible UTC timestamps are rejected, not just matching text.
+-- ---------------------------------------------------------------------------
+do $$
+declare
+  rejected boolean := false;
+begin
+  perform set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}', true);
+  execute 'set local role authenticated';
+
+  begin
+    insert into public.study_events
+      (user_id, event_id, event_hash, event_type, aggregate_id, payload, schema_version, device_id, client_at)
+    values
+      ('11111111-1111-1111-1111-111111111111',
+       '00000000-0000-4000-8000-000000000043',
+       repeat('a', 64),
+       'session.checkpointed',
+       '00000000-0000-4000-8000-0000000000c6',
+       jsonb_build_object(
+         'bank_release', repeat('a', 64),
+         'subject_id', 'accounting',
+         'position', 0,
+         'mode', 'practice',
+         'exam_id', null,
+         'config_version', null,
+         'questions', jsonb_build_array(
+           jsonb_build_object('question_id', '00000000-0000-4000-8000-0000000000c7', 'version', 1, 'content_hash', repeat('a', 64), 'duration_ms', 0, 'draft', null)),
+         'checkpoint_client_at', '2026-99-99T99:99:99.999Z',
+         'remaining_ms', 0),
+       1,
+       '00000000-0000-4000-8000-0000000000ec',
+       '2026-01-01T00:00:25.000Z');
+  exception when others then
+    rejected := true;
+  end;
+  if not rejected then
+    raise exception 'TEST FAILED: impossible UTC timestamp accepted';
+  end if;
+end $$;
+
+-- ---------------------------------------------------------------------------
+-- 30. Impossible ISO dates are rejected in plan.exam_date.
+-- ---------------------------------------------------------------------------
+do $$
+declare
+  rejected boolean := false;
+begin
+  perform set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}', true);
+  execute 'set local role authenticated';
+
+  begin
+    insert into public.study_events
+      (user_id, event_id, event_hash, event_type, aggregate_id, payload, schema_version, device_id, client_at)
+    values
+      ('11111111-1111-1111-1111-111111111111',
+       '00000000-0000-4000-8000-000000000044',
+       repeat('a', 64),
+       'plan.changed',
+       '00000000-0000-4000-8000-0000000000c8',
+       jsonb_build_object(
+         'plan_id', '00000000-0000-4000-8000-0000000000c8',
+         'exam_date', '2026-02-30',
+         'subject_ids', jsonb_build_array('accounting'),
+         'daily_new_questions', 0,
+         'daily_review_questions', 0,
+         'plan_version', 1,
+         'exam_schedule', jsonb_build_array()),
+       1,
+       '00000000-0000-4000-8000-0000000000ed',
+       '2026-01-01T00:00:26.000Z');
+  exception when others then
+    rejected := true;
+  end;
+  if not rejected then
+    raise exception 'TEST FAILED: impossible exam_date accepted';
+  end if;
+end $$;
+
+-- ---------------------------------------------------------------------------
+-- 31. Impossible ISO dates are rejected in plan exam_schedule entries.
+-- ---------------------------------------------------------------------------
+do $$
+declare
+  rejected boolean := false;
+begin
+  perform set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}', true);
+  execute 'set local role authenticated';
+
+  begin
+    insert into public.study_events
+      (user_id, event_id, event_hash, event_type, aggregate_id, payload, schema_version, device_id, client_at)
+    values
+      ('11111111-1111-1111-1111-111111111111',
+       '00000000-0000-4000-8000-000000000045',
+       repeat('a', 64),
+       'plan.changed',
+       '00000000-0000-4000-8000-0000000000c9',
+       jsonb_build_object(
+         'plan_id', '00000000-0000-4000-8000-0000000000c9',
+         'exam_date', '2026-12-01',
+         'subject_ids', jsonb_build_array('accounting'),
+         'daily_new_questions', 0,
+         'daily_review_questions', 0,
+         'plan_version', 1,
+         'exam_schedule', jsonb_build_array(
+           jsonb_build_object('exam_id', '00000000-0000-4000-8000-0000000000ca', 'scheduled_date', '2026-02-30'))),
+       1,
+       '00000000-0000-4000-8000-0000000000ee',
+       '2026-01-01T00:00:27.000Z');
+  exception when others then
+    rejected := true;
+  end;
+  if not rejected then
+    raise exception 'TEST FAILED: impossible scheduled_date accepted';
+  end if;
+end $$;
+
+-- ---------------------------------------------------------------------------
+-- 32. The 4 MiB limit covers the whole envelope, not only payload::text.
+--     A structurally-legal plan.changed with many exam_schedule entries has a
+--     payload below 4 MiB but a complete event above it, so it must be
+--     rejected by the envelope check.
+-- ---------------------------------------------------------------------------
+do $$
+declare
+  arr jsonb;
+  payload_v jsonb;
+  payload_bytes bigint;
+  envelope_bytes bigint;
+  rejected boolean := false;
+begin
+  select jsonb_agg(jsonb_build_object(
+    'exam_id', '00000000-0000-4000-8000-0000000000cb',
+    'scheduled_date', '2026-01-01')) into arr
+  from generate_series(1, 49341);
+
+  payload_v := jsonb_build_object(
+    'plan_id', '00000000-0000-4000-8000-0000000000cc',
+    'exam_date', '2026-12-01',
+    'subject_ids', jsonb_build_array('accounting'),
+    'daily_new_questions', 0,
+    'daily_review_questions', 0,
+    'plan_version', 1,
+    'exam_schedule', arr);
+
+  payload_bytes := octet_length(payload_v::text);
+  envelope_bytes := public.study_event_envelope_bytes(
+    '11111111-1111-1111-1111-111111111111'::uuid,
+    '00000000-0000-4000-8000-000000000046'::uuid,
+    repeat('a', 64),
+    'plan.changed',
+    '00000000-0000-4000-8000-0000000000cc',
+    payload_v,
+    1,
+    '00000000-0000-4000-8000-0000000000ef'::uuid,
+    '2026-01-01T00:00:28.000Z'::timestamptz);
+
+  if payload_bytes >= 4194304 then
+    raise exception 'TEST FAILED: counterexample payload should be below 4MiB, got % bytes', payload_bytes;
+  end if;
+  if envelope_bytes <= 4194304 then
+    raise exception 'TEST FAILED: counterexample envelope should be above 4MiB, got % bytes', envelope_bytes;
+  end if;
+
+  perform set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}', true);
+  execute 'set local role authenticated';
+
+  begin
+    insert into public.study_events
+      (user_id, event_id, event_hash, event_type, aggregate_id, payload, schema_version, device_id, client_at)
+    values
+      ('11111111-1111-1111-1111-111111111111',
+       '00000000-0000-4000-8000-000000000046',
+       repeat('a', 64),
+       'plan.changed',
+       '00000000-0000-4000-8000-0000000000cc',
+       payload_v,
+       1,
+       '00000000-0000-4000-8000-0000000000ef',
+       '2026-01-01T00:00:28.000Z');
+  exception when others then
+    rejected := true;
+  end;
+  if not rejected then
+    raise exception 'TEST FAILED: over-envelope event accepted';
+  end if;
+end $$;

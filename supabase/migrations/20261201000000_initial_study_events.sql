@@ -40,20 +40,105 @@ as $$
      and (v #>> '{}') ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
 $$;
 
+-- UTC millisecond timestamps must be a real calendar instant, not just a
+-- matching string. Cast and round-trip so impossible values such as
+-- 2026-99-99T99:99:99.999Z or 2026-02-30T00:00:00.000Z are rejected.
 create or replace function public.study_json_is_utc_ms(v jsonb)
 returns boolean
-language sql immutable strict parallel safe
+language plpgsql immutable strict parallel safe
 as $$
-  select jsonb_typeof(v) = 'string'
-     and (v #>> '{}') ~ '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$'
+declare
+  text_value text;
+  parsed timestamptz;
+begin
+  if jsonb_typeof(v) <> 'string' then
+    return false;
+  end if;
+
+  text_value := v #>> '{}';
+  if text_value !~ '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$' then
+    return false;
+  end if;
+
+  begin
+    parsed := text_value::timestamptz;
+  exception when others then
+    return false;
+  end;
+
+  if to_char(parsed at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') <> text_value then
+    return false;
+  end if;
+
+  return true;
+end;
 $$;
 
+-- ISO calendar dates must represent a real day (reject 2026-02-30 etc.).
 create or replace function public.study_json_is_date(v jsonb)
 returns boolean
-language sql immutable strict parallel safe
+language plpgsql immutable strict parallel safe
 as $$
-  select jsonb_typeof(v) = 'string'
-     and (v #>> '{}') ~ '^\d{4}-\d{2}-\d{2}$'
+declare
+  text_value text;
+  parsed date;
+begin
+  if jsonb_typeof(v) <> 'string' then
+    return false;
+  end if;
+
+  text_value := v #>> '{}';
+  if text_value !~ '^\d{4}-\d{2}-\d{2}$' then
+    return false;
+  end if;
+
+  begin
+    parsed := text_value::date;
+  exception when others then
+    return false;
+  end;
+
+  if to_char(parsed, 'YYYY-MM-DD') <> text_value then
+    return false;
+  end if;
+
+  return true;
+end;
+$$;
+
+-- The 4 MiB event limit applies to the complete serialised envelope plus
+-- payload, matching the frontend's JSON.stringify(event) check. The database
+-- serialises timestamptz as a UTC `Z` string, so byte counts are a faithful,
+-- deterministic approximation of the client canonical JSON (which also uses
+-- milliseconds and `Z`); it is not required to be byte-identical to a specific
+-- JSON encoder's key order.
+create or replace function public.study_event_envelope_bytes(
+  user_id uuid,
+  event_id uuid,
+  event_hash text,
+  event_type text,
+  aggregate_id text,
+  payload jsonb,
+  schema_version integer,
+  device_id uuid,
+  client_at timestamptz
+)
+returns bigint
+language plpgsql immutable strict parallel safe
+as $$
+begin
+  return octet_length(jsonb_build_object(
+    'user_id', user_id,
+    'event_id', event_id,
+    'event_hash', event_hash,
+    'event_type', event_type,
+    'aggregate_id', aggregate_id,
+    'payload', payload,
+    'schema_version', schema_version,
+    'device_id', device_id,
+    'client_at', to_char(client_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
+  )::text);
+end;
 $$;
 
 create or replace function public.study_json_is_boolean(v jsonb)
@@ -192,10 +277,6 @@ declare
   n int;
   arr_len int;
 begin
-  if octet_length(payload::text) > 4194304 then
-    return false;
-  end if;
-
   if jsonb_typeof(payload) <> 'object' then
     return false;
   end if;
@@ -469,7 +550,8 @@ create table public.study_events (
   )),
   aggregate_id text not null check (char_length(aggregate_id) between 1 and 64),
   payload jsonb not null check (
-    public.study_event_payload_is_valid(event_type, payload, event_id, aggregate_id)
+    public.study_event_envelope_bytes(user_id, event_id, event_hash, event_type, aggregate_id, payload, schema_version, device_id, client_at) <= 4194304
+    and public.study_event_payload_is_valid(event_type, payload, event_id, aggregate_id)
   ),
   schema_version integer not null check (schema_version in (1, 2)),
   device_id uuid not null,
@@ -624,6 +706,7 @@ revoke all on function
   public.study_answer_is_valid(jsonb, text),
   public.study_any_answer_is_valid(jsonb),
   public.study_draft_is_valid(jsonb),
+  public.study_event_envelope_bytes(uuid, uuid, text, text, text, jsonb, integer, uuid, timestamptz),
   public.study_event_payload_is_valid(text, jsonb, uuid, text)
   from public, anon;
 
@@ -642,5 +725,6 @@ grant execute on function
   public.study_answer_is_valid(jsonb, text),
   public.study_any_answer_is_valid(jsonb),
   public.study_draft_is_valid(jsonb),
+  public.study_event_envelope_bytes(uuid, uuid, text, text, text, jsonb, integer, uuid, timestamptz),
   public.study_event_payload_is_valid(text, jsonb, uuid, text)
   to authenticated;
