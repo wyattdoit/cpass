@@ -1,0 +1,36 @@
+{
+  "id": "strategy",
+  "name": "公司战略与风险管理",
+  "english_name": "Corporate Strategy and Risk Management",
+  "description": "覆盖 SWOT、五力模型与风险管理的原创示例内容。",
+  "chapter_ids": [
+    "12ddc72a-c991-40d5-bf1e-1b57ade3ecf6",
+    "2389dcac-1329-478c-a807-4a7fe5e7afe0"
+  ],
+  "terms": [
+    {
+      "id": "180ed1ef-1d1a-4258-ac48-fef09cdcc7ee",
+      "zh": "SWOT 分析",
+      "en": "SWOT Analysis",
+      "note": "对企业内部的优势、劣势以及外部的机会、威胁进行综合分析的方法。"
+    },
+    {
+      "id": "01c244bd-5770-4719-b06a-78e42318cf4f",
+      "zh": "五力模型",
+      "en": "Five Forces Model",
+      "note": "从现有竞争者、潜在进入者、替代品、供应商和购买者议价能力分析行业竞争结构。"
+    },
+    {
+      "id": "e8224006-c791-4963-afbb-0eb7b4e9b815",
+      "zh": "风险管理",
+      "en": "Risk Management",
+      "note": "识别、评估和应对可能影响目标实现的不确定性，并把风险控制在可承受范围内。"
+    },
+    {
+      "id": "c034ed1b-5e88-4ce2-8064-e9887edf7a66",
+      "zh": "企业战略",
+      "en": "Corporate Strategy",
+      "note": "企业为实现长期目标而在业务范围和资源配置方面作出的总体安排。"
+    }
+  ]
+}

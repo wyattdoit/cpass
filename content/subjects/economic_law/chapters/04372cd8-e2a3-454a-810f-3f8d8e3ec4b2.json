@@ -1,0 +1,35 @@
+{
+  "id": "04372cd8-e2a3-454a-810f-3f8d8e3ec4b2",
+  "subject_id": "economic_law",
+  "title": "公司法人治理",
+  "order": 2,
+  "description": "通过主观题梳理公司法人与违约责任要点。",
+  "questions": [
+    {
+      "id": "da401bc7-0919-4118-ab0a-b0848445ad8e",
+      "version": 1,
+      "subject_id": "economic_law",
+      "chapter_id": "04372cd8-e2a3-454a-810f-3f8d8e3ec4b2",
+      "type": "subjective",
+      "difficulty": 4,
+      "tags": ["公司法人", "违约责任"],
+      "stem": "请简要说明公司独立法人地位的含义，并说明在合同一方违约时，守约方可以依法采取的常见补救措施。",
+      "term_ids": [
+        "fc03bcd0-cc9b-4587-8f85-908f6674c9e6",
+        "0036f8b5-7b5f-40c8-8fd1-0e2bec6e7b1d"
+      ],
+      "source": {
+        "kind": "original_example",
+        "label": "原创示例题（非官方真题）"
+      },
+      "assets": [],
+      "max_score": 6,
+      "reference_answer": "公司独立法人地位是指公司依法成立后，拥有独立于股东的法人财产，以自己的名义独立享有权利、承担义务和责任。股东一般仅以其认缴的出资额为限对公司债务承担责任，公司以其全部财产承担责任。合同一方违约时，守约方可以要求继续履行、采取补救措施、赔偿损失，或依据约定支付违约金；存在合法定金约定的，可适用定金罚则。补救方式的选择应当符合合同约定和法律规定，不能同时主张互斥的损失填补责任。",
+      "rubric": [
+        { "id": "r1", "description": "正确说明公司独立法人地位与责任承担", "score": 2 },
+        { "id": "r2", "description": "正确列举违约后的主要补救措施", "score": 2 },
+        { "id": "r3", "description": "正确说明补救措施选择时不能重复受偿", "score": 2 }
+      ]
+    }
+  ]
+}

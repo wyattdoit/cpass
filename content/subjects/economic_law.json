@@ -1,0 +1,36 @@
+{
+  "id": "economic_law",
+  "name": "经济法",
+  "english_name": "Economic Law",
+  "description": "覆盖合同、公司法人与违约责任等基础规则的原创示例内容。",
+  "chapter_ids": [
+    "46ad56ec-e435-4d01-ae64-fd1629c260d7",
+    "04372cd8-e2a3-454a-810f-3f8d8e3ec4b2"
+  ],
+  "terms": [
+    {
+      "id": "92bbf415-ff1c-4591-9314-9feb61b316f3",
+      "zh": "合同",
+      "en": "Contract",
+      "note": "民事主体之间设立、变更、终止民事法律关系意思表示一致的协议。"
+    },
+    {
+      "id": "fc03bcd0-cc9b-4587-8f85-908f6674c9e6",
+      "zh": "公司法人",
+      "en": "Corporate Legal Person",
+      "note": "公司作为依法独立享有民事权利和承担民事义务的法人组织。"
+    },
+    {
+      "id": "aef19b29-1bba-43eb-a8b6-134a87d6aa94",
+      "zh": "担保",
+      "en": "Guarantee",
+      "note": "为保证债权实现，由债务人或第三人提供的信用或物的担保措施。"
+    },
+    {
+      "id": "0036f8b5-7b5f-40c8-8fd1-0e2bec6e7b1d",
+      "zh": "违约责任",
+      "en": "Liability for Breach of Contract",
+      "note": "合同当事人不履行合同义务或履行不符合约定时应承担的民事责任。"
+    }
+  ]
+}

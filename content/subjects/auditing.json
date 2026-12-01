@@ -1,0 +1,36 @@
+{
+  "id": "auditing",
+  "name": "审计",
+  "english_name": "Auditing",
+  "description": "覆盖审计证据、内部控制与实质性程序的原创示例内容。",
+  "chapter_ids": [
+    "e1faea8d-ba88-4570-805b-fbb268ca9ea9",
+    "b9335238-e89e-404c-86e8-6ca0c44747da"
+  ],
+  "terms": [
+    {
+      "id": "fea35e0d-8144-4e29-a2b6-6cb379fee47c",
+      "zh": "审计证据",
+      "en": "Audit Evidence",
+      "note": "注册会计师为得出审计结论而使用的信息，包括会计记录和其他信息。"
+    },
+    {
+      "id": "0d67f58f-cf1f-4443-84d9-9e6e91d4fab0",
+      "zh": "实质性程序",
+      "en": "Substantive Procedures",
+      "note": "用于发现认定层次重大错报的审计程序，包括细节测试和实质性分析程序。"
+    },
+    {
+      "id": "13e580c1-3b6b-47e1-a45b-db5bfaf4f569",
+      "zh": "内部控制",
+      "en": "Internal Control",
+      "note": "被审计单位为合理保证实现运营、报告和合规目标而设计和执行的政策与程序。"
+    },
+    {
+      "id": "f6507268-5af7-48c1-a903-10886c151e29",
+      "zh": "职业怀疑",
+      "en": "Professional Skepticism",
+      "note": "注册会计师在计划和执行审计工作时保持的质疑态度，对可能表明错报的情形保持警觉。"
+    }
+  ]
+}

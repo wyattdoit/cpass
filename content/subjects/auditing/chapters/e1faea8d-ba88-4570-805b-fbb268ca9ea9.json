@@ -1,0 +1,62 @@
+{
+  "id": "e1faea8d-ba88-4570-805b-fbb268ca9ea9",
+  "subject_id": "auditing",
+  "title": "审计证据与职业怀疑",
+  "order": 1,
+  "description": "练习证据充分性、适当性和职业怀疑的基本判断。",
+  "questions": [
+    {
+      "id": "d9b98ed8-7e6d-4bf5-9d73-9d97e09d4187",
+      "version": 1,
+      "subject_id": "auditing",
+      "chapter_id": "e1faea8d-ba88-4570-805b-fbb268ca9ea9",
+      "type": "single_choice",
+      "difficulty": 2,
+      "tags": ["审计证据", "职业怀疑"],
+      "stem": "下列关于审计证据充分性与适当性的说法中，正确的是哪一项？",
+      "term_ids": [
+        "fea35e0d-8144-4e29-a2b6-6cb379fee47c",
+        "f6507268-5af7-48c1-a903-10886c151e29"
+      ],
+      "source": {
+        "kind": "original_example",
+        "label": "原创示例题（非官方真题）"
+      },
+      "assets": [],
+      "max_score": 2,
+      "options": [
+        { "id": "A", "text": "证据数量越多，审计证据的适当性就越高。" },
+        { "id": "B", "text": "适当性越高的证据，注册会计师需要的证据数量通常可以越少。" },
+        { "id": "C", "text": "所有审计证据都必须由外部第三方提供。" },
+        { "id": "D", "text": "职业怀疑只在计划审计工作阶段需要保持。" }
+      ],
+      "answer": "B",
+      "analysis": "审计证据的适当性反映相关性和可靠性，充分性反映数量；适当性越高，所需数量通常越少。证据并非只能来自外部第三方，职业怀疑应贯穿审计全过程。"
+    },
+    {
+      "id": "c1df3570-5231-44a7-a246-ca46156e5352",
+      "version": 1,
+      "subject_id": "auditing",
+      "chapter_id": "e1faea8d-ba88-4570-805b-fbb268ca9ea9",
+      "type": "multiple_choice",
+      "difficulty": 3,
+      "tags": ["实质性程序"],
+      "stem": "下列各项中，属于实质性程序的有哪些？",
+      "term_ids": ["0d67f58f-cf1f-4443-84d9-9e6e91d4fab0"],
+      "source": {
+        "kind": "original_example",
+        "label": "原创示例题（非官方真题）"
+      },
+      "assets": [],
+      "max_score": 2,
+      "options": [
+        { "id": "A", "text": "对期末应收账款进行函证。" },
+        { "id": "B", "text": "重新计算固定资产折旧金额。" },
+        { "id": "C", "text": "询问管理层内部控制是否发生变化。" },
+        { "id": "D", "text": "将本期毛利率与上期进行比较并分析异常。" }
+      ],
+      "answer": ["A", "B", "D"],
+      "analysis": "函证、重新计算和实质性分析程序属于实质性程序；询问管理层内部控制变化主要用于风险评估或了解内部控制，不属于实质性程序。"
+    }
+  ]
+}

@@ -1,0 +1,35 @@
+{
+  "id": "b9335238-e89e-404c-86e8-6ca0c44747da",
+  "subject_id": "auditing",
+  "title": "内部控制测试",
+  "order": 2,
+  "description": "通过主观题梳理内部控制测试与签字判断。",
+  "questions": [
+    {
+      "id": "cb1b352c-6e51-4b57-9132-6731a8e17d83",
+      "version": 1,
+      "subject_id": "auditing",
+      "chapter_id": "b9335238-e89e-404c-86e8-6ca0c44747da",
+      "type": "subjective",
+      "difficulty": 4,
+      "tags": ["内部控制"],
+      "stem": "请说明注册会计师在审计中关注被审计单位内部控制的目的，并简要比较控制测试与实质性程序的区别。",
+      "term_ids": [
+        "13e580c1-3b6b-47e1-a45b-db5bfaf4f569",
+        "0d67f58f-cf1f-4443-84d9-9e6e91d4fab0"
+      ],
+      "source": {
+        "kind": "original_example",
+        "label": "原创示例题（非官方真题）"
+      },
+      "assets": [],
+      "max_score": 6,
+      "reference_answer": "注册会计师关注内部控制，是为了识别和评估重大错报风险，并据以设计和实施进一步审计程序；当计划信赖内部控制时，需要测试其运行有效性以支持风险评估结果。控制测试用于评价控制在防止、发现并纠正认定层次重大错报方面的运行有效性，而实质性程序用于直接发现认定层次重大错报。两者依据、目的和程序类型不同：控制测试回答控制是否有效运行，实质性程序回答认定是否存在重大错报。",
+      "rubric": [
+        { "id": "r1", "description": "正确说明关注内部控制的目的", "score": 2 },
+        { "id": "r2", "description": "正确说明控制测试的定义与作用", "score": 2 },
+        { "id": "r3", "description": "正确比较控制测试与实质性程序的区别", "score": 2 }
+      ]
+    }
+  ]
+}

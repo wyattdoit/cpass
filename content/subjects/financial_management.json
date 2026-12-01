@@ -1,0 +1,38 @@
+{
+  "id": "financial_management",
+  "name": "财务成本管理",
+  "english_name": "Financial Management",
+  "description": "覆盖净现值、资本成本与杠杆分析的原创示例内容。",
+  "chapter_ids": [
+    "198d2cca-2a03-4af3-97a9-89657c3ef8fd",
+    "ef0bfae3-0219-45bf-b02a-550c367bfe2b"
+  ],
+  "terms": [
+    {
+      "id": "44ec7cc3-ae6a-4952-b74e-fee2ecafd476",
+      "zh": "净现值",
+      "en": "Net Present Value",
+      "abbr": "NPV",
+      "note": "项目未来现金流入现值与现金流出现值之间的差额，是评价投资项目的常用指标。"
+    },
+    {
+      "id": "61aff2bf-bcbc-412c-9489-28f9d4b0c918",
+      "zh": "资本成本",
+      "en": "Cost of Capital",
+      "note": "企业为筹集和使用资金而付出的代价，一般用加权平均资本成本表示。"
+    },
+    {
+      "id": "5d998076-0942-42f9-bdb8-259467829704",
+      "zh": "内含报酬率",
+      "en": "Internal Rate of Return",
+      "abbr": "IRR",
+      "note": "使项目净现值等于零时的折现率。"
+    },
+    {
+      "id": "4d309abb-65c0-4aa5-a07e-6c7d35526596",
+      "zh": "经营杠杆",
+      "en": "Operating Leverage",
+      "note": "由于固定性经营成本存在导致的息税前利润变动率大于营业收入变动率的效应。"
+    }
+  ]
+}

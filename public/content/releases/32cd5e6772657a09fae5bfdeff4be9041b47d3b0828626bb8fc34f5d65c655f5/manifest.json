@@ -1,0 +1,247 @@
+{
+  "schema_version": 1,
+  "release": "32cd5e6772657a09fae5bfdeff4be9041b47d3b0828626bb8fc34f5d65c655f5",
+  "generated_at": "2026-12-01T05:00:29.345Z",
+  "totals": {
+    "subjects": 6,
+    "chapters": 12,
+    "questions": 18,
+    "exams": 1
+  },
+  "subjects": [
+    {
+      "id": "accounting",
+      "name": "会计",
+      "english_name": "Accounting",
+      "description": "覆盖会计基本概念、资产计量与财务信息列报的原创示例内容。",
+      "chapter_count": 2,
+      "question_count": 3,
+      "term_count": 4
+    },
+    {
+      "id": "auditing",
+      "name": "审计",
+      "english_name": "Auditing",
+      "description": "覆盖审计证据、内部控制与实质性程序的原创示例内容。",
+      "chapter_count": 2,
+      "question_count": 3,
+      "term_count": 4
+    },
+    {
+      "id": "economic_law",
+      "name": "经济法",
+      "english_name": "Economic Law",
+      "description": "覆盖合同、公司法人与违约责任等基础规则的原创示例内容。",
+      "chapter_count": 2,
+      "question_count": 3,
+      "term_count": 4
+    },
+    {
+      "id": "financial_management",
+      "name": "财务成本管理",
+      "english_name": "Financial Management",
+      "description": "覆盖净现值、资本成本与杠杆分析的原创示例内容。",
+      "chapter_count": 2,
+      "question_count": 3,
+      "term_count": 4
+    },
+    {
+      "id": "strategy",
+      "name": "公司战略与风险管理",
+      "english_name": "Corporate Strategy and Risk Management",
+      "description": "覆盖 SWOT、五力模型与风险管理的原创示例内容。",
+      "chapter_count": 2,
+      "question_count": 3,
+      "term_count": 4
+    },
+    {
+      "id": "taxation",
+      "name": "税法",
+      "english_name": "Taxation",
+      "description": "覆盖增值税与企业所得税基础规则的原创示例内容。",
+      "chapter_count": 2,
+      "question_count": 3,
+      "term_count": 4
+    }
+  ],
+  "questions": [
+    {
+      "id": "0b371365-3a12-431b-980d-33585d130e45",
+      "version": 1,
+      "content_hash": "3b71da3b8489ac634cb1da0907bfd02493ef49d2d7f22f809d0dd66a8f98530f",
+      "subject_id": "accounting",
+      "chapter_id": "3390c79b-aef8-4894-a343-195d93e5f10e",
+      "type": "single_choice",
+      "max_score": 2
+    },
+    {
+      "id": "0c7e7351-3180-4e61-b394-3f5126d7e10b",
+      "version": 1,
+      "content_hash": "4f5e2848716015453edc54b722594ce0c3ad859418d6a58f9180aefbf8bfe2f0",
+      "subject_id": "accounting",
+      "chapter_id": "21635051-bc26-40da-bd08-cf68e7ca99e4",
+      "type": "subjective",
+      "max_score": 6
+    },
+    {
+      "id": "10c1a1d3-b51e-4bb6-82b2-847c4e1bbcc8",
+      "version": 1,
+      "content_hash": "2d6730594d1678a556f6a10f579a31401cb793156a3fa180cdf01c644d6f7926",
+      "subject_id": "strategy",
+      "chapter_id": "2389dcac-1329-478c-a807-4a7fe5e7afe0",
+      "type": "subjective",
+      "max_score": 6
+    },
+    {
+      "id": "15d35356-d8bf-4c81-b1b7-34fc31b4f3ac",
+      "version": 1,
+      "content_hash": "21361d7fd393f70339d1bac0e8ca43fbbfc73b0e261e6213824d17451abb7a8e",
+      "subject_id": "strategy",
+      "chapter_id": "12ddc72a-c991-40d5-bf1e-1b57ade3ecf6",
+      "type": "single_choice",
+      "max_score": 2
+    },
+    {
+      "id": "20c21234-ebc2-4374-849e-45fa23249989",
+      "version": 1,
+      "content_hash": "45553ae68875352e419523b66df5d7b8734fca27aba52c385f9e1b6deb72b4d2",
+      "subject_id": "strategy",
+      "chapter_id": "12ddc72a-c991-40d5-bf1e-1b57ade3ecf6",
+      "type": "multiple_choice",
+      "max_score": 2
+    },
+    {
+      "id": "44788332-0288-45b4-9db0-fe61e91f694a",
+      "version": 1,
+      "content_hash": "271266d84f626ef5af4cc7c002b3874bbd736b2b36f4c4997da0ce5e9fca4443",
+      "subject_id": "financial_management",
+      "chapter_id": "ef0bfae3-0219-45bf-b02a-550c367bfe2b",
+      "type": "subjective",
+      "max_score": 6
+    },
+    {
+      "id": "4aa02d98-1699-44bd-b9cc-38eb2b3cb106",
+      "version": 1,
+      "content_hash": "5943185219a82c49ab7095e8ea10df872e33048bc4e058681579ead85dfafec0",
+      "subject_id": "financial_management",
+      "chapter_id": "198d2cca-2a03-4af3-97a9-89657c3ef8fd",
+      "type": "single_choice",
+      "max_score": 2
+    },
+    {
+      "id": "56e85a54-5cd2-430b-aa69-4760dbca6f5a",
+      "version": 1,
+      "content_hash": "a0711f52283f1b25e46f88ad3c11d5189fdbff539356c6b677d0da8571ed8d73",
+      "subject_id": "financial_management",
+      "chapter_id": "198d2cca-2a03-4af3-97a9-89657c3ef8fd",
+      "type": "multiple_choice",
+      "max_score": 2
+    },
+    {
+      "id": "c1df3570-5231-44a7-a246-ca46156e5352",
+      "version": 1,
+      "content_hash": "eb32942ff1eae76624d6805f1e7411bf365177b2a1d40e210d932be9d004b952",
+      "subject_id": "auditing",
+      "chapter_id": "e1faea8d-ba88-4570-805b-fbb268ca9ea9",
+      "type": "multiple_choice",
+      "max_score": 2
+    },
+    {
+      "id": "c26212a8-c09d-4249-8132-816a45b287e8",
+      "version": 1,
+      "content_hash": "11fa4593e6c5f5939caf1785305b0452c1579bc05b540e3127d535fd17c30552",
+      "subject_id": "economic_law",
+      "chapter_id": "46ad56ec-e435-4d01-ae64-fd1629c260d7",
+      "type": "multiple_choice",
+      "max_score": 2
+    },
+    {
+      "id": "cb1b352c-6e51-4b57-9132-6731a8e17d83",
+      "version": 1,
+      "content_hash": "65570e7fe9d89dedfdca9471f662f6bf322de20a54010fd2b83a584e5b1b0e80",
+      "subject_id": "auditing",
+      "chapter_id": "b9335238-e89e-404c-86e8-6ca0c44747da",
+      "type": "subjective",
+      "max_score": 6
+    },
+    {
+      "id": "cd693d5c-278d-4eda-bc37-65dbe7711f06",
+      "version": 1,
+      "content_hash": "640d8513a28f0f9470a37931277dcb045a5e98dbe9c6123b4f2cc4144f367553",
+      "subject_id": "taxation",
+      "chapter_id": "2e8bac0e-fd34-4c3a-92b6-957a858a14fd",
+      "type": "subjective",
+      "max_score": 6
+    },
+    {
+      "id": "d9b98ed8-7e6d-4bf5-9d73-9d97e09d4187",
+      "version": 1,
+      "content_hash": "bb92e0679e02dea31d756cfe07bdeb35ab5d94f33522850e3324a66f484e7dd7",
+      "subject_id": "auditing",
+      "chapter_id": "e1faea8d-ba88-4570-805b-fbb268ca9ea9",
+      "type": "single_choice",
+      "max_score": 2
+    },
+    {
+      "id": "da401bc7-0919-4118-ab0a-b0848445ad8e",
+      "version": 1,
+      "content_hash": "aeec63dd402a55cb962176b8fd8d73ee90e5968e4039c39ca55f2fcfac7c2afe",
+      "subject_id": "economic_law",
+      "chapter_id": "04372cd8-e2a3-454a-810f-3f8d8e3ec4b2",
+      "type": "subjective",
+      "max_score": 6
+    },
+    {
+      "id": "e88a11b2-bc2c-47b1-8a48-dea9f7b826b1",
+      "version": 1,
+      "content_hash": "7211ac056d17109ec87aba60efde6fda132fbaa0d145cdf6cab28113cbbecd70",
+      "subject_id": "accounting",
+      "chapter_id": "3390c79b-aef8-4894-a343-195d93e5f10e",
+      "type": "multiple_choice",
+      "max_score": 2
+    },
+    {
+      "id": "eacf2105-e979-4d21-9027-18d2759dc64b",
+      "version": 1,
+      "content_hash": "396f6ae7f05ff061de83db4a89b63ebc39bd836d25da8a627f9da056f78f6416",
+      "subject_id": "taxation",
+      "chapter_id": "971e79a1-d514-44f5-b4fd-8adabba3941a",
+      "type": "multiple_choice",
+      "max_score": 2
+    },
+    {
+      "id": "ee277ed6-08a6-4ae6-a2c1-837487ac05c3",
+      "version": 1,
+      "content_hash": "a6efedd4dff3138a9acb4cde0374595a79462f384ff40a35e78797f726e5e709",
+      "subject_id": "economic_law",
+      "chapter_id": "46ad56ec-e435-4d01-ae64-fd1629c260d7",
+      "type": "single_choice",
+      "max_score": 2
+    },
+    {
+      "id": "fc6dc5b1-68b8-4a81-b30a-dd9afd0917c2",
+      "version": 1,
+      "content_hash": "f65197967c02ed5d835c19256ff0727b3e83954cbfac974ae09b3135b7585d1a",
+      "subject_id": "taxation",
+      "chapter_id": "971e79a1-d514-44f5-b4fd-8adabba3941a",
+      "type": "single_choice",
+      "max_score": 2
+    }
+  ],
+  "exams": [
+    {
+      "exam_id": "3a578af0-5afa-4e52-a55a-f241541d5599",
+      "subject_id": "accounting",
+      "title": "会计示例模拟卷（原创示例）",
+      "exam_year": 2024,
+      "config_version": 1,
+      "duration_minutes": 60,
+      "total_score": 10,
+      "pass_score": 6,
+      "question_count": 3
+    }
+  ],
+  "files": {
+    "bank": "bank.json"
+  }
+}

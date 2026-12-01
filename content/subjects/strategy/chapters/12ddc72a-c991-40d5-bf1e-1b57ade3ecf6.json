@@ -1,0 +1,59 @@
+{
+  "id": "12ddc72a-c991-40d5-bf1e-1b57ade3ecf6",
+  "subject_id": "strategy",
+  "title": "战略分析工具",
+  "order": 1,
+  "description": "练习 SWOT 分析和五力模型的基本适用场景。",
+  "questions": [
+    {
+      "id": "15d35356-d8bf-4c81-b1b7-34fc31b4f3ac",
+      "version": 1,
+      "subject_id": "strategy",
+      "chapter_id": "12ddc72a-c991-40d5-bf1e-1b57ade3ecf6",
+      "type": "single_choice",
+      "difficulty": 2,
+      "tags": ["SWOT 分析"],
+      "stem": "在 SWOT 分析中，企业外部环境中有利于自身发展的因素属于哪一类？",
+      "term_ids": ["180ed1ef-1d1a-4258-ac48-fef09cdcc7ee"],
+      "source": {
+        "kind": "original_example",
+        "label": "原创示例题（非官方真题）"
+      },
+      "assets": [],
+      "max_score": 2,
+      "options": [
+        { "id": "A", "text": "优势。" },
+        { "id": "B", "text": "劣势。" },
+        { "id": "C", "text": "机会。" },
+        { "id": "D", "text": "威胁。" }
+      ],
+      "answer": "C",
+      "analysis": "SWOT 分析中，优势与劣势属于内部因素，机会与威胁属于外部因素；外部环境中有利因素称为机会。"
+    },
+    {
+      "id": "20c21234-ebc2-4374-849e-45fa23249989",
+      "version": 1,
+      "subject_id": "strategy",
+      "chapter_id": "12ddc72a-c991-40d5-bf1e-1b57ade3ecf6",
+      "type": "multiple_choice",
+      "difficulty": 3,
+      "tags": ["五力模型"],
+      "stem": "下列各项中，属于五力模型所分析力量的包括哪些？",
+      "term_ids": ["01c244bd-5770-4719-b06a-78e42318cf4f"],
+      "source": {
+        "kind": "original_example",
+        "label": "原创示例题（非官方真题）"
+      },
+      "assets": [],
+      "max_score": 2,
+      "options": [
+        { "id": "A", "text": "潜在进入者的威胁。" },
+        { "id": "B", "text": "现有竞争者之间的竞争。" },
+        { "id": "C", "text": "供应商的议价能力。" },
+        { "id": "D", "text": "企业员工满意度。" }
+      ],
+      "answer": ["A", "B", "C"],
+      "analysis": "五力模型包含现有竞争者、潜在进入者、替代品、供应商议价能力和购买者议价能力五种力量；员工满意度不属于五力模型。"
+    }
+  ]
+}

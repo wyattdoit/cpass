@@ -1,0 +1,1158 @@
+{
+  "schema_version": 1,
+  "subjects": [
+    {
+      "id": "accounting",
+      "name": "会计",
+      "english_name": "Accounting",
+      "description": "覆盖会计基本概念、资产计量与财务信息列报的原创示例内容。",
+      "chapter_ids": [
+        "3390c79b-aef8-4894-a343-195d93e5f10e",
+        "21635051-bc26-40da-bd08-cf68e7ca99e4"
+      ],
+      "terms": [
+        {
+          "id": "25483247-35e9-4511-a76c-d62797b346ae",
+          "zh": "固定资产",
+          "en": "Fixed Assets",
+          "note": "为生产商品、提供劳务、出租或经营管理而持有的，使用寿命超过一个会计年度的有形资产。"
+        },
+        {
+          "id": "c4b0ea59-1de8-4b3c-8408-4165bfde0da7",
+          "zh": "折旧",
+          "en": "Depreciation",
+          "note": "在固定资产使用寿命内，按确定方法对应计折旧额进行的系统分摊。"
+        },
+        {
+          "id": "1c2356cd-0fd6-48f0-a2cc-66f79f908867",
+          "zh": "使用权资产",
+          "en": "Right-of-use Asset",
+          "abbr": "ROU",
+          "note": "承租人在租赁期内使用租赁资产的权利，按成本减累计折旧和减值计量。"
+        },
+        {
+          "id": "17016009-7381-4a94-9c2a-9c1d7ae446ee",
+          "zh": "现值",
+          "en": "Present Value",
+          "abbr": "PV",
+          "note": "未来现金流量按适当折现率折现到当前时点的价值。"
+        }
+      ]
+    },
+    {
+      "id": "auditing",
+      "name": "审计",
+      "english_name": "Auditing",
+      "description": "覆盖审计证据、内部控制与实质性程序的原创示例内容。",
+      "chapter_ids": [
+        "e1faea8d-ba88-4570-805b-fbb268ca9ea9",
+        "b9335238-e89e-404c-86e8-6ca0c44747da"
+      ],
+      "terms": [
+        {
+          "id": "fea35e0d-8144-4e29-a2b6-6cb379fee47c",
+          "zh": "审计证据",
+          "en": "Audit Evidence",
+          "note": "注册会计师为得出审计结论而使用的信息，包括会计记录和其他信息。"
+        },
+        {
+          "id": "0d67f58f-cf1f-4443-84d9-9e6e91d4fab0",
+          "zh": "实质性程序",
+          "en": "Substantive Procedures",
+          "note": "用于发现认定层次重大错报的审计程序，包括细节测试和实质性分析程序。"
+        },
+        {
+          "id": "13e580c1-3b6b-47e1-a45b-db5bfaf4f569",
+          "zh": "内部控制",
+          "en": "Internal Control",
+          "note": "被审计单位为合理保证实现运营、报告和合规目标而设计和执行的政策与程序。"
+        },
+        {
+          "id": "f6507268-5af7-48c1-a903-10886c151e29",
+          "zh": "职业怀疑",
+          "en": "Professional Skepticism",
+          "note": "注册会计师在计划和执行审计工作时保持的质疑态度，对可能表明错报的情形保持警觉。"
+        }
+      ]
+    },
+    {
+      "id": "economic_law",
+      "name": "经济法",
+      "english_name": "Economic Law",
+      "description": "覆盖合同、公司法人与违约责任等基础规则的原创示例内容。",
+      "chapter_ids": [
+        "46ad56ec-e435-4d01-ae64-fd1629c260d7",
+        "04372cd8-e2a3-454a-810f-3f8d8e3ec4b2"
+      ],
+      "terms": [
+        {
+          "id": "92bbf415-ff1c-4591-9314-9feb61b316f3",
+          "zh": "合同",
+          "en": "Contract",
+          "note": "民事主体之间设立、变更、终止民事法律关系意思表示一致的协议。"
+        },
+        {
+          "id": "fc03bcd0-cc9b-4587-8f85-908f6674c9e6",
+          "zh": "公司法人",
+          "en": "Corporate Legal Person",
+          "note": "公司作为依法独立享有民事权利和承担民事义务的法人组织。"
+        },
+        {
+          "id": "aef19b29-1bba-43eb-a8b6-134a87d6aa94",
+          "zh": "担保",
+          "en": "Guarantee",
+          "note": "为保证债权实现，由债务人或第三人提供的信用或物的担保措施。"
+        },
+        {
+          "id": "0036f8b5-7b5f-40c8-8fd1-0e2bec6e7b1d",
+          "zh": "违约责任",
+          "en": "Liability for Breach of Contract",
+          "note": "合同当事人不履行合同义务或履行不符合约定时应承担的民事责任。"
+        }
+      ]
+    },
+    {
+      "id": "financial_management",
+      "name": "财务成本管理",
+      "english_name": "Financial Management",
+      "description": "覆盖净现值、资本成本与杠杆分析的原创示例内容。",
+      "chapter_ids": [
+        "198d2cca-2a03-4af3-97a9-89657c3ef8fd",
+        "ef0bfae3-0219-45bf-b02a-550c367bfe2b"
+      ],
+      "terms": [
+        {
+          "id": "44ec7cc3-ae6a-4952-b74e-fee2ecafd476",
+          "zh": "净现值",
+          "en": "Net Present Value",
+          "abbr": "NPV",
+          "note": "项目未来现金流入现值与现金流出现值之间的差额，是评价投资项目的常用指标。"
+        },
+        {
+          "id": "61aff2bf-bcbc-412c-9489-28f9d4b0c918",
+          "zh": "资本成本",
+          "en": "Cost of Capital",
+          "note": "企业为筹集和使用资金而付出的代价，一般用加权平均资本成本表示。"
+        },
+        {
+          "id": "5d998076-0942-42f9-bdb8-259467829704",
+          "zh": "内含报酬率",
+          "en": "Internal Rate of Return",
+          "abbr": "IRR",
+          "note": "使项目净现值等于零时的折现率。"
+        },
+        {
+          "id": "4d309abb-65c0-4aa5-a07e-6c7d35526596",
+          "zh": "经营杠杆",
+          "en": "Operating Leverage",
+          "note": "由于固定性经营成本存在导致的息税前利润变动率大于营业收入变动率的效应。"
+        }
+      ]
+    },
+    {
+      "id": "strategy",
+      "name": "公司战略与风险管理",
+      "english_name": "Corporate Strategy and Risk Management",
+      "description": "覆盖 SWOT、五力模型与风险管理的原创示例内容。",
+      "chapter_ids": [
+        "12ddc72a-c991-40d5-bf1e-1b57ade3ecf6",
+        "2389dcac-1329-478c-a807-4a7fe5e7afe0"
+      ],
+      "terms": [
+        {
+          "id": "180ed1ef-1d1a-4258-ac48-fef09cdcc7ee",
+          "zh": "SWOT 分析",
+          "en": "SWOT Analysis",
+          "note": "对企业内部的优势、劣势以及外部的机会、威胁进行综合分析的方法。"
+        },
+        {
+          "id": "01c244bd-5770-4719-b06a-78e42318cf4f",
+          "zh": "五力模型",
+          "en": "Five Forces Model",
+          "note": "从现有竞争者、潜在进入者、替代品、供应商和购买者议价能力分析行业竞争结构。"
+        },
+        {
+          "id": "e8224006-c791-4963-afbb-0eb7b4e9b815",
+          "zh": "风险管理",
+          "en": "Risk Management",
+          "note": "识别、评估和应对可能影响目标实现的不确定性，并把风险控制在可承受范围内。"
+        },
+        {
+          "id": "c034ed1b-5e88-4ce2-8064-e9887edf7a66",
+          "zh": "企业战略",
+          "en": "Corporate Strategy",
+          "note": "企业为实现长期目标而在业务范围和资源配置方面作出的总体安排。"
+        }
+      ]
+    },
+    {
+      "id": "taxation",
+      "name": "税法",
+      "english_name": "Taxation",
+      "description": "覆盖增值税与企业所得税基础规则的原创示例内容。",
+      "chapter_ids": [
+        "971e79a1-d514-44f5-b4fd-8adabba3941a",
+        "2e8bac0e-fd34-4c3a-92b6-957a858a14fd"
+      ],
+      "terms": [
+        {
+          "id": "f56463f2-2f3a-47cf-a629-b6b7cea9b23c",
+          "zh": "增值税",
+          "en": "Value-added Tax",
+          "abbr": "VAT",
+          "note": "以商品和服务在流转过程中产生的增值额为征税对象的一种流转税。"
+        },
+        {
+          "id": "05b3dd0f-72cb-4cf3-9ef3-15cf9b88c432",
+          "zh": "企业所得税",
+          "en": "Corporate Income Tax",
+          "abbr": "CIT",
+          "note": "对企业的应纳税所得额征收的一种所得税。"
+        },
+        {
+          "id": "509ac8c9-b56b-43b8-8bb3-9659eb7ee80a",
+          "zh": "进项税额",
+          "en": "Input VAT",
+          "note": "纳税人购进货物、劳务、服务等支付或负担的增值税额。"
+        },
+        {
+          "id": "38b5f963-3dfc-4d5e-b5ca-fa11ba517023",
+          "zh": "销项税额",
+          "en": "Output VAT",
+          "note": "纳税人发生应税销售行为，按照销售额和适用税率计算并向购买方收取的增值税额。"
+        }
+      ]
+    }
+  ],
+  "chapters": [
+    {
+      "id": "04372cd8-e2a3-454a-810f-3f8d8e3ec4b2",
+      "subject_id": "economic_law",
+      "title": "公司法人治理",
+      "order": 2,
+      "description": "通过主观题梳理公司法人与违约责任要点。"
+    },
+    {
+      "id": "12ddc72a-c991-40d5-bf1e-1b57ade3ecf6",
+      "subject_id": "strategy",
+      "title": "战略分析工具",
+      "order": 1,
+      "description": "练习 SWOT 分析和五力模型的基本适用场景。"
+    },
+    {
+      "id": "198d2cca-2a03-4af3-97a9-89657c3ef8fd",
+      "subject_id": "financial_management",
+      "title": "项目投资评价",
+      "order": 1,
+      "description": "练习净现值与内含报酬率的基本判断。"
+    },
+    {
+      "id": "21635051-bc26-40da-bd08-cf68e7ca99e4",
+      "subject_id": "accounting",
+      "title": "租赁与现值应用",
+      "order": 2,
+      "description": "通过使用权资产和折现概念练习主观题作答与自评。"
+    },
+    {
+      "id": "2389dcac-1329-478c-a807-4a7fe5e7afe0",
+      "subject_id": "strategy",
+      "title": "风险管理流程",
+      "order": 2,
+      "description": "通过主观题梳理风险管理的基本流程。"
+    },
+    {
+      "id": "2e8bac0e-fd34-4c3a-92b6-957a858a14fd",
+      "subject_id": "taxation",
+      "title": "企业所得税基础",
+      "order": 2,
+      "description": "通过主观题梳理应纳税所得额调整要点。"
+    },
+    {
+      "id": "3390c79b-aef8-4894-a343-195d93e5f10e",
+      "subject_id": "accounting",
+      "title": "资产计量基础",
+      "order": 1,
+      "description": "围绕固定资产、折旧和使用权资产的基础计量方法进行练习。"
+    },
+    {
+      "id": "46ad56ec-e435-4d01-ae64-fd1629c260d7",
+      "subject_id": "economic_law",
+      "title": "合同与担保",
+      "order": 1,
+      "description": "练习合同效力与担保责任的基本判断。"
+    },
+    {
+      "id": "971e79a1-d514-44f5-b4fd-8adabba3941a",
+      "subject_id": "taxation",
+      "title": "增值税基础",
+      "order": 1,
+      "description": "练习销项税额与进项税额的基本计算规则。"
+    },
+    {
+      "id": "b9335238-e89e-404c-86e8-6ca0c44747da",
+      "subject_id": "auditing",
+      "title": "内部控制测试",
+      "order": 2,
+      "description": "通过主观题梳理内部控制测试与签字判断。"
+    },
+    {
+      "id": "e1faea8d-ba88-4570-805b-fbb268ca9ea9",
+      "subject_id": "auditing",
+      "title": "审计证据与职业怀疑",
+      "order": 1,
+      "description": "练习证据充分性、适当性和职业怀疑的基本判断。"
+    },
+    {
+      "id": "ef0bfae3-0219-45bf-b02a-550c367bfe2b",
+      "subject_id": "financial_management",
+      "title": "经营杠杆分析",
+      "order": 2,
+      "description": "通过主观题说明经营杠杆与经营风险的关系。"
+    }
+  ],
+  "questions": [
+    {
+      "content_hash": "3b71da3b8489ac634cb1da0907bfd02493ef49d2d7f22f809d0dd66a8f98530f",
+      "question": {
+        "id": "0b371365-3a12-431b-980d-33585d130e45",
+        "version": 1,
+        "subject_id": "accounting",
+        "chapter_id": "3390c79b-aef8-4894-a343-195d93e5f10e",
+        "difficulty": 2,
+        "tags": [
+          "固定资产",
+          "折旧"
+        ],
+        "stem": "企业购入一台不需要安装的生产设备，购买价款为 100 万元，增值税进项税额可抵扣，另支付运输费 2 万元。该设备的初始入账成本应为多少？",
+        "term_ids": [
+          "25483247-35e9-4511-a76c-d62797b346ae",
+          "c4b0ea59-1de8-4b3c-8408-4165bfde0da7"
+        ],
+        "source": {
+          "kind": "original_example",
+          "label": "原创示例题（非官方真题）"
+        },
+        "assets": [],
+        "max_score": 2,
+        "type": "single_choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "100 万元"
+          },
+          {
+            "id": "B",
+            "text": "102 万元"
+          },
+          {
+            "id": "C",
+            "text": "117 万元"
+          },
+          {
+            "id": "D",
+            "text": "119 万元"
+          }
+        ],
+        "answer": "B",
+        "analysis": "使固定资产达到预定可使用状态前所发生的可归属于该项资产的运输费等必要支出应当计入成本；可抵扣的增值税进项税额不计入资产成本。"
+      }
+    },
+    {
+      "content_hash": "4f5e2848716015453edc54b722594ce0c3ad859418d6a58f9180aefbf8bfe2f0",
+      "question": {
+        "id": "0c7e7351-3180-4e61-b394-3f5126d7e10b",
+        "version": 1,
+        "subject_id": "accounting",
+        "chapter_id": "21635051-bc26-40da-bd08-cf68e7ca99e4",
+        "difficulty": 4,
+        "tags": [
+          "使用权资产",
+          "现值"
+        ],
+        "stem": "请结合下方资源示意图，简要说明使用权资产初始计量中现值应用的步骤，并指出计算租赁付款额现值时折现率选择的注意点。",
+        "term_ids": [
+          "17016009-7381-4a94-9c2a-9c1d7ae446ee",
+          "1c2356cd-0fd6-48f0-a2cc-66f79f908867"
+        ],
+        "source": {
+          "kind": "original_example",
+          "label": "原创示例题（非官方真题）"
+        },
+        "assets": [
+          "assets/example-diagram.svg"
+        ],
+        "max_score": 6,
+        "type": "subjective",
+        "reference_answer": "使用权资产初始计量应以成本为基础，其中租赁负债按租赁期开始日尚未支付的租赁付款额的现值进行初始计量。计算现值时应先识别固定付款额、实质固定付款额和合理确定的购买选择权行权价等付款额，再选择能够反映租赁具体利率的折现率：优先使用租赁内含利率，无法确定时使用承租人增量借款利率。最终将未来租赁付款额按选定折现率折现后加总，得到租赁负债初始计量金额，并与预付租赁付款额、初始直接费用、拆卸恢复成本等一并计入使用权资产。",
+        "rubric": [
+          {
+            "id": "r1",
+            "description": "正确说明使用权资产按成本计量且租赁负债采用现值初始计量",
+            "score": 2
+          },
+          {
+            "id": "r2",
+            "description": "正确列举需要纳入现值的租赁付款额类型",
+            "score": 2
+          },
+          {
+            "id": "r3",
+            "description": "正确说明折现率选择顺序与注意点",
+            "score": 2
+          }
+        ]
+      }
+    },
+    {
+      "content_hash": "2d6730594d1678a556f6a10f579a31401cb793156a3fa180cdf01c644d6f7926",
+      "question": {
+        "id": "10c1a1d3-b51e-4bb6-82b2-847c4e1bbcc8",
+        "version": 1,
+        "subject_id": "strategy",
+        "chapter_id": "2389dcac-1329-478c-a807-4a7fe5e7afe0",
+        "difficulty": 4,
+        "tags": [
+          "风险管理"
+        ],
+        "stem": "请简述企业风险管理的基本流程，并说明在风险评估阶段需要同时考虑哪些两个维度。",
+        "term_ids": [
+          "e8224006-c791-4963-afbb-0eb7b4e9b815"
+        ],
+        "source": {
+          "kind": "original_example",
+          "label": "原创示例题（非官方真题）"
+        },
+        "assets": [],
+        "max_score": 6,
+        "type": "subjective",
+        "reference_answer": "企业风险管理的基本流程通常包括风险识别、风险评估、风险应对、控制活动、信息与沟通以及监督评价。企业需要先识别已经发生或可能发生的关键风险，再进行分析和评价，确定风险优先级，并选择规避、降低、转移或接受等应对策略，同时通过控制活动和持续监控保证措施落地。风险评估阶段需要同时考虑风险发生的可能性和影响程度两个维度，通常用风险矩阵等方式综合判断风险等级，并把管理资源优先投入到高可能且高影响的风险上。",
+        "rubric": [
+          {
+            "id": "r1",
+            "description": "正确列出风险管理的基本流程",
+            "score": 2
+          },
+          {
+            "id": "r2",
+            "description": "正确说明风险应对与控制活动的关系",
+            "score": 2
+          },
+          {
+            "id": "r3",
+            "description": "正确说明风险评估的两个维度",
+            "score": 2
+          }
+        ]
+      }
+    },
+    {
+      "content_hash": "21361d7fd393f70339d1bac0e8ca43fbbfc73b0e261e6213824d17451abb7a8e",
+      "question": {
+        "id": "15d35356-d8bf-4c81-b1b7-34fc31b4f3ac",
+        "version": 1,
+        "subject_id": "strategy",
+        "chapter_id": "12ddc72a-c991-40d5-bf1e-1b57ade3ecf6",
+        "difficulty": 2,
+        "tags": [
+          "SWOT 分析"
+        ],
+        "stem": "在 SWOT 分析中，企业外部环境中有利于自身发展的因素属于哪一类？",
+        "term_ids": [
+          "180ed1ef-1d1a-4258-ac48-fef09cdcc7ee"
+        ],
+        "source": {
+          "kind": "original_example",
+          "label": "原创示例题（非官方真题）"
+        },
+        "assets": [],
+        "max_score": 2,
+        "type": "single_choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "优势。"
+          },
+          {
+            "id": "B",
+            "text": "劣势。"
+          },
+          {
+            "id": "C",
+            "text": "机会。"
+          },
+          {
+            "id": "D",
+            "text": "威胁。"
+          }
+        ],
+        "answer": "C",
+        "analysis": "SWOT 分析中，优势与劣势属于内部因素，机会与威胁属于外部因素；外部环境中有利因素称为机会。"
+      }
+    },
+    {
+      "content_hash": "45553ae68875352e419523b66df5d7b8734fca27aba52c385f9e1b6deb72b4d2",
+      "question": {
+        "id": "20c21234-ebc2-4374-849e-45fa23249989",
+        "version": 1,
+        "subject_id": "strategy",
+        "chapter_id": "12ddc72a-c991-40d5-bf1e-1b57ade3ecf6",
+        "difficulty": 3,
+        "tags": [
+          "五力模型"
+        ],
+        "stem": "下列各项中，属于五力模型所分析力量的包括哪些？",
+        "term_ids": [
+          "01c244bd-5770-4719-b06a-78e42318cf4f"
+        ],
+        "source": {
+          "kind": "original_example",
+          "label": "原创示例题（非官方真题）"
+        },
+        "assets": [],
+        "max_score": 2,
+        "type": "multiple_choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "潜在进入者的威胁。"
+          },
+          {
+            "id": "B",
+            "text": "现有竞争者之间的竞争。"
+          },
+          {
+            "id": "C",
+            "text": "供应商的议价能力。"
+          },
+          {
+            "id": "D",
+            "text": "企业员工满意度。"
+          }
+        ],
+        "answer": [
+          "A",
+          "B",
+          "C"
+        ],
+        "analysis": "五力模型包含现有竞争者、潜在进入者、替代品、供应商议价能力和购买者议价能力五种力量；员工满意度不属于五力模型。"
+      }
+    },
+    {
+      "content_hash": "271266d84f626ef5af4cc7c002b3874bbd736b2b36f4c4997da0ce5e9fca4443",
+      "question": {
+        "id": "44788332-0288-45b4-9db0-fe61e91f694a",
+        "version": 1,
+        "subject_id": "financial_management",
+        "chapter_id": "ef0bfae3-0219-45bf-b02a-550c367bfe2b",
+        "difficulty": 4,
+        "tags": [
+          "经营杠杆"
+        ],
+        "stem": "请说明经营杠杆产生的原因，并解释为什么固定性经营成本越高，企业经营风险通常越大。",
+        "term_ids": [
+          "4d309abb-65c0-4aa5-a07e-6c7d35526596"
+        ],
+        "source": {
+          "kind": "original_example",
+          "label": "原创示例题（非官方真题）"
+        },
+        "assets": [],
+        "max_score": 6,
+        "type": "subjective",
+        "reference_answer": "经营杠杆产生的原因是企业在生产经营中存在固定性经营成本。当营业收入变动时，固定成本总额基本不变，从而使息税前利润的变动幅度大于营业收入的变动幅度。固定性经营成本占成本总额的比重越高，经营杠杆系数越大，营业收入波动被放大的程度越明显，企业经营风险通常越大。虽然高经营杠杆可以在收入增长时放大利润，但收入下降时也会加剧利润下滑，因此企业需要在扩张固定投入与控制经营风险之间进行权衡。",
+        "rubric": [
+          {
+            "id": "r1",
+            "description": "正确说明经营杠杆产生的原因",
+            "score": 2
+          },
+          {
+            "id": "r2",
+            "description": "正确解释利润变动幅度大于收入变动幅度的原理",
+            "score": 2
+          },
+          {
+            "id": "r3",
+            "description": "正确说明固定成本占比与经营风险的关系",
+            "score": 2
+          }
+        ]
+      }
+    },
+    {
+      "content_hash": "5943185219a82c49ab7095e8ea10df872e33048bc4e058681579ead85dfafec0",
+      "question": {
+        "id": "4aa02d98-1699-44bd-b9cc-38eb2b3cb106",
+        "version": 1,
+        "subject_id": "financial_management",
+        "chapter_id": "198d2cca-2a03-4af3-97a9-89657c3ef8fd",
+        "difficulty": 2,
+        "tags": [
+          "净现值",
+          "资本成本"
+        ],
+        "stem": "某项目按资本成本折现后计算的净现值为正数。下列判断中正确的是哪一项？",
+        "term_ids": [
+          "44ec7cc3-ae6a-4952-b74e-fee2ecafd476",
+          "61aff2bf-bcbc-412c-9489-28f9d4b0c918"
+        ],
+        "source": {
+          "kind": "original_example",
+          "label": "原创示例题（非官方真题）"
+        },
+        "assets": [],
+        "max_score": 2,
+        "type": "single_choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "项目内含报酬率一定等于资本成本。"
+          },
+          {
+            "id": "B",
+            "text": "项目内含报酬率通常大于资本成本。"
+          },
+          {
+            "id": "C",
+            "text": "项目净现值越大，内含报酬率越低。"
+          },
+          {
+            "id": "D",
+            "text": "无论资本成本如何上升，净现值都保持不变。"
+          }
+        ],
+        "answer": "B",
+        "analysis": "净现值以资本成本为折现率，当净现值为正时，表明项目收益超过要求的最低报酬率，因此内含报酬率通常大于资本成本。"
+      }
+    },
+    {
+      "content_hash": "a0711f52283f1b25e46f88ad3c11d5189fdbff539356c6b677d0da8571ed8d73",
+      "question": {
+        "id": "56e85a54-5cd2-430b-aa69-4760dbca6f5a",
+        "version": 1,
+        "subject_id": "financial_management",
+        "chapter_id": "198d2cca-2a03-4af3-97a9-89657c3ef8fd",
+        "difficulty": 3,
+        "tags": [
+          "内含报酬率",
+          "净现值"
+        ],
+        "stem": "下列各项中，属于项目投资评价需要考虑的现金流量的有哪些？",
+        "term_ids": [
+          "44ec7cc3-ae6a-4952-b74e-fee2ecafd476",
+          "5d998076-0942-42f9-bdb8-259467829704"
+        ],
+        "source": {
+          "kind": "original_example",
+          "label": "原创示例题（非官方真题）"
+        },
+        "assets": [],
+        "max_score": 2,
+        "type": "multiple_choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "项目初始设备购置支出。"
+          },
+          {
+            "id": "B",
+            "text": "项目运营期间的增量现金收入。"
+          },
+          {
+            "id": "C",
+            "text": "项目终结时净营运资本回收额。"
+          },
+          {
+            "id": "D",
+            "text": "已经发生的不可收回的研发调研费用。"
+          }
+        ],
+        "answer": [
+          "A",
+          "B",
+          "C"
+        ],
+        "analysis": "初始设备购置支出、增量现金收入和终结期净营运资本回收都属于项目相关现金流量；沉没成本不影响当前决策，不应纳入增量现金流量。"
+      }
+    },
+    {
+      "content_hash": "eb32942ff1eae76624d6805f1e7411bf365177b2a1d40e210d932be9d004b952",
+      "question": {
+        "id": "c1df3570-5231-44a7-a246-ca46156e5352",
+        "version": 1,
+        "subject_id": "auditing",
+        "chapter_id": "e1faea8d-ba88-4570-805b-fbb268ca9ea9",
+        "difficulty": 3,
+        "tags": [
+          "实质性程序"
+        ],
+        "stem": "下列各项中，属于实质性程序的有哪些？",
+        "term_ids": [
+          "0d67f58f-cf1f-4443-84d9-9e6e91d4fab0"
+        ],
+        "source": {
+          "kind": "original_example",
+          "label": "原创示例题（非官方真题）"
+        },
+        "assets": [],
+        "max_score": 2,
+        "type": "multiple_choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "对期末应收账款进行函证。"
+          },
+          {
+            "id": "B",
+            "text": "重新计算固定资产折旧金额。"
+          },
+          {
+            "id": "C",
+            "text": "询问管理层内部控制是否发生变化。"
+          },
+          {
+            "id": "D",
+            "text": "将本期毛利率与上期进行比较并分析异常。"
+          }
+        ],
+        "answer": [
+          "A",
+          "B",
+          "D"
+        ],
+        "analysis": "函证、重新计算和实质性分析程序属于实质性程序；询问管理层内部控制变化主要用于风险评估或了解内部控制，不属于实质性程序。"
+      }
+    },
+    {
+      "content_hash": "11fa4593e6c5f5939caf1785305b0452c1579bc05b540e3127d535fd17c30552",
+      "question": {
+        "id": "c26212a8-c09d-4249-8132-816a45b287e8",
+        "version": 1,
+        "subject_id": "economic_law",
+        "chapter_id": "46ad56ec-e435-4d01-ae64-fd1629c260d7",
+        "difficulty": 3,
+        "tags": [
+          "担保"
+        ],
+        "stem": "下列各项中，属于担保方式的有哪些？",
+        "term_ids": [
+          "aef19b29-1bba-43eb-a8b6-134a87d6aa94"
+        ],
+        "source": {
+          "kind": "original_example",
+          "label": "原创示例题（非官方真题）"
+        },
+        "assets": [],
+        "max_score": 2,
+        "type": "multiple_choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "保证。"
+          },
+          {
+            "id": "B",
+            "text": "抵押。"
+          },
+          {
+            "id": "C",
+            "text": "定金。"
+          },
+          {
+            "id": "D",
+            "text": "违约金。"
+          }
+        ],
+        "answer": [
+          "A",
+          "B",
+          "C"
+        ],
+        "analysis": "保证、抵押和定金属于担保方式；违约金是违约责任形式，不属于担保方式。"
+      }
+    },
+    {
+      "content_hash": "65570e7fe9d89dedfdca9471f662f6bf322de20a54010fd2b83a584e5b1b0e80",
+      "question": {
+        "id": "cb1b352c-6e51-4b57-9132-6731a8e17d83",
+        "version": 1,
+        "subject_id": "auditing",
+        "chapter_id": "b9335238-e89e-404c-86e8-6ca0c44747da",
+        "difficulty": 4,
+        "tags": [
+          "内部控制"
+        ],
+        "stem": "请说明注册会计师在审计中关注被审计单位内部控制的目的，并简要比较控制测试与实质性程序的区别。",
+        "term_ids": [
+          "0d67f58f-cf1f-4443-84d9-9e6e91d4fab0",
+          "13e580c1-3b6b-47e1-a45b-db5bfaf4f569"
+        ],
+        "source": {
+          "kind": "original_example",
+          "label": "原创示例题（非官方真题）"
+        },
+        "assets": [],
+        "max_score": 6,
+        "type": "subjective",
+        "reference_answer": "注册会计师关注内部控制，是为了识别和评估重大错报风险，并据以设计和实施进一步审计程序；当计划信赖内部控制时，需要测试其运行有效性以支持风险评估结果。控制测试用于评价控制在防止、发现并纠正认定层次重大错报方面的运行有效性，而实质性程序用于直接发现认定层次重大错报。两者依据、目的和程序类型不同：控制测试回答控制是否有效运行，实质性程序回答认定是否存在重大错报。",
+        "rubric": [
+          {
+            "id": "r1",
+            "description": "正确说明关注内部控制的目的",
+            "score": 2
+          },
+          {
+            "id": "r2",
+            "description": "正确说明控制测试的定义与作用",
+            "score": 2
+          },
+          {
+            "id": "r3",
+            "description": "正确比较控制测试与实质性程序的区别",
+            "score": 2
+          }
+        ]
+      }
+    },
+    {
+      "content_hash": "640d8513a28f0f9470a37931277dcb045a5e98dbe9c6123b4f2cc4144f367553",
+      "question": {
+        "id": "cd693d5c-278d-4eda-bc37-65dbe7711f06",
+        "version": 1,
+        "subject_id": "taxation",
+        "chapter_id": "2e8bac0e-fd34-4c3a-92b6-957a858a14fd",
+        "difficulty": 4,
+        "tags": [
+          "企业所得税"
+        ],
+        "stem": "请简要说明企业所得税应纳税所得额计算中，会计利润总额与应纳税所得额之间主要需要进行哪些类型的纳税调整，并举例说明。",
+        "term_ids": [
+          "05b3dd0f-72cb-4cf3-9ef3-15cf9b88c432"
+        ],
+        "source": {
+          "kind": "original_example",
+          "label": "原创示例题（非官方真题）"
+        },
+        "assets": [],
+        "max_score": 6,
+        "type": "subjective",
+        "reference_answer": "会计利润总额与应纳税所得额之间的纳税调整主要包括永久性差异和暂时性差异两类。永久性差异如税收滞纳金、罚款等会计上已扣除但税法不得扣除的支出，应调增；国债利息收入等会计上已确认但税法规定免税或不征税的收入，应调减。暂时性差异如固定资产折旧方法、年限不同形成的差异，先在不同期间进行调增或调减，再随着资产使用而转回。企业以会计利润总额为基础，加减调整项目后确认应纳税所得额，并乘以适用税率计算当期应纳税额。",
+        "rubric": [
+          {
+            "id": "r1",
+            "description": "正确区分永久性差异与暂时性差异",
+            "score": 2
+          },
+          {
+            "id": "r2",
+            "description": "正确举例说明应纳税所得额调增情形",
+            "score": 2
+          },
+          {
+            "id": "r3",
+            "description": "正确举例说明应纳税所得额调减情形",
+            "score": 2
+          }
+        ]
+      }
+    },
+    {
+      "content_hash": "bb92e0679e02dea31d756cfe07bdeb35ab5d94f33522850e3324a66f484e7dd7",
+      "question": {
+        "id": "d9b98ed8-7e6d-4bf5-9d73-9d97e09d4187",
+        "version": 1,
+        "subject_id": "auditing",
+        "chapter_id": "e1faea8d-ba88-4570-805b-fbb268ca9ea9",
+        "difficulty": 2,
+        "tags": [
+          "审计证据",
+          "职业怀疑"
+        ],
+        "stem": "下列关于审计证据充分性与适当性的说法中，正确的是哪一项？",
+        "term_ids": [
+          "f6507268-5af7-48c1-a903-10886c151e29",
+          "fea35e0d-8144-4e29-a2b6-6cb379fee47c"
+        ],
+        "source": {
+          "kind": "original_example",
+          "label": "原创示例题（非官方真题）"
+        },
+        "assets": [],
+        "max_score": 2,
+        "type": "single_choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "证据数量越多，审计证据的适当性就越高。"
+          },
+          {
+            "id": "B",
+            "text": "适当性越高的证据，注册会计师需要的证据数量通常可以越少。"
+          },
+          {
+            "id": "C",
+            "text": "所有审计证据都必须由外部第三方提供。"
+          },
+          {
+            "id": "D",
+            "text": "职业怀疑只在计划审计工作阶段需要保持。"
+          }
+        ],
+        "answer": "B",
+        "analysis": "审计证据的适当性反映相关性和可靠性，充分性反映数量；适当性越高，所需数量通常越少。证据并非只能来自外部第三方，职业怀疑应贯穿审计全过程。"
+      }
+    },
+    {
+      "content_hash": "aeec63dd402a55cb962176b8fd8d73ee90e5968e4039c39ca55f2fcfac7c2afe",
+      "question": {
+        "id": "da401bc7-0919-4118-ab0a-b0848445ad8e",
+        "version": 1,
+        "subject_id": "economic_law",
+        "chapter_id": "04372cd8-e2a3-454a-810f-3f8d8e3ec4b2",
+        "difficulty": 4,
+        "tags": [
+          "公司法人",
+          "违约责任"
+        ],
+        "stem": "请简要说明公司独立法人地位的含义，并说明在合同一方违约时，守约方可以依法采取的常见补救措施。",
+        "term_ids": [
+          "0036f8b5-7b5f-40c8-8fd1-0e2bec6e7b1d",
+          "fc03bcd0-cc9b-4587-8f85-908f6674c9e6"
+        ],
+        "source": {
+          "kind": "original_example",
+          "label": "原创示例题（非官方真题）"
+        },
+        "assets": [],
+        "max_score": 6,
+        "type": "subjective",
+        "reference_answer": "公司独立法人地位是指公司依法成立后，拥有独立于股东的法人财产，以自己的名义独立享有权利、承担义务和责任。股东一般仅以其认缴的出资额为限对公司债务承担责任，公司以其全部财产承担责任。合同一方违约时，守约方可以要求继续履行、采取补救措施、赔偿损失，或依据约定支付违约金；存在合法定金约定的，可适用定金罚则。补救方式的选择应当符合合同约定和法律规定，不能同时主张互斥的损失填补责任。",
+        "rubric": [
+          {
+            "id": "r1",
+            "description": "正确说明公司独立法人地位与责任承担",
+            "score": 2
+          },
+          {
+            "id": "r2",
+            "description": "正确列举违约后的主要补救措施",
+            "score": 2
+          },
+          {
+            "id": "r3",
+            "description": "正确说明补救措施选择时不能重复受偿",
+            "score": 2
+          }
+        ]
+      }
+    },
+    {
+      "content_hash": "7211ac056d17109ec87aba60efde6fda132fbaa0d145cdf6cab28113cbbecd70",
+      "question": {
+        "id": "e88a11b2-bc2c-47b1-8a48-dea9f7b826b1",
+        "version": 1,
+        "subject_id": "accounting",
+        "chapter_id": "3390c79b-aef8-4894-a343-195d93e5f10e",
+        "difficulty": 3,
+        "tags": [
+          "使用权资产",
+          "现值"
+        ],
+        "stem": "下列关于使用权资产初始计量的说法中，正确的有哪些？",
+        "term_ids": [
+          "17016009-7381-4a94-9c2a-9c1d7ae446ee",
+          "1c2356cd-0fd6-48f0-a2cc-66f79f908867"
+        ],
+        "source": {
+          "kind": "original_example",
+          "label": "原创示例题（非官方真题）"
+        },
+        "assets": [],
+        "max_score": 2,
+        "type": "multiple_choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "使用权资产的初始成本通常包括租赁负债的初始计量金额。"
+          },
+          {
+            "id": "B",
+            "text": "承租人为拆卸租赁资产而预计发生的成本，如符合确认条件应计入使用权资产。"
+          },
+          {
+            "id": "C",
+            "text": "租赁激励应在使用权资产初始计量时从租赁负债中扣除。"
+          },
+          {
+            "id": "D",
+            "text": "使用权资产入账后应参照固定资产计提折旧。"
+          }
+        ],
+        "answer": [
+          "A",
+          "B",
+          "D"
+        ],
+        "analysis": "租赁激励通常在确认租赁负债时作为应收款项或减少租金总额处理，不应简单表述为从其自身负债中扣除。含租赁负债初始计量金额、拆卸和折旧的说法属于使用权资产计量的常见要点。"
+      }
+    },
+    {
+      "content_hash": "396f6ae7f05ff061de83db4a89b63ebc39bd836d25da8a627f9da056f78f6416",
+      "question": {
+        "id": "eacf2105-e979-4d21-9027-18d2759dc64b",
+        "version": 1,
+        "subject_id": "taxation",
+        "chapter_id": "971e79a1-d514-44f5-b4fd-8adabba3941a",
+        "difficulty": 3,
+        "tags": [
+          "进项税额"
+        ],
+        "stem": "下列增值税一般纳税人取得的进项税额中，按规定可以从销项税额中抵扣的有哪些？",
+        "term_ids": [
+          "509ac8c9-b56b-43b8-8bb3-9659eb7ee80a"
+        ],
+        "source": {
+          "kind": "original_example",
+          "label": "原创示例题（非官方真题）"
+        },
+        "assets": [],
+        "max_score": 2,
+        "type": "multiple_choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "购入生产用原材料的进项税额。"
+          },
+          {
+            "id": "B",
+            "text": "购入集体福利设备的进项税额。"
+          },
+          {
+            "id": "C",
+            "text": "支付运输服务并取得合规专用发票的进项税额。"
+          },
+          {
+            "id": "D",
+            "text": "购进的贷款服务进项税额。"
+          }
+        ],
+        "answer": [
+          "A",
+          "C"
+        ],
+        "analysis": "用于生产经营的原材料和合规运输服务的进项税额可以抵扣；用于集体福利的购进货物，以及购进的贷款服务，其进项税额按规定不得抵扣。"
+      }
+    },
+    {
+      "content_hash": "a6efedd4dff3138a9acb4cde0374595a79462f384ff40a35e78797f726e5e709",
+      "question": {
+        "id": "ee277ed6-08a6-4ae6-a2c1-837487ac05c3",
+        "version": 1,
+        "subject_id": "economic_law",
+        "chapter_id": "46ad56ec-e435-4d01-ae64-fd1629c260d7",
+        "difficulty": 2,
+        "tags": [
+          "合同"
+        ],
+        "stem": "下列情形中，合同当事人一方依法可以主张合同无效的是哪一项？",
+        "term_ids": [
+          "92bbf415-ff1c-4591-9314-9feb61b316f3"
+        ],
+        "source": {
+          "kind": "original_example",
+          "label": "原创示例题（非官方真题）"
+        },
+        "assets": [],
+        "max_score": 2,
+        "type": "single_choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "因重大误解订立的合同。"
+          },
+          {
+            "id": "B",
+            "text": "以欺诈手段订立并损害国家利益的合同。"
+          },
+          {
+            "id": "C",
+            "text": "显失公平的合同。"
+          },
+          {
+            "id": "D",
+            "text": "因不可抗力导致部分不能履行的合同。"
+          }
+        ],
+        "answer": "B",
+        "analysis": "以欺诈手段订立并损害国家利益的合同属于法定无效情形；重大误解和显失公平通常属于可撤销事由，不可抗力影响履行但不直接决定合同整体无效。"
+      }
+    },
+    {
+      "content_hash": "f65197967c02ed5d835c19256ff0727b3e83954cbfac974ae09b3135b7585d1a",
+      "question": {
+        "id": "fc6dc5b1-68b8-4a81-b30a-dd9afd0917c2",
+        "version": 1,
+        "subject_id": "taxation",
+        "chapter_id": "971e79a1-d514-44f5-b4fd-8adabba3941a",
+        "difficulty": 2,
+        "tags": [
+          "增值税",
+          "销项税额"
+        ],
+        "stem": "某增值税一般纳税人本月取得含税销售收入 113 万元，适用税率 13%。本月应确认的销项税额为多少？",
+        "term_ids": [
+          "38b5f963-3dfc-4d5e-b5ca-fa11ba517023",
+          "f56463f2-2f3a-47cf-a629-b6b7cea9b23c"
+        ],
+        "source": {
+          "kind": "original_example",
+          "label": "原创示例题（非官方真题）"
+        },
+        "assets": [],
+        "max_score": 2,
+        "type": "single_choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "13 万元"
+          },
+          {
+            "id": "B",
+            "text": "14.69 万元"
+          },
+          {
+            "id": "C",
+            "text": "113 万元"
+          },
+          {
+            "id": "D",
+            "text": "100 万元"
+          }
+        ],
+        "answer": "A",
+        "analysis": "销项税额按不含税销售额乘以适用税率计算。不含税销售额为 113 ÷ 1.13 = 100 万元，销项税额为 100 × 13% = 13 万元。"
+      }
+    }
+  ],
+  "exams": [
+    {
+      "exam_id": "3a578af0-5afa-4e52-a55a-f241541d5599",
+      "subject_id": "accounting",
+      "title": "会计示例模拟卷（原创示例）",
+      "exam_year": 2024,
+      "config_version": 1,
+      "duration_minutes": 60,
+      "total_score": 10,
+      "pass_score": 6,
+      "allow_return": true,
+      "show_analysis_after_submit": true,
+      "question_ids": [
+        "0b371365-3a12-431b-980d-33585d130e45",
+        "e88a11b2-bc2c-47b1-8a48-dea9f7b826b1",
+        "0c7e7351-3180-4e61-b394-3f5126d7e10b"
+      ]
+    }
+  ],
+  "release": "32cd5e6772657a09fae5bfdeff4be9041b47d3b0828626bb8fc34f5d65c655f5",
+  "generated_at": "2026-12-01T05:00:29.345Z"
+}

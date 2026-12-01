@@ -1,0 +1,32 @@
+{
+  "id": "2389dcac-1329-478c-a807-4a7fe5e7afe0",
+  "subject_id": "strategy",
+  "title": "风险管理流程",
+  "order": 2,
+  "description": "通过主观题梳理风险管理的基本流程。",
+  "questions": [
+    {
+      "id": "10c1a1d3-b51e-4bb6-82b2-847c4e1bbcc8",
+      "version": 1,
+      "subject_id": "strategy",
+      "chapter_id": "2389dcac-1329-478c-a807-4a7fe5e7afe0",
+      "type": "subjective",
+      "difficulty": 4,
+      "tags": ["风险管理"],
+      "stem": "请简述企业风险管理的基本流程，并说明在风险评估阶段需要同时考虑哪些两个维度。",
+      "term_ids": ["e8224006-c791-4963-afbb-0eb7b4e9b815"],
+      "source": {
+        "kind": "original_example",
+        "label": "原创示例题（非官方真题）"
+      },
+      "assets": [],
+      "max_score": 6,
+      "reference_answer": "企业风险管理的基本流程通常包括风险识别、风险评估、风险应对、控制活动、信息与沟通以及监督评价。企业需要先识别已经发生或可能发生的关键风险，再进行分析和评价，确定风险优先级，并选择规避、降低、转移或接受等应对策略，同时通过控制活动和持续监控保证措施落地。风险评估阶段需要同时考虑风险发生的可能性和影响程度两个维度，通常用风险矩阵等方式综合判断风险等级，并把管理资源优先投入到高可能且高影响的风险上。",
+      "rubric": [
+        { "id": "r1", "description": "正确列出风险管理的基本流程", "score": 2 },
+        { "id": "r2", "description": "正确说明风险应对与控制活动的关系", "score": 2 },
+        { "id": "r3", "description": "正确说明风险评估的两个维度", "score": 2 }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,38 @@
+{
+  "id": "taxation",
+  "name": "税法",
+  "english_name": "Taxation",
+  "description": "覆盖增值税与企业所得税基础规则的原创示例内容。",
+  "chapter_ids": [
+    "971e79a1-d514-44f5-b4fd-8adabba3941a",
+    "2e8bac0e-fd34-4c3a-92b6-957a858a14fd"
+  ],
+  "terms": [
+    {
+      "id": "f56463f2-2f3a-47cf-a629-b6b7cea9b23c",
+      "zh": "增值税",
+      "en": "Value-added Tax",
+      "abbr": "VAT",
+      "note": "以商品和服务在流转过程中产生的增值额为征税对象的一种流转税。"
+    },
+    {
+      "id": "05b3dd0f-72cb-4cf3-9ef3-15cf9b88c432",
+      "zh": "企业所得税",
+      "en": "Corporate Income Tax",
+      "abbr": "CIT",
+      "note": "对企业的应纳税所得额征收的一种所得税。"
+    },
+    {
+      "id": "509ac8c9-b56b-43b8-8bb3-9659eb7ee80a",
+      "zh": "进项税额",
+      "en": "Input VAT",
+      "note": "纳税人购进货物、劳务、服务等支付或负担的增值税额。"
+    },
+    {
+      "id": "38b5f963-3dfc-4d5e-b5ca-fa11ba517023",
+      "zh": "销项税额",
+      "en": "Output VAT",
+      "note": "纳税人发生应税销售行为，按照销售额和适用税率计算并向购买方收取的增值税额。"
+    }
+  ]
+}
