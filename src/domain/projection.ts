@@ -1,4 +1,4 @@
-import { canonicalJson, compareCodeUnits } from './canonical'
+import { canonicalJson, compareCodeUnits, hashableEvent } from './canonical'
 import {
   StudyEventSchema,
 } from './events'
@@ -63,10 +63,10 @@ export function projectEvents(input: readonly StudyEvent[]): Projection {
   const conflicting = new Set<string>()
   for (const item of parsed) {
     if (!item.result.success) continue
-    const canonical = canonicalJson(item.result.data)
+    const canonical = canonicalJson(hashableEvent(item.result.data))
     const previous = byId.get(item.event.event_id)
     if (previous && previous.canonical !== canonical) conflicting.add(item.event.event_id)
-    else byId.set(item.event.event_id, { event: item.result.data, canonical })
+    else if (!previous || canonicalJson(item.result.data) < canonicalJson(previous.event)) byId.set(item.event.event_id, { event: item.result.data, canonical })
   }
   const conflictingEventIds = [...conflicting].sort(compareCodeUnits)
   const validEvents = [...byId.values()].filter((item) => !conflicting.has(item.event.event_id)).map((item) => item.event).sort(compareBusinessOrder)

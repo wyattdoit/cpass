@@ -19,6 +19,18 @@ describe('event invariant counterexamples', () => {
     expect(duplicate.effectiveAttempts).toHaveLength(1)
   })
 
+  it('deduplicates local/server copies using only hashable content', () => {
+    const local = submitted()
+    const server = { ...structuredClone(local), event_hash: 'f'.repeat(64), server_at: '2026-12-01 08:00:00.123456+00' }
+    expect(projectEvents([local, server])).toEqual(projectEvents([server, local]))
+    for (const events of [[local, server], [server, local]]) {
+      const projection = projectEvents(events)
+      expect(projection.conflictingEventIds).toEqual([])
+      expect(projection.validEvents).toHaveLength(1)
+      expect(projection.effectiveAttempts).toHaveLength(1)
+    }
+  })
+
   it('requires session mode metadata and valid exam references', () => {
     for (const event of [checkpoint(), finalized()]) {
       expect(StudyEventSchema.safeParse({ ...event, payload: { ...event.payload, mode: undefined } }).success).toBe(false)
