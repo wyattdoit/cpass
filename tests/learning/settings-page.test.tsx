@@ -10,7 +10,7 @@ import { LearningContext } from '@/features/learning/learning-context.ts'
 import { SettingsPage } from '@/features/settings/settings-page.tsx'
 import { createLearningValue } from './page-test-utils.ts'
 
-function renderSettings() {
+function renderSettings(sync: AuthContextValue['sync'] = null) {
   const store = {
     identity: vi.fn(async () => ({ device_id: 'device-test' })),
     listOutbox: vi.fn(async () => []),
@@ -20,7 +20,7 @@ function renderSettings() {
   const logout = vi.fn()
   const auth: AuthContextValue = {
     status: 'authenticated', userId: 'user-test', offline: false, error: null,
-    store, sync: null, login: vi.fn(), logout, retry: vi.fn(),
+    store, sync, login: vi.fn(), logout, retry: vi.fn(),
   }
   render(
     <AuthContext.Provider value={auth}>
@@ -32,12 +32,29 @@ function renderSettings() {
 
 describe('设置页面', () => {
 
+  it.each([
+    ['needs_attention', 0, '存在冲突'],
+    ['synced', 2, '仍有 2 条记录待同步'],
+  ] as const)('手动同步返回 %s / %i 时给出实际结果', async (status, pending, expected) => {
+    const snapshot = { status, pending, error: status === 'needs_attention' ? '存在冲突' : null }
+    const sync = {
+      snapshot: () => snapshot,
+      subscribe: () => () => {},
+      syncNow: vi.fn(async () => {}),
+    } as unknown as NonNullable<AuthContextValue['sync']>
+    renderSettings(sync)
+    await userEvent.click(screen.getByRole('button', { name: '立即同步' }))
+    await waitFor(() => expect(sync.syncNow).toHaveBeenCalledWith('manual'))
+    await waitFor(() => expect(screen.getAllByText(expected).length).toBe(status === 'needs_attention' ? 2 : 1))
+    expect(screen.queryByText('同步已完成')).not.toBeInTheDocument()
+  })
+
   it('退出账号先说明数据保留策略，并允许取消', async () => {
     const user = userEvent.setup()
     const confirm = vi.spyOn(globalThis, 'confirm').mockReturnValue(false)
     const { logout } = renderSettings()
 
-    await user.click(screen.getByRole('button', { name: '退出并保留数据' }))
+    await user.click(screen.getByRole('button', { name: '退出此设备' }))
     const dialog = await screen.findByRole('dialog', { name: '退出学习账号' })
     expect(dialog).toHaveTextContent('保留本机学习数据')
     expect(confirm).not.toHaveBeenCalled()
@@ -45,7 +62,7 @@ describe('设置页面', () => {
 
     await user.click(within(dialog).getByRole('button', { name: '取消' }))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: '退出并保留数据' }))
+    await user.click(screen.getByRole('button', { name: '退出此设备' }))
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: '确认退出' }))
     await waitFor(() => expect(logout).toHaveBeenCalledOnce())
   })

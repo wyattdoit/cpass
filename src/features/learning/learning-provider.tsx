@@ -1,3 +1,4 @@
+import { liveQuery } from 'dexie'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 
@@ -83,12 +84,21 @@ export function LearningProvider({ children, store, storeLoading = false, storeE
 
   useEffect(() => {
     if (storeLoading) return
-    const timeout = globalThis.setTimeout(() => { void refreshData() }, 0)
-    const unsubscribe = store?.onNewEvents(() => { void refreshData() })
-    return () => {
-      globalThis.clearTimeout(timeout)
-      unsubscribe?.()
+    if (!store || store.db.readOnly) {
+      const timeout = globalThis.setTimeout(() => { void refreshData() }, 0)
+      return () => globalThis.clearTimeout(timeout)
     }
+    // Observe committed changes from local writes, downloads and other tabs.
+    const subscription = liveQuery(() => Promise.all([
+      store.db.events.count(),
+      store.db.import_runs.where('[owner_user_id+status]').anyOf(
+        [store.ownerUserId, 'running'], [store.ownerUserId, 'interrupted'],
+      ).count(),
+    ])).subscribe({
+      next: () => { void refreshData() },
+      error: (cause: unknown) => { setError(message(cause)); setDataLoading(false) },
+    })
+    return () => { subscription.unsubscribe() }
   }, [refreshData, store, storeLoading])
 
   const loadBank = useCallback(async (): Promise<Bank> => {

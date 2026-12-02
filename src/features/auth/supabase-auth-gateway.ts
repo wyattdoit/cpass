@@ -24,7 +24,7 @@ export class SupabaseAuthGateway implements AuthGateway {
   }
 
   async signOut(): Promise<void> {
-    const { error } = await this.client.auth.signOut()
+    const { error } = await this.client.auth.signOut({ scope: 'local' })
     if (error) throw error
   }
 }

@@ -55,7 +55,6 @@ interface PreparedAppend {
   accepted: StudyEvent[]
   conflicts: StudyEvent[]
   duplicateCount: number
-  existingEvents: StudyEvent[]
   projection: Projection
   revision: number
   generation: number
@@ -258,7 +257,6 @@ export class LocalEventStore {
         accepted: unique,
         conflicts: [],
         duplicateCount: 0,
-        existingEvents: [],
         projection: precomputed.projection,
         revision: reconcile.revision,
         generation: projectionRecord?.generation ?? reconcile.generation,
@@ -266,12 +264,12 @@ export class LocalEventStore {
       }
     }
     const [records, reconcileRecord, projectionRecord] = await Promise.all([
-      this.db.events.toArray(),
+      this.db.events.bulkGet(parsed.map((event) => event.event_id)),
       this.db.meta.get(reconcileKey),
       this.db.projections.get('current'),
     ])
     const reconcile = reconcileRecord?.value.kind === 'reconcile' ? reconcileRecord.value : defaultReconcile()
-    const byId = new Map(records.map((record) => [record.event_id, record.event]))
+    const byId = new Map(records.filter((record) => record !== undefined).map((record) => [record.event_id, record.event]))
     const uniqueById = new Map<string, StudyEvent>()
     const conflicts = new Map<string, StudyEvent>()
     let duplicateCount = 0
@@ -285,19 +283,23 @@ export class LocalEventStore {
       uniqueById.set(event.event_id, event)
     }
     const unique = [...uniqueById.values()].filter((event) => !conflicts.has(event.event_id)).sort(compareBusinessOrder)
-    const existingEvents = records.map((record) => record.event)
-    const projection = await projectEvents([...existingEvents, ...unique])
+    let projection = projectionRecord?.value
+    let eventCount = projectionRecord?.event_count ?? 0
+    if (unique.length || !projection || projectionRecord?.revision !== reconcile.revision) {
+      const history = (await this.db.events.toArray()).map((record) => record.event)
+      projection = await projectEvents([...history, ...unique])
+      eventCount = history.length + unique.length
+    }
     if (projection.conflictingEventIds.length > 0) throw new Error(`Existing event conflicts prevent projection: ${projection.conflictingEventIds.join(', ')}`)
     return {
       unique,
       accepted: parsed.filter((event) => !conflicts.has(event.event_id)),
       conflicts: [...conflicts.values()],
       duplicateCount,
-      existingEvents,
       projection,
       revision: reconcile.revision,
       generation: projectionRecord?.generation ?? reconcile.generation,
-      eventCount: existingEvents.length + unique.length,
+      eventCount,
     }
   }
 
@@ -798,6 +800,16 @@ export class LocalEventStore {
 
   async activeImport(): Promise<ImportRunRecord | null> {
     return await this.db.import_runs.where('[owner_user_id+status]').anyOf([this.ownerUserId, 'running'], [this.ownerUserId, 'interrupted']).first() ?? null
+  }
+
+  async clearLocalData(exportedIds?: ReadonlySet<string>): Promise<void> {
+    this.db.assertWritable()
+    await this.withLock(async () => {
+      const pending = await this.db.outbox.where('owner_user_id').equals(this.ownerUserId).primaryKeys()
+      const missing = pending.filter((id) => !exportedIds?.has(id))
+      if (missing.length > 0) throw new Error(`仍有 ${missing.length} 条待同步记录未备份，请先同步或重新导出备份。`)
+      await this.db.delete()
+    })
   }
 
   async close(): Promise<void> {

@@ -129,7 +129,8 @@ export class AuthController {
   private async performInitialize(generation: number): Promise<void> {
     this.assertCurrent(generation)
     this.ensureChannel()
-    this.update({ status: 'loading', error: null })
+    const reconnecting = this.state.status === 'authenticated' && this.state.offline
+    if (!reconnecting) this.update({ status: 'loading', error: null })
     const params = new URLSearchParams(window.location.search)
     const oauthError = params.get('error')
     const codes = params.getAll('code')
@@ -173,6 +174,8 @@ export class AuthController {
       const user = await this.gateway.getUser()
       this.assertCurrent(generation)
       if (!user) {
+        if (this.store) await this.store.lockAccount()
+        this.assertCurrent(generation)
         this.rememberSignedOut()
         this.update({ status: 'signed_out', userId: null, offline: false })
         return
@@ -191,8 +194,9 @@ export class AuthController {
     } catch (error) {
       if (stale(error)) return
       if (!this.disposed && generation !== this.generation) return
-      if (networkFailure(error)) await this.restoreOffline(generation)
-      else this.update({ status: 'error', error: `无法验证账号，请重试：${message(error)}` })
+      if (networkFailure(error)) {
+        if (!reconnecting) await this.restoreOffline(generation)
+      } else this.update({ status: 'error', error: `无法验证账号，请重试：${message(error)}` })
     }
   }
 

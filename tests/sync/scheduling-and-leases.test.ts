@@ -30,8 +30,11 @@ describe('event-driven scheduling and leases', () => {
     expect(batches.map((batch) => batch.map((item) => item.event_id))).toEqual([[event.event_id]])
     await store.appendEvents([event])
     expect(batches).toHaveLength(1)
+    const fullScan = vi.spyOn(store.db.events, 'toArray')
     await store.commitRemotePage([{ ...event, server_at: at(2) }], { server_at: at(2), event_id: event.event_id, generation: 0 })
     expect(batches).toHaveLength(1)
+    expect(fullScan).not.toHaveBeenCalled()
+    expect(await store.db.receipts.get(event.event_id)).toBeDefined()
   })
 
   it('debounces appended events for two seconds and forwards urgent attempts immediately', async () => {
@@ -79,6 +82,23 @@ describe('event-driven scheduling and leases', () => {
     await vi.advanceTimersByTimeAsync(1)
     await vi.waitFor(() => expect(gateway.rows.has(second.event_id)).toBe(true))
     await engine.stop()
+  })
+
+  it('uploads a recent checkpoint when the user presses sync', async () => {
+    const store = await openStore()
+    const gateway = new FakeEventGateway(store.ownerUserId)
+    const engine = new SyncEngine({ store, gateway, autoReconcile: false })
+    try {
+      await store.appendEvents([await hashedCheckpoint(id(209), at(1))])
+      await engine.syncNow()
+      const latest = await hashedCheckpoint(id(210), at(2))
+      await store.appendEvents([latest])
+      await engine.syncNow('manual')
+      expect(gateway.rows.has(latest.event_id)).toBe(true)
+      expect(engine.snapshot().pending).toBe(0)
+    } finally {
+      await engine.stop()
+    }
   })
 
   it('renews leases throughout a long upload and acknowledges only after read-back', async () => {
@@ -153,7 +173,7 @@ describe('event-driven scheduling and leases', () => {
       if (pulls === 1) await gate
       activePulls -= 1
     }
-    const inFlight = engine.syncNow('manual')
+    const inFlight = engine.syncNow('interval')
     await vi.waitFor(() => expect(gateway.pageCalls).toHaveLength(1))
     await vi.advanceTimersByTimeAsync(15_000)
     await flushIndexedDb()

@@ -6,7 +6,7 @@ import { App } from '@/app/App'
 import { AppProviders } from '@/app/providers'
 import { PwaContext } from '@/app/pwa-context.ts'
 import { LocalEventStore } from '@/data/local/event-store.ts'
-import type { Projection } from '@/domain/projection.ts'
+import { openStore } from './local/helpers.ts'
 
 function renderApp(route = '/', app = <App />) {
   window.history.replaceState(null, '', `#${route}`)
@@ -30,15 +30,9 @@ describe('应用壳', () => {
 
   it('未登录时也能确认应用更新', async () => {
     const updateServiceWorker = vi.fn(async () => {})
-    const store = {
-      localOnly: true,
-      getAllEvents: vi.fn(async () => []),
-      getProjection: vi.fn(async () => ({ sessions: {} }) as Projection),
-      listOutbox: vi.fn(async () => []),
-      onNewEvents: vi.fn(() => () => {}),
-      close: vi.fn(async () => {}),
-    }
-    vi.spyOn(LocalEventStore, 'open').mockResolvedValue(store as unknown as LocalEventStore)
+    const store = await openStore({ localOnly: true })
+    vi.spyOn(store, 'getProjection')
+    vi.spyOn(LocalEventStore, 'open').mockResolvedValue(store)
     await act(async () => {
       renderApp('/', (
         <PwaContext.Provider value={{ needed: true, setNeeded: vi.fn(), updateServiceWorker }}>

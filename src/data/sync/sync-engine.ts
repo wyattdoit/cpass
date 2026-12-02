@@ -52,6 +52,7 @@ const urgentTypes = new Set(['attempt.submitted', 'attempt.self_graded', 'sessio
 
 function mergePendingReason(current: SyncTrigger | null, next: SyncTrigger): SyncTrigger {
   if (current === 'reconcile' || next === 'reconcile') return 'reconcile'
+  if (current === 'manual' || next === 'manual') return 'manual'
   if (current === 'urgent' || next === 'urgent') return 'urgent'
   return next
 }
@@ -266,7 +267,7 @@ export class SyncEngine {
   }
 
   private async pushAll(reason: SyncTrigger, epoch: number, signal: AbortSignal): Promise<void> {
-    const bypassThrottle = reason === 'urgent' || reason === 'reconcile'
+    const bypassThrottle = reason === 'manual' || reason === 'urgent' || reason === 'reconcile'
     while (true) {
       this.assertActive(epoch)
       const outbox = await this.store.listOutbox()

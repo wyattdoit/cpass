@@ -284,17 +284,9 @@ export class BackupService {
     }
   }
 
-  async clearLocalData(options: { confirmed: boolean; synchronizedOrExported: boolean }): Promise<void> {
-    this.store.db.assertWritable()
-    // Destructive cleanup remains available after logout only through this
-    // explicitly confirmed path; ordinary Outbox reads stay locked.
-    const outbox = await this.store.db.outbox.where('owner_user_id').equals(this.store.ownerUserId).toArray()
-    if (outbox.length > 0 && !options.synchronizedOrExported) {
-      throw new Error(`${outbox.length} events are not synchronized. Synchronize or export a backup before clearing local data.`)
-    }
+  async clearLocalData(options: { confirmed: boolean; exportedIds?: ReadonlySet<string> }): Promise<void> {
     if (!options.confirmed) throw new Error('Clearing local data requires a second explicit confirmation')
-    await this.store.db.close()
-    await this.store.db.delete()
+    await this.store.clearLocalData(options.exportedIds)
   }
 
   async logout(): Promise<void> {

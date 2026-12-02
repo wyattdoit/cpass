@@ -175,7 +175,7 @@ describe('resilient synchronization', () => {
     await engine.syncNow()
     const second = await event(71)
     await store.appendEvents([second])
-    await engine.syncNow()
+    await engine.syncNow('interval')
     expect(gateway.rows.has(second.event_id)).toBe(false)
     now = new Date(now.getTime() + 15_001)
     await engine.syncNow()

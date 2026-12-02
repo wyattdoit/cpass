@@ -51,8 +51,16 @@ export function AuthProvider({ children, gateway: suppliedGateway, eventGateway:
     if (pending) clearTimeout(pending)
     pendingDispose.delete(controller)
     const unsubscribe = controller.subscribe(setObserved)
+    const reconnect = () => {
+      const snapshot = controller.snapshot()
+      if (snapshot.status === 'authenticated' && snapshot.offline && navigator.onLine) void controller.retry()
+    }
+    window.addEventListener('online', reconnect)
+    window.addEventListener('focus', reconnect)
     void controller.initialize()
     return () => {
+      window.removeEventListener('online', reconnect)
+      window.removeEventListener('focus', reconnect)
       unsubscribe()
       pendingDispose.set(controller, setTimeout(() => {
         pendingDispose.delete(controller)

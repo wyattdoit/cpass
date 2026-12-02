@@ -64,5 +64,6 @@ function LiveSyncStatus({ sync }: { sync: SyncEngine }) {
   const getSnapshot = useCallback(() => sync.snapshot(), [sync])
   const snapshot = useSyncExternalStore(subscribe, getSnapshot)
   const labels = { synced: '已同步', syncing: '同步中', offline: '离线待同步', needs_attention: '同步需要处理' }
-  return <span role="status">{labels[snapshot.status]} · 待同步 {snapshot.pending}</span>
+  const label = snapshot.status === 'synced' && snapshot.pending > 0 ? '等待上传' : labels[snapshot.status]
+  return <span role="status">{label} · 待同步 {snapshot.pending}</span>
 }

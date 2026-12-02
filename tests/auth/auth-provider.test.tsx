@@ -19,7 +19,9 @@ import { AuthGate } from '@/features/auth/auth-components.tsx'
 import { AuthProvider } from '@/features/auth/auth-provider.tsx'
 import type { AuthGateway } from '@/features/auth/auth-controller.ts'
 import { ids } from '../domain/fixtures.ts'
-import { hashedCheckpoint } from '../local/helpers.ts'
+import { FakeEventGateway } from '../sync/helpers.ts'
+import { AuthController } from '@/features/auth/auth-controller.ts'
+import { hashedCheckpoint, openStore } from '../local/helpers.ts'
 
 const auth: AuthGateway = {
   getUser: async () => ({ id: ids.user }),
@@ -77,6 +79,49 @@ describe('AuthProvider lifecycle', () => {
 
     expect(await screen.findByRole('button', { name: '使用 GitHub 登录' })).toBeEnabled()
     expect(screen.queryByText('学习内容')).not.toBeInTheDocument()
+  })
+
+  it('uploads an offline session on reconnect and shows progress from the other device in the open dashboard', async () => {
+    const seed = new AuthController({ gateway: auth })
+    await seed.initialize()
+    await seed.dispose()
+    let online = false
+    const offlineAuth = { ...auth, getUser: async () => {
+      if (!online) throw new Error('offline')
+      return auth.getUser()
+    } }
+    const gateway = new FakeEventGateway(ids.user)
+    let current!: AuthContextValue
+    const view = render(
+      <AppConfigContext.Provider value={{ isSupabaseConfigured: true }}>
+        <PwaProvider><AuthProvider gateway={offlineAuth} eventGateway={gateway}>
+          <Probe onValue={(value) => { current = value }} />
+          <MemoryRouter initialEntries={['/study']}><App /></MemoryRouter>
+        </AuthProvider></PwaProvider>
+      </AppConfigContext.Provider>,
+    )
+    await waitFor(() => expect(current.offline).toBe(true))
+    const local = await hashedCheckpoint(crypto.randomUUID(), '2026-12-01T00:00:00.000Z', crypto.randomUUID())
+    await act(async () => { await current.store!.appendEvents([local]) })
+    online = true
+    act(() => { window.dispatchEvent(new Event('online')) })
+    await waitFor(() => expect(gateway.rows.has(local.event_id)).toBe(true))
+    const other = await openStore()
+    const otherEngine = new SyncEngine({ store: other, gateway })
+    try {
+      await otherEngine.syncNow()
+      expect(await other.db.events.get(local.event_id)).toBeDefined()
+      const remote = await hashedCheckpoint(crypto.randomUUID(), '2026-12-01T00:01:00.000Z', crypto.randomUUID())
+      await other.appendEvents([remote])
+      await otherEngine.syncNow()
+      await act(async () => { await current.sync!.syncNow() })
+      await waitFor(() => expect(screen.getAllByRole('link', { name: '继续' }).some(
+        (link) => link.getAttribute('href') === `/session/${remote.aggregate_id}`,
+      )).toBe(true))
+    } finally {
+      view.unmount()
+      await otherEngine.stop()
+    }
   })
 
   it('opens the learning workspace and sync settings after sign-in', async () => {
