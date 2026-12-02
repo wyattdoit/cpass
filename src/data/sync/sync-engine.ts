@@ -14,12 +14,12 @@ export type SyncStatus = 'synced' | 'syncing' | 'offline' | 'needs_attention'
 export type SyncTrigger = 'start' | 'new_events' | 'urgent' | 'focus' | 'online' | 'interval' | 'manual' | 'reconcile'
 
 export interface SyncSnapshot {
-  status: SyncStatus
-  pending: number
-  error: string | null
-  consecutiveFailures: number
-  lastSyncedAt: string | null
-  nextRetryAt: string | null
+  readonly status: SyncStatus
+  readonly pending: number
+  readonly error: string | null
+  readonly consecutiveFailures: number
+  readonly lastSyncedAt: string | null
+  readonly nextRetryAt: string | null
 }
 
 export interface SyncEngineOptions {
@@ -119,7 +119,7 @@ export class SyncEngine {
   private throttleDueAt: number | null = null
   private intervalTimer: ReturnType<typeof setInterval> | null = null
   private runHadAttention = false
-  private state: SyncSnapshot = { status: 'synced', pending: 0, error: null, consecutiveFailures: 0, lastSyncedAt: null, nextRetryAt: null }
+  private state: SyncSnapshot = Object.freeze({ status: 'synced', pending: 0, error: null, consecutiveFailures: 0, lastSyncedAt: null, nextRetryAt: null })
   private readonly onFocus = () => { void this.syncNow('focus').catch(() => {}) }
   private readonly onOnline = () => { void this.syncNow('online').catch(() => {}) }
 
@@ -137,7 +137,8 @@ export class SyncEngine {
   }
 
   snapshot(): SyncSnapshot {
-    return { ...this.state }
+    // React compares snapshots by reference between updates.
+    return this.state
   }
 
   subscribe(listener: (snapshot: SyncSnapshot) => void): () => void {
@@ -467,7 +468,7 @@ export class SyncEngine {
   }
 
   private update(patch: Partial<SyncSnapshot>): void {
-    this.state = { ...this.state, ...patch }
+    this.state = Object.freeze({ ...this.state, ...patch })
     const snapshot = this.snapshot()
     for (const listener of this.listeners) listener(snapshot)
   }
