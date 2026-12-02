@@ -7,6 +7,7 @@ import { Card } from '@/components/ui/Card.tsx'
 import { Empty } from '@/components/ui/Empty.tsx'
 import { Loading } from '@/components/ui/Loading.tsx'
 import { MarkdownContent } from '@/components/markdown/markdown-content.tsx'
+import type { QuestionVersionRecord } from '@/domain/content.ts'
 import { useLearning } from '@/features/learning/learning-context.ts'
 import { useCurrentBank } from '@/features/learning/use-current-bank.ts'
 import { formatPercent, sessionDefinitions } from '@/features/learning/question-utils.ts'
@@ -37,11 +38,17 @@ export function ReviewPage() {
     : Object.entries(projection?.favorites ?? {}).filter(([, value]) => value).map(([id]) => id)
   const records = bank.questions.filter((record) => ids.includes(record.question.id))
 
-  const practice = async (record: (typeof bank.questions)[number]) => {
+  const batchSubject = records[0]?.question.subject_id
+  const batchRecords = records.filter((record) => record.question.subject_id === batchSubject).slice(0, 20)
+  const batchSubjectName = bank.subjects.find((subject) => subject.id === batchSubject)?.name
+
+  const practiceRecords = async (selectedRecords: readonly QuestionVersionRecord[]) => {
+    const subjectId = selectedRecords[0]?.question.subject_id
+    if (!subjectId || selectedRecords.length === 0) return
     setError(null)
     setStarting(true)
     try {
-      const sessionId = await createSession({ mode: 'practice', bank_release: bank.release, subject_id: record.question.subject_id, questions: sessionDefinitions([record]) })
+      const sessionId = await createSession({ mode: 'practice', bank_release: bank.release, subject_id: subjectId, questions: sessionDefinitions(selectedRecords) })
       navigate(`/session/${sessionId}`)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause))
@@ -50,11 +57,19 @@ export function ReviewPage() {
     }
   }
 
+  const practice = (record: QuestionVersionRecord) => practiceRecords([record])
+
   return (
     <div className="grid gap-6">
       <div><h1 className="text-3xl font-bold text-violet-950">复盘</h1><p className="mt-2 text-slate-600">错题、收藏、待自评和历史记录共用同一份有效事件投影。</p></div>
       <div role="group" aria-label="复盘类型" className="flex flex-wrap gap-2">{tabs.map((tab) => <Button key={tab.id} aria-pressed={selected === tab.id} variant={selected === tab.id ? 'primary' : 'secondary'} onClick={() => setParameters({ type: tab.id })}>{tab.label}{tab.id === 'pending' ? ` ${pendingAttempts.length}` : ''}</Button>)}</div>
       {error && <p role="alert" className="text-red-700">{error}</p>}
+      {(selected === 'wrong' || selected === 'favorites') && records.length > 1 && (
+        <Card className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm text-slate-600">每次练习同一科目，最多 20 题。本次为{batchSubjectName} {batchRecords.length} 题。</p>
+          <Button aria-busy={starting} disabled={starting} onClick={() => void practiceRecords(batchRecords)}>{starting ? '正在创建…' : selected === 'wrong' ? '批量重练错题' : '批量练习收藏'}</Button>
+        </Card>
+      )}
       {(selected === 'wrong' || selected === 'favorites') && (records.length === 0 ? <Empty title={selected === 'wrong' ? '暂无错题' : '暂无收藏'} description={selected === 'wrong' ? '当前没有未掌握题目。' : '在题库或答题页收藏题目后会显示在这里。'} /> : records.map((record) => (
         <Card key={record.question.id}>
           <div className="flex flex-wrap gap-2"><Badge variant="info">{bank.subjects.find((item) => item.id === record.question.subject_id)?.name}</Badge><Badge>{projection?.questions[record.question.id]?.mastery === 'mastered' ? '已掌握' : '未掌握'}</Badge></div>

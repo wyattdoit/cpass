@@ -14,7 +14,9 @@ import { useLearning } from '@/features/learning/learning-context.ts'
 import { useCurrentBank } from '@/features/learning/use-current-bank.ts'
 import { QUESTION_TYPE_LABELS, sessionDefinitions, shuffled } from '@/features/learning/question-utils.ts'
 
-type Status = 'all' | 'unseen' | 'incorrect' | 'correct' | 'pending' | 'favorite'
+const STATUSES = ['all', 'unseen', 'incorrect', 'correct', 'pending', 'favorite'] as const
+
+type Status = (typeof STATUSES)[number]
 
 export function BankPage() {
   const { bank, loading, error: loadError } = useCurrentBank()
@@ -22,11 +24,13 @@ export function BankPage() {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const initialSubject = searchParams.get('subject')
+  const requestedStatus = searchParams.get('status')
+  const initialStatus = STATUSES.find((item) => item === requestedStatus) ?? 'all'
   const [subject, setSubject] = useState<SubjectId | 'all'>(initialSubject === 'all' ? 'all' : SUBJECT_IDS.find((id) => id === initialSubject) ?? 'accounting')
   const [chapter, setChapter] = useState('all')
   const [type, setType] = useState<QuestionType | 'all'>('all')
   const [difficulty, setDifficulty] = useState('all')
-  const [status, setStatus] = useState<Status>('all')
+  const [status, setStatus] = useState<Status>(initialStatus)
   const [source, setSource] = useState('all')
   const [keyword, setKeyword] = useState('')
   const [count, setCount] = useState(10)

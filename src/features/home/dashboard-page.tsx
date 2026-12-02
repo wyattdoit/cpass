@@ -1,4 +1,5 @@
-import { Link } from 'react-router-dom'
+import { useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
 
 import { Badge } from '@/components/ui/Badge.tsx'
 import { Button } from '@/components/ui/Button.tsx'
@@ -7,17 +8,24 @@ import { Progress } from '@/components/ui/Progress.tsx'
 import { planDay } from '@/domain/planner.ts'
 import { useLearning } from '@/features/learning/learning-context.ts'
 import { useStatistics } from '@/features/learning/use-statistics.ts'
-import { formatDuration, formatPercent, latestPlan, today } from '@/features/learning/question-utils.ts'
+import { formatDuration, formatPercent, latestPlan, recordForQuestion, sessionDefinitions, today } from '@/features/learning/question-utils.ts'
 
 export function DashboardPage() {
-  const { manifest, projection, contentLoading } = useLearning()
+  const { manifest, projection, contentLoading, loadBank, createSession } = useLearning()
   const statistics = useStatistics()
+  const navigate = useNavigate()
+  const [starting, setStarting] = useState(false)
+  const [startError, setStartError] = useState<string | null>(null)
   const date = today()
   const plan = latestPlan(projection)
   const currentIds = manifest?.questions.filter((question) => !plan || plan.subject_ids.includes(question.subject_id)).map((question) => question.id) ?? []
   const attempted = projection?.effectiveAttempts.map((attempt) => attempt.aggregate_id) ?? []
   const unmastered = Object.entries(projection?.questions ?? {}).filter(([, value]) => value.mastery === 'unmastered').map(([id]) => id)
   const dayPlan = plan && projection ? planDay({ plan, currentQuestionIds: currentIds, attemptedQuestionIds: attempted, unmasteredQuestionIds: unmastered, projection, today: date }) : null
+  const dailyIds = [...(dayPlan?.new_question_ids ?? []), ...(dayPlan?.review_question_ids ?? [])]
+  const dailyQuestions = manifest?.questions.filter((question) => dailyIds.includes(question.id)) ?? []
+  const nextSubject = dailyQuestions[0]?.subject_id
+  const nextBatchIds = dailyQuestions.filter((question) => question.subject_id === nextSubject).map((question) => question.id)
   const activeSessions = Object.values(projection?.sessions ?? {}).filter((session) => session.status === 'active' && session.checkpoint).sort((a, b) => (b.checkpoint?.checkpoint_client_at ?? '').localeCompare(a.checkpoint?.checkpoint_client_at ?? ''))
   const recentSessions = Object.values(projection?.sessions ?? {}).filter((session) => session.status === 'finalized' && session.final).sort((a, b) => (b.final?.final_at ?? '').localeCompare(a.final?.final_at ?? '')).slice(0, 5)
   const coveredIds = new Set(statistics?.stats.current_covered_question_ids)
@@ -27,6 +35,31 @@ export function DashboardPage() {
     ['待考试', dayPlan?.exams.length ?? 0],
     ['待自评', statistics?.stats.pending_self_grading_attempts ?? 0],
   ] as const
+  const startDailyPlan = async () => {
+    if (!nextSubject || nextBatchIds.length === 0) return
+    setStarting(true)
+    setStartError(null)
+    try {
+      const bank = await loadBank()
+      const records = nextBatchIds.map((id) => {
+        const record = recordForQuestion(bank, id)
+        if (!record) throw new Error(`当前题库缺少题目 ${id}`)
+        return record
+      })
+      const sessionId = await createSession({
+        mode: 'practice',
+        bank_release: bank.release,
+        subject_id: nextSubject,
+        questions: sessionDefinitions(records),
+      })
+      navigate(`/session/${sessionId}`)
+    } catch (cause) {
+      setStartError(cause instanceof Error ? cause.message : String(cause))
+    } finally {
+      setStarting(false)
+    }
+  }
+
   const summary = [
     { label: '答题时长', value: formatDuration(statistics?.stats.duration_ms ?? 0) },
     {
@@ -52,11 +85,18 @@ export function DashboardPage() {
             {activeSessions[0] && (
               <Button asChild><Link to={`/session/${activeSessions[0].session_id}`}>继续上次学习</Link></Button>
             )}
-            <Button asChild variant={activeSessions.length > 0 ? 'secondary' : 'primary'}>
-              <Link to="/bank">开始新练习</Link>
+            {nextBatchIds.length > 0 && (
+              <Button variant={activeSessions.length > 0 ? 'secondary' : 'primary'} aria-busy={starting} disabled={starting} onClick={() => void startDailyPlan()}>
+                {starting ? '正在组卷…' : `开始今日学习（${nextBatchIds.length} 题）`}
+              </Button>
+            )}
+            <Button asChild variant="secondary">
+              <Link to="/bank">自由选题</Link>
             </Button>
             {!plan && <Button asChild variant="ghost"><Link to="/plan">设置学习计划</Link></Button>}
           </div>
+          {nextBatchIds.length > 0 && <p className="mt-3 text-sm text-slate-600">今日任务按科目分场练习，完成本科后可继续下一科。</p>}
+          {startError && <p role="alert" className="mt-3 text-sm text-red-700">{startError}</p>}
         </div>
         <dl className="glass-stat grid grid-cols-4 divide-x divide-violet-100/70 rounded-xl py-3 text-center">
           {tasks.map(([label, value]) => (

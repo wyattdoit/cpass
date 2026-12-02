@@ -1,4 +1,7 @@
+import { Link } from 'react-router-dom'
+
 import { Badge } from '@/components/ui/Badge.tsx'
+import { Button } from '@/components/ui/Button.tsx'
 import { Card } from '@/components/ui/Card.tsx'
 import { Empty } from '@/components/ui/Empty.tsx'
 import { useLearning } from '@/features/learning/learning-context.ts'
@@ -29,7 +32,11 @@ export function StatsPage() {
         const correct = objective.filter((attempt) => attempt.payload.correct).length
         const covered = new Set(attempts.map((attempt) => attempt.aggregate_id)).size
         const mastered = ids.filter((id) => projection?.questions[id]?.mastery === 'mastered').length
-        return <Card key={subject.id} title={subject.name}><div className="flex flex-wrap gap-2"><Badge variant="info">覆盖 {covered} / {ids.length}</Badge><Badge>客观 {formatPercent(objective.length ? correct / objective.length : null)}</Badge><Badge variant="success">掌握 {mastered}</Badge></div></Card>
+        const hasWrong = ids.some((id) => projection?.questions[id]?.mastery === 'unmastered')
+        const hasUnseen = ids.some((id) => !projection?.questions[id])
+        const nextStatus = hasWrong ? 'incorrect' : hasUnseen ? 'unseen' : 'all'
+        const action = hasWrong ? '补练本科错题' : hasUnseen ? '继续本科新题' : '复习本科题目'
+        return <Card key={subject.id} title={subject.name}><div className="flex flex-wrap gap-2"><Badge variant="info">覆盖 {covered} / {ids.length}</Badge><Badge>客观 {formatPercent(objective.length ? correct / objective.length : null)}</Badge><Badge variant="success">掌握 {mastered}</Badge></div><Button asChild variant="secondary" className="mt-4"><Link to={`/bank?subject=${subject.id}&status=${nextStatus}`}>{action}</Link></Button></Card>
       })}</div></section>
     </div>
   )
