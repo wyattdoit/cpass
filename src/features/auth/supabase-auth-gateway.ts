@@ -1,3 +1,4 @@
+import { isAuthSessionMissingError } from '@supabase/supabase-js'
 import type { SupabaseClient } from '@supabase/supabase-js'
 
 import type { AuthGateway } from '@/features/auth/auth-controller.ts'
@@ -7,6 +8,7 @@ export class SupabaseAuthGateway implements AuthGateway {
 
   async getUser(): Promise<{ id: string } | null> {
     const { data, error } = await this.client.auth.getUser()
+    if (isAuthSessionMissingError(error)) return null
     if (error) throw error
     return data.user === null ? null : { id: data.user.id }
   }

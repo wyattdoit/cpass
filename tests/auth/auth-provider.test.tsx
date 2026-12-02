@@ -10,6 +10,7 @@ import { SyncEngine } from '@/data/sync/sync-engine.ts'
 import type { SyncEngineOptions } from '@/data/sync/sync-engine.ts'
 import { useAuth } from '@/features/auth/auth-context.ts'
 import type { AuthContextValue } from '@/features/auth/auth-context.ts'
+import { AuthGate } from '@/features/auth/auth-components.tsx'
 import { AuthProvider } from '@/features/auth/auth-provider.tsx'
 import type { AuthGateway } from '@/features/auth/auth-controller.ts'
 import { ids } from '../domain/fixtures.ts'
@@ -57,6 +58,23 @@ afterEach(() => {
 })
 
 describe('AuthProvider lifecycle', () => {
+  it('shows GitHub login when the configured Supabase client has no session', async () => {
+    render(
+      <AppConfigContext.Provider value={{
+        isSupabaseConfigured: true,
+        supabaseUrl: 'https://test-project.supabase.co',
+        supabasePublishableKey: 'sb_publishable_test',
+      }}>
+        <AuthProvider>
+          <AuthGate><p>学习内容</p></AuthGate>
+        </AuthProvider>
+      </AppConfigContext.Provider>,
+    )
+
+    expect(await screen.findByRole('button', { name: '使用 GitHub 登录' })).toBeEnabled()
+    expect(screen.queryByText('学习内容')).not.toBeInTheDocument()
+  })
+
   it('starts real sync, subscribes store events and stops on logout in StrictMode', async () => {
     const { factory, tracked } = trackedFactory()
     let current: AuthContextValue | null = null
