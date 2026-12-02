@@ -1,0 +1,71 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    uses: ./.github/workflows/verify.yml
+
+  migrate:
+    needs: verify
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+      MIGRATION_BACKUP_APPROVED: ${{ vars.MIGRATION_BACKUP_APPROVED }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Confirm this is still the latest main
+        run: |
+          git fetch origin main
+          test "${GITHUB_SHA}" = "$(git rev-parse origin/main)"
+      - name: Validate migration history
+        run: node scripts/check-migrations.mjs --base "${BASE_SHA}"
+        env:
+          BASE_SHA: ${{ github.event.before || 'HEAD~1' }}
+      - run: npx supabase link --project-ref "${SUPABASE_PROJECT_REF}"
+      - run: npx supabase db push
+
+  pages:
+    needs: [verify, migrate]
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Confirm this is still the latest main
+        run: |
+          git fetch origin main
+          test "${GITHUB_SHA}" = "$(git rev-parse origin/main)"
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+      - uses: actions/deploy-pages@v4

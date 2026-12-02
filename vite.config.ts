@@ -35,6 +35,24 @@ export default defineConfig({
         navigateFallback: 'index.html',
         runtimeCaching: [
           {
+            urlPattern: /\/content\/releases\/[a-f0-9]{64}\//,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'cpa-question-runtime-v1',
+              expiration: { maxEntries: 30 },
+              cacheableResponse: { statuses: [200] },
+            },
+          },
+          {
+            urlPattern: /\/content\/manifest\.json$/,
+            handler: 'NetworkFirst',
+            options: {
+              cacheName: 'cpa-question-manifest-v1',
+              networkTimeoutSeconds: 3,
+              cacheableResponse: { statuses: [200] },
+            },
+          },
+          {
             urlPattern: /^https:\/\/[^/]+\.supabase\.co\//,
             handler: 'NetworkOnly',
           },

@@ -17,7 +17,9 @@
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "validate:content": "node scripts/validate-content.mjs",
-    "db:test": "node scripts/test-database.mjs"
+    "db:test": "node scripts/test-database.mjs",
+    "smoke:dist": "node scripts/smoke-dist.mjs",
+    "check:migrations": "node scripts/check-migrations.mjs"
   },
   "overrides": {
     "glob": "^14.0.7",

@@ -1,6 +1,6 @@
 # CPA 学习空间
 
-面向中国注册会计师专业阶段六科的学习单页应用。当前已完成题库、核心领域、本地事件存储、Supabase 数据库及 Auth/同步实现；完整学习页面、离线下载和发布流水线仍未完成。准确边界见 [实施状态](docs/superpowers/plans/IMPLEMENTATION_STATUS.md)。
+面向中国注册会计师专业阶段六科的学习单页应用。题库、核心领域、本地事件存储、Auth/同步、完整学习页面、离线下载和发布流水线代码均已接通。真实线上服务和完整浏览器验收的准确边界见 [实施状态](docs/superpowers/plans/IMPLEMENTATION_STATUS.md)。
 
 ## 技术栈
 
@@ -40,7 +40,7 @@ VITE_SUPABASE_URL=
 VITE_SUPABASE_PUBLISHABLE_KEY=
 ```
 
-这两个值是会进入浏览器构建产物的**公开配置**，不是秘密。配置完整时 AuthProvider 可初始化 Supabase PKCE 客户端；配置缺失时不会创建伪会话。完整学习页面和真实 OAuth 上线验收仍未完成。
+这两个值是会进入浏览器构建产物的**公开配置**，不是秘密。配置完整时 AuthProvider 可初始化 Supabase PKCE 客户端；配置缺失时不会创建伪会话。学习页面已经实现，真实 GitHub OAuth 与线上 Supabase 仍需在生产环境验收。
 
 `secret`、`service_role`、数据库密码、访问令牌以及 OAuth Client Secret 均不得写入任何 `VITE_` 变量、前端源码或本仓库的示例环境文件。
 
@@ -57,7 +57,9 @@ VITE_SUPABASE_PUBLISHABLE_KEY=
 | `npm run test:watch` | 监听模式运行测试 |
 | `npm run test:e2e` | 构建生产产物，启动 Vite Preview 并使用 Chromium 验证 PWA、相对资源与路由 |
 | `npm run validate:content` | 调用 `scripts/validate-content.mjs`，由题库内容阶段提供 |
-| `npm run db:test` | 调用 `scripts/test-database.mjs`，由数据库阶段提供 |
+| `npm run db:test` | 使用真实本地 Supabase/Postgres 验证迁移、RLS、约束与并发配额 |
+| `npm run smoke:dist` | 检查 dist 相对资源、PWA、release 归档和 `.nojekyll` |
+| `npm run check:migrations` | 检查历史迁移不可修改、删除或重命名 |
 
 `test:e2e` 首次运行前需执行 `npx playwright install chromium`；测试会先执行生产构建，再自动启动 `127.0.0.1:4173` 的 Vite Preview，不依赖开发服务器。`validate:content` 校验静态题库与 release 内容，`db:test` 使用本地 Supabase CLI 与 Docker 启动真实 Postgres，应用迁移后运行 RLS/约束测试和双连接配额并发证明。两个命令都要求对应阶段的文件与本地环境已就绪；环境不可用时命令会明确失败，而不是用 mock 冒充通过。
 
@@ -104,13 +106,28 @@ src/
 
 ## PWA 与路由
 
-PWA 使用确认后更新的注册方式，应用壳由 Workbox 预缓存。Supabase 请求显式使用 `NetworkOnly`，不进入运行时缓存。`start_url` 和 `scope` 使用相对路径，避免写死 GitHub Pages 项目名。题库离线下载、更新确认条件与多标签协调属于后续任务，当前未实现。
+PWA 使用确认后更新的注册方式，应用壳由 Workbox 预缓存。Supabase 请求显式使用 `NetworkOnly`，不进入运行时缓存。不可变题库 release 使用 CacheFirst，当前 manifest 使用 NetworkFirst；设置页可显式下载完整题库并清理未引用缓存。更新前会通过 BroadcastChannel 检查所有已打开学习标签，存在活跃会话或 Outbox 时阻止统一刷新。`start_url` 和 `scope` 使用相对路径，避免写死 GitHub Pages 项目名。
 
-路由使用 URL hash，例如 `/#/`；未知页面显示中文错误状态并允许返回首页。
+路由使用 URL hash，例如 `/#/`；未知页面显示中文错误状态并允许返回首页。登录后的页面包括学习台、题库、练习/考试、成绩与自评、错题/收藏、统计、计划和设置。页面按路由懒加载，完整题库只在需要时按 release 加载并校验 SHA-256。
+
+## CI 与发布
+
+- `.github/workflows/verify.yml`：PR 和可复用验证流水线，执行安装、lint、类型、题库、单测、构建、dist 烟雾、Playwright 和真实本地数据库测试，不使用生产秘密。
+- `.github/workflows/deploy.yml`：`main` 串行执行受控 production environment；迁移和 Pages 部署前均检查 SHA 仍为最新 `origin/main`。
+- 迁移历史只可追加。破坏性 SQL 需要近期备份证明、人工 environment 批准和 `MIGRATION_BACKUP_APPROVED=yes`。
+- Pages 使用验证阶段上传的同一份 `dist`，不写死 `/cpass/`。真实生产迁移、OAuth 和 Pages 发布状态见实施状态文档。
+
+推送 `main` 后可以自动构建发布，但需要先在 GitHub 完成一次性配置：
+
+1. **Settings → Secrets and variables → Actions → Variables** 新增 `VITE_SUPABASE_URL` 和 `VITE_SUPABASE_PUBLISHABLE_KEY`。它们是浏览器公开配置，应放在 Repository Variables，不能只放在 production environment。
+2. 创建 **production environment**，配置 `SUPABASE_ACCESS_TOKEN` 和 `SUPABASE_PROJECT_REF` 两个 Secrets；建议开启 required reviewers。破坏性迁移另需 `MIGRATION_BACKUP_APPROVED=yes` 和备份证明。
+3. **Settings → Pages → Build and deployment → Source** 选择 **GitHub Actions**。
+
+之后，PR 只运行验证；推送 `main` 会依次执行验证、Supabase 迁移和 Pages 发布。任何验证、最新 SHA 检查或迁移失败都会阻止发布。
 
 ## 测试约定
 
-行为测试先于组件实现编写。测试覆盖产品介绍与缺失云端配置提示、HashRouter 未知路由、按钮和输入语义、对话框键盘关闭与焦点恢复、抽屉、进度语义和错误边界。
+测试覆盖产品介绍与缺失云端配置提示、HashRouter 未知路由、按钮和输入语义、对话框键盘关闭与焦点恢复、题库 release 哈希、断网缓存读取、题库筛选组卷，以及既有事件、投影、存储和同步契约。
 
 ```bash
 npm run lint

@@ -9,7 +9,7 @@ import {
   SubjectIdSchema,
   UuidSchema,
 } from './primitives.ts'
-import { canonicalJson, hashableEvent } from './canonical.ts'
+import { canonicalJson, eventHash, hashableEvent } from './canonical.ts'
 
 function countUnicodeCodePoints(value: string): number {
   return Array.from(value).length
@@ -219,6 +219,7 @@ export const StudyEventSchema = EventUnionSchema.superRefine((event, context) =>
   }
 })
 
+export type RubricResult = z.infer<typeof RubricResultSchema>
 export type AttemptSubmittedEvent = z.infer<typeof AttemptSubmittedSchema>
 export type AttemptSelfGradedEvent = z.infer<typeof AttemptSelfGradedSchema>
 export type SessionCheckpointedEvent = z.infer<typeof SessionCheckpointedSchema>
@@ -235,7 +236,6 @@ export function parseStudyEvent(input: unknown): StudyEvent {
 }
 
 export async function createEvent(input: NewStudyEvent): Promise<StudyEvent> {
-  const { eventHash } = await import('./canonical')
   const normalized = StudyEventSchema.parse({ ...input, event_hash: '0'.repeat(64) })
   return StudyEventSchema.parse({ ...normalized, event_hash: await eventHash(normalized) })
 }
