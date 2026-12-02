@@ -39,7 +39,7 @@ async function abortable<T>(operation: Promise<T>, signal?: AbortSignal): Promis
 }
 
 function postgrestTimestamp(value: string): string {
-  return new Date(value).toISOString().replace(/\.\d{3}Z$/, '+00:00')
+  return new Date(value).toISOString().replace(/(?:\.000)?Z$/, '+00:00')
 }
 
 function postgrestRow(event: StudyEvent): StudyEvent {
