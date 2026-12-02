@@ -18,7 +18,6 @@ import { hashedCheckpoint } from '../local/helpers.ts'
 
 const auth: AuthGateway = {
   getUser: async () => ({ id: ids.user }),
-  isAllowed: async () => true,
   signInWithGitHub: async () => {},
   exchangeCodeForSession: async () => {},
   signOut: async () => {},

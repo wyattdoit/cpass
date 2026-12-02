@@ -1,4 +1,4 @@
--- Real RLS / constraint tests for the initial study event store.
+-- Real RLS / constraint tests for the study event store.
 --
 -- The runner executes this file against a freshly reset local Supabase Postgres
 -- and connects as the `postgres` superuser only for fixture setup. Every RLS and
@@ -12,9 +12,9 @@
 -- Fixed test identities.
 --   alice  : allowed member
 --   bob    : allowed member
---   nobody : authenticated but NOT in the allow-list
+--   new    : authenticated with no historical allow-list row
 --   quota  : allowed member used for the quota boundary test
---   removed: member removed from the allow-list mid-test
+--   removed: account whose historical allow-list row is deleted mid-test
 
 insert into auth.users (id)
 values
@@ -132,45 +132,37 @@ begin
 end $$;
 
 -- ---------------------------------------------------------------------------
--- 3. Authenticated user NOT in the allow-list is denied.
+-- 3. An authenticated account without an allow-list row owns its own events.
 -- ---------------------------------------------------------------------------
 do $$
 declare
-  rejected boolean := false;
-  state text;
-  leaked integer;
+  seen integer;
 begin
   perform set_config('request.jwt.claims', '{"sub":"33333333-3333-3333-3333-333333333333","role":"authenticated"}', true);
   execute 'set local role authenticated';
 
-  select count(*) into leaked from public.study_events;
-  if leaked <> 0 then
-    raise exception 'TEST FAILED: unlisted user read events';
+  select count(*) into seen from public.study_events;
+  if seen <> 0 then
+    raise exception 'TEST FAILED: new account read another account''s events';
   end if;
 
-  begin
-    insert into public.study_events
-      (user_id, event_id, event_hash, event_type, aggregate_id, payload, schema_version, device_id, client_at)
-    values
-      ('33333333-3333-3333-3333-333333333333',
-       '00000000-0000-4000-8000-000000000005',
-       repeat('d', 64),
-       'favorite.changed',
-       '00000000-0000-4000-8000-0000000000a5',
-       jsonb_build_object('favorite', true, 'question_version', 1, 'content_hash', repeat('d', 64)),
-       1,
-       '00000000-0000-4000-8000-0000000000d5',
-       '2026-01-01T00:00:03.000Z');
-  exception when others then
-    rejected := true;
-    state := sqlstate;
-  end;
+  insert into public.study_events
+    (user_id, event_id, event_hash, event_type, aggregate_id, payload, schema_version, device_id, client_at)
+  values
+    ('33333333-3333-3333-3333-333333333333',
+     '00000000-0000-4000-8000-000000000005',
+     repeat('d', 64),
+     'favorite.changed',
+     '00000000-0000-4000-8000-0000000000a5',
+     jsonb_build_object('favorite', true, 'question_version', 1, 'content_hash', repeat('d', 64)),
+     1,
+     '00000000-0000-4000-8000-0000000000d5',
+     '2026-01-01T00:00:03.000Z');
 
-  if not rejected then
-    raise exception 'TEST FAILED: unlisted user inserted event';
-  end if;
-  if state <> '42501' then
-    raise exception 'TEST FAILED: unlisted-user insert SQLSTATE is % (expected 42501)', state;
+  select count(*) into seen from public.study_events
+  where event_id = '00000000-0000-4000-8000-000000000005';
+  if seen <> 1 then
+    raise exception 'TEST FAILED: new account could not read its own event';
   end if;
 end $$;
 
@@ -997,12 +989,9 @@ begin
 end $$;
 
 -- ---------------------------------------------------------------------------
--- 24. Removing a member from the allow-list rejects their next request.
+-- 24. Deleting a historical allow-list row does not close a signed-in space.
 -- ---------------------------------------------------------------------------
 do $$
-declare
-  rejected boolean := false;
-  state text;
 begin
   insert into public.allowed_users (user_id) values ('55555555-5555-5555-5555-555555555555');
   delete from public.allowed_users where user_id = '55555555-5555-5555-5555-555555555555';
@@ -1010,29 +999,18 @@ begin
   perform set_config('request.jwt.claims', '{"sub":"55555555-5555-5555-5555-555555555555","role":"authenticated"}', true);
   execute 'set local role authenticated';
 
-  begin
-    insert into public.study_events
-      (user_id, event_id, event_hash, event_type, aggregate_id, payload, schema_version, device_id, client_at)
-    values
-      ('55555555-5555-5555-5555-555555555555',
-       '00000000-0000-4000-8000-000000000022',
-       repeat('a', 64),
-       'favorite.changed',
-       '00000000-0000-4000-8000-0000000000c0',
-       jsonb_build_object('favorite', true, 'question_version', 1, 'content_hash', repeat('a', 64)),
-       1,
-       '00000000-0000-4000-8000-0000000000e6',
-       '2026-01-01T00:00:20.000Z');
-  exception when others then
-    rejected := true;
-    state := sqlstate;
-  end;
-  if not rejected then
-    raise exception 'TEST FAILED: removed member still inserted';
-  end if;
-  if state <> '42501' then
-    raise exception 'TEST FAILED: removed-member SQLSTATE is % (expected 42501)', state;
-  end if;
+  insert into public.study_events
+    (user_id, event_id, event_hash, event_type, aggregate_id, payload, schema_version, device_id, client_at)
+  values
+    ('55555555-5555-5555-5555-555555555555',
+     '00000000-0000-4000-8000-000000000022',
+     repeat('a', 64),
+     'favorite.changed',
+     '00000000-0000-4000-8000-0000000000c0',
+     jsonb_build_object('favorite', true, 'question_version', 1, 'content_hash', repeat('a', 64)),
+     1,
+     '00000000-0000-4000-8000-0000000000e6',
+     '2026-01-01T00:00:20.000Z');
 end $$;
 
 -- ---------------------------------------------------------------------------

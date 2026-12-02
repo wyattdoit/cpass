@@ -74,18 +74,12 @@ npx supabase db reset     # 应用全部迁移
 npm run db:test           # 重置 → 迁移 → 真实 RLS/约束测试 → 双连接配额并发证明
 ```
 
-允许名单由管理员通过 Supabase Studio 的 SQL Editor 或 `npx supabase db query` 维护，普通用户不能写入：
-
-```sql
-insert into public.allowed_users (user_id) values ('<auth.users.id>');
--- 移除成员后，其下一次读取/写入请求即被 RLS 拒绝
-delete from public.allowed_users where user_id = '<auth.users.id>';
-```
+GitHub 登录成功后自动打开当前账号的学习空间。浏览器按用户 ID 存放本地学习数据。
 
 安全边界要点：
 
 - `study_events` 是追加式事件表，复合主键 `(user_id, event_id)`；`server_at` 只由数据库默认值生成，`authenticated` 只有列级 `SELECT`/`INSERT`（不含 `server_at`），没有 `UPDATE`/`DELETE`。
-- 所有业务表强制 RLS。允许名单成员只能读取/写入自己的事件；未纳入名单的已登录用户和 `anon` 均无业务权限，内部配额表对 API 角色完全不可见。
+- 所有业务表强制 RLS。已登录用户只能读取和新增自己的事件，访客角色 `anon` 无权访问，内部配额表对 API 角色完全不可见。
 - 每用户上限 200,000 个事件，通过内部计数表和行锁在触发器内并发安全地执行；第 200,000 个成功、第 200,001 个失败，重复 `event_id` 在满额时仍可 `ON CONFLICT DO NOTHING` 后回读核对。
 - 数据库校验事件结构、类型、答案变体、自评分 0..max 与评分点合计、5000 字符、100 题、重复 ID、会话配置和 4 MiB 体积等关键约束，但不声称能验证浏览器上报的答案或 hash 是否“真实”；`event_hash` 是规范化 SHA-256 的诊断辅助，不是数字签名。
 - 浏览器只持有 publishable/anon key。`secret`、`service_role`、数据库密码、访问令牌和 OAuth Client Secret 永不写入前端、示例环境文件或本仓库。

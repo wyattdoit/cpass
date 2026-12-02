@@ -13,12 +13,6 @@ export class SupabaseAuthGateway implements AuthGateway {
     return data.user === null ? null : { id: data.user.id }
   }
 
-  async isAllowed(userId: string): Promise<boolean> {
-    const { data, error } = await this.client.from('allowed_users').select('user_id').eq('user_id', userId).maybeSingle()
-    if (error) throw error
-    return data !== null
-  }
-
   async signInWithGitHub(redirectTo: string): Promise<void> {
     const { error } = await this.client.auth.signInWithOAuth({ provider: 'github', options: { redirectTo } })
     if (error) throw error

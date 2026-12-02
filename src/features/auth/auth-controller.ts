@@ -3,13 +3,12 @@ import { UuidSchema } from '@/domain/primitives.ts'
 
 export interface AuthGateway {
   getUser(): Promise<{ id: string } | null>
-  isAllowed(userId: string): Promise<boolean>
   signInWithGitHub(redirectTo: string): Promise<void>
   exchangeCodeForSession(code: string): Promise<void>
   signOut(): Promise<void>
 }
 
-export type AuthStatus = 'loading' | 'authenticating' | 'authenticated' | 'not_allowed' | 'signed_out' | 'error'
+export type AuthStatus = 'loading' | 'authenticating' | 'authenticated' | 'signed_out' | 'error'
 
 export interface AuthSnapshot {
   status: AuthStatus
@@ -188,9 +187,7 @@ export class AuthController {
         this.update({ status: 'signed_out', userId: null, offline: false, error: null })
         return
       }
-      await this.verifyAndOpen(user.id, false, generation)
-      this.assertCurrent(generation)
-      if (this.state.status === 'authenticated') this.broadcast({ type: 'account_changed', userId: user.id }, generation)
+      await this.openWorkspace(user.id, true, generation)
     } catch (error) {
       if (stale(error)) return
       if (!this.disposed && generation !== this.generation) return
@@ -229,7 +226,7 @@ export class AuthController {
     }
     this.assertCurrent(generation)
     if (current?.id !== userId) throw new Error('切换账号必须联网，并以当前 Supabase 会话完成验证')
-    await this.verifyAndOpen(UuidSchema.parse(userId), broadcast, generation)
+    await this.openWorkspace(UuidSchema.parse(userId), broadcast, generation)
   }
 
   async logout(broadcast = true): Promise<void> {
@@ -279,19 +276,7 @@ export class AuthController {
     if (this.store) await this.store.close()
   }
 
-  private async verifyAndOpen(userId: string, broadcast: boolean, generation: number): Promise<void> {
-    const allowed = await this.gateway.isAllowed(userId)
-    this.assertCurrent(generation)
-    if (!allowed) {
-      if (this.store) {
-        await this.onStopSync()
-        this.assertCurrent(generation)
-        await this.store.lockAccount()
-      }
-      this.assertCurrent(generation)
-      this.update({ status: 'not_allowed', userId, offline: false, error: null })
-      return
-    }
+  private async openWorkspace(userId: string, broadcast: boolean, generation: number): Promise<void> {
     if (this.store?.ownerUserId !== userId) {
       if (this.store) {
         await this.onStopSync()

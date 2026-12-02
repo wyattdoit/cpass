@@ -9,7 +9,6 @@ import { ids } from '../domain/fixtures.ts'
 
 class FakeAuth implements AuthGateway {
   userId: string | null = ids.user
-  allowed = true
   online = true
   exchanges: string[] = []
   exchangeError: Error | null = null
@@ -19,11 +18,6 @@ class FakeAuth implements AuthGateway {
   async getUser(): Promise<{ id: string } | null> {
     if (!this.online) throw new Error('offline')
     return this.userId === null ? null : { id: this.userId }
-  }
-
-  async isAllowed(userId: string): Promise<boolean> {
-    if (!this.online) throw new Error('offline')
-    return userId === this.userId && this.allowed
   }
 
   async signInWithGitHub(redirectTo: string): Promise<void> { this.redirects.push(redirectTo) }
@@ -61,7 +55,7 @@ describe('Auth coordination with real local account stores', () => {
     expect(exactSiteRoot()).toBe(`${window.location.origin}/cpass/`)
   })
 
-  it('exchanges one PKCE code, removes query parameters and preserves the HashRouter route', async () => {
+  it('opens a new workspace on the first PKCE login and preserves the HashRouter route', async () => {
     window.history.replaceState(null, '', '/?code=once&other=1#/practice/123')
     const auth = new FakeAuth()
     const subject = controller(auth)
@@ -123,23 +117,29 @@ describe('Auth coordination with real local account stores', () => {
     const first = controller(firstAuth)
     const second = controller(secondAuth)
     await first.initialize()
+    const originalStore = first.store!
+    const event = await hashedCheckpoint('20000000-0000-4000-8000-000000000092', '2026-12-01T00:00:00.000Z')
+    await originalStore.appendEvents([event])
     const otherUser = '10000000-0000-4000-8000-000000000099'
     firstAuth.userId = otherUser
     secondAuth.userId = otherUser
     await second.initialize()
     await vi.waitFor(() => expect(first.snapshot()).toMatchObject({ status: 'authenticated', userId: otherUser }))
     expect(await first.store?.identity()).toMatchObject({ owner_user_id: otherUser, locked: false })
+    expect(await first.store?.getAllEvents()).toEqual([])
+    expect(await originalStore.identity()).toMatchObject({ locked: true })
+    expect(await originalStore.db.events.get(event.event_id)).toBeTruthy()
   })
 
   it('fences a delayed account verification when logout starts before its response', async () => {
     const auth = new FakeAuth()
     let release!: () => void
     const gate = new Promise<void>((resolve) => { release = resolve })
-    const originalAllowed = auth.isAllowed.bind(auth)
-    vi.spyOn(auth, 'isAllowed').mockImplementation(async (userId) => { await gate; return await originalAllowed(userId) })
+    const getUser = auth.getUser.bind(auth)
+    vi.spyOn(auth, 'getUser').mockImplementation(async () => { await gate; return await getUser() })
     const subject = controller(auth)
     const initializing = subject.initialize()
-    await vi.waitFor(() => expect(auth.isAllowed).toHaveBeenCalled())
+    await vi.waitFor(() => expect(auth.getUser).toHaveBeenCalled())
     const loggingOut = subject.logout()
     release()
     await Promise.all([initializing, loggingOut])
@@ -160,10 +160,10 @@ describe('Auth coordination with real local account stores', () => {
     secondAuth.userId = otherUser
     let release!: () => void
     const gate = new Promise<void>((resolve) => { release = resolve })
-    const originalAllowed = firstAuth.isAllowed.bind(firstAuth)
-    vi.spyOn(firstAuth, 'isAllowed').mockImplementation(async (userId) => { await gate; return await originalAllowed(userId) })
+    const getUser = firstAuth.getUser.bind(firstAuth)
+    vi.spyOn(firstAuth, 'getUser').mockImplementation(async () => { await gate; return await getUser() })
     const switching = second.switchAccount(otherUser)
-    await vi.waitFor(() => expect(firstAuth.isAllowed).toHaveBeenCalled())
+    await vi.waitFor(() => expect(firstAuth.getUser).toHaveBeenCalled())
     const loggingOut = first.logout()
     release()
     await Promise.all([switching, loggingOut])
@@ -172,12 +172,12 @@ describe('Auth coordination with real local account stores', () => {
     expect(await first.store?.identity()).toMatchObject({ locked: true })
   })
 
-  it('shows not-allowed without opening a local workspace', async () => {
+  it('keeps the workspace closed without an authenticated user', async () => {
     const auth = new FakeAuth()
-    auth.allowed = false
+    auth.userId = null
     const subject = controller(auth)
     await subject.initialize()
-    expect(subject.snapshot().status).toBe('not_allowed')
+    expect(subject.snapshot().status).toBe('signed_out')
     expect(subject.store).toBeNull()
   })
 

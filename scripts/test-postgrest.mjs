@@ -8,7 +8,6 @@ import { createServer } from 'vite'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const status = JSON.parse(execFileSync('npx', ['supabase', 'status', '-o', 'json'], { cwd: root, encoding: 'utf8' }))
-const container = process.env.SUPABASE_DB_CONTAINER ?? 'supabase_db_cpa-learning-space'
 const email = `sync-${crypto.randomUUID()}@example.test`
 const password = crypto.randomUUID()
 let userId = null
@@ -29,7 +28,6 @@ try {
   const adminUser = await adminResponse.json()
   userId = adminUser.id
   assert.match(userId, /^[0-9a-f-]{36}$/)
-  execFileSync('docker', ['exec', '-i', container, 'psql', '-U', 'postgres', '-d', 'postgres', '-v', 'ON_ERROR_STOP=1', '-c', `insert into public.allowed_users(user_id) values ('${userId}'::uuid);`], { cwd: root, stdio: ['ignore', 'ignore', 'pipe'] })
 
   vite = await createServer({
     root,
