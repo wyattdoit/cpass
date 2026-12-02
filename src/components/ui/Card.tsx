@@ -8,7 +8,7 @@ interface CardProps extends HTMLAttributes<HTMLElement> {
 
 export function Card({ title, children, className, ...props }: CardProps) {
   return (
-    <section className={cn('rounded-2xl border border-violet-100 bg-white p-6 shadow-sm shadow-violet-100/50', className)} {...props}>
+    <section className={cn('glass-panel min-w-0 rounded-2xl p-4 sm:p-6', className)} {...props}>
       {title && <h3 className="mb-3 text-lg font-bold text-violet-950">{title}</h3>}
       {children}
     </section>

@@ -1,11 +1,26 @@
 import { expect, test } from '@playwright/test'
 
-test('未配置账号时展示真实产品介绍且不伪造登录入口', async ({ page }) => {
+test('公开首页展示六科导航，未配置云端时在登录弹窗内提示', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/')
 
   await expect(page.getByRole('heading', { name: 'CPA 学习空间', exact: true })).toBeVisible()
-  await expect(page.getByText(/云端同步未配置|云端配置已就绪/)).toBeVisible()
-  await expect(page.getByRole('button', { name: /登录/ })).toHaveCount(0)
+  const navigation = page.getByRole('navigation', { name: '主导航' })
+  await expect(navigation.getByRole('link', { name: '首页', exact: true })).toHaveAttribute('aria-current', 'page')
+  await expect(navigation.getByRole('link', { name: '题库', exact: true })).toBeVisible()
+  await expect(navigation.getByRole('link', { name: '模拟考试', exact: true })).toBeVisible()
+
+  const subjects = page.getByRole('region', { name: '专业阶段六科' })
+  await expect(subjects.getByRole('link')).toHaveCount(6)
+  await expect(page.getByText('云端同步未配置')).toHaveCount(0)
+  const login = page.getByRole('banner').getByRole('button', { name: '登录', exact: true })
+  await login.click()
+  const account = page.getByRole('dialog', { name: '学习账号' })
+  await expect(account.getByRole('heading', { name: '云端同步未配置' })).toBeVisible()
+  await expect(account.getByRole('button', { name: '使用 GitHub 登录' })).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(account).toHaveCount(0)
+  await expect(login).toBeFocused()
 
   await expect(page.locator('script[src]')).toHaveAttribute('src', /^\.\/assets\//)
   await expect(page.locator('link[rel="manifest"]')).toHaveAttribute('href', './manifest.webmanifest')
@@ -14,6 +29,16 @@ test('未配置账号时展示真实产品介绍且不伪造登录入口', async
     return registration.active?.scriptURL
   })
   expect(serviceWorkerUrl).toMatch(/\/sw\.js$/)
+
+  await subjects.getByRole('link', { name: /^税法/ }).click()
+  await expect(page).toHaveURL(/#\/bank\?subject=taxation$/)
+  await expect(page.getByRole('combobox', { name: '科目', exact: true })).toHaveValue('taxation')
+  await expect(navigation.getByRole('link', { name: '题库', exact: true })).toHaveAttribute('aria-current', 'page')
+
+  await page.goto('/#/study')
+  await expect(page.getByRole('heading', { name: '我的学习', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '云端同步未配置' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '六科进度' })).toHaveCount(0)
 })
 
 test('HashRouter 未知地址可返回产品首页', async ({ page }) => {
@@ -23,4 +48,50 @@ test('HashRouter 未知地址可返回产品首页', async ({ page }) => {
   await page.getByRole('link', { name: '返回首页' }).click()
   await expect(page).toHaveURL(/#\/$/)
   await expect(page.getByRole('heading', { name: 'CPA 学习空间', exact: true })).toBeVisible()
+})
+
+test('访客练习计时包含小数毫秒时仍可保存、恢复和交卷', async ({ page }) => {
+  await page.addInitScript(() => {
+    const now = performance.now.bind(performance)
+    performance.now = () => Math.floor(now()) + (document.documentElement?.dataset.fractionalClock ? 0.25 : 0)
+  })
+  await page.goto('/#/bank')
+  await page.getByRole('button', { name: '开始 3 题练习' }).click()
+  const answer = page.getByRole('radio', { name: '102 万元', exact: true })
+  await expect(answer).toBeVisible()
+  await page.evaluate(() => { document.documentElement.dataset.fractionalClock = 'true' })
+  await answer.check()
+  await expect(page.getByRole('status').filter({ hasText: '进度已保存' })).toBeVisible()
+
+  await page.reload()
+  await expect(answer).toBeChecked()
+  const sessionUrl = page.url()
+  await page.getByRole('navigation', { name: '主导航' }).getByRole('link', { name: '首页', exact: true }).click()
+  await page.getByRole('link', { name: '继续上次学习' }).click()
+  await expect(page).toHaveURL(sessionUrl)
+  await expect(answer).toBeChecked()
+  await page.evaluate(() => { document.documentElement.dataset.fractionalClock = 'true' })
+  await page.getByRole('button', { name: '完成练习' }).click()
+  await page.getByRole('dialog', { name: '完成练习' }).getByRole('button', { name: '确认提交' }).click()
+  await expect(page.getByRole('heading', { name: '练习结果与解析' })).toBeVisible()
+})
+
+test('访客可以从导航开始模拟考试，刷新后继续作答并交卷', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('navigation', { name: '主导航' }).getByRole('link', { name: '模拟考试' }).click()
+  await expect(page.getByRole('heading', { name: '会计示例模拟卷（原创示例）' })).toBeVisible()
+  await page.getByRole('button', { name: '开始考试', exact: true }).click()
+  await expect(page.getByRole('timer')).toBeVisible()
+
+  const answer = page.getByRole('radio', { name: '102 万元', exact: true })
+  await answer.check()
+  await page.getByRole('button', { name: '保存答案' }).click()
+  await expect(page.getByRole('status').filter({ hasText: '进度已保存' })).toBeVisible()
+
+  await page.reload()
+  await expect(answer).toBeChecked()
+  await expect(page.getByRole('timer')).toBeVisible()
+  await page.getByRole('button', { name: '交卷', exact: true }).click()
+  await page.getByRole('dialog', { name: '交卷' }).getByRole('button', { name: '确认提交' }).click()
+  await expect(page.getByRole('heading', { name: '考试成绩与解析' })).toBeVisible()
 })

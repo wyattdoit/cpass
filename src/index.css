@@ -55,3 +55,129 @@ textarea {
     transition-duration: 0.01ms !important;
   }
 }
+
+.site-glass {
+  border-bottom: 1px solid rgb(109 40 217 / 0.10);
+  background: #fdfcff;
+  box-shadow: 0 4px 20px rgb(43 23 82 / 0.04);
+}
+
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .site-glass {
+    background: rgb(253 252 255 / 0.80);
+    -webkit-backdrop-filter: blur(20px) saturate(150%);
+    backdrop-filter: blur(20px) saturate(150%);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .site-glass {
+    background: #fdfcff;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+.site-account-button {
+  border-radius: 9999px;
+}
+
+.home-intro {
+  background: radial-gradient(ellipse at top right, #e5ddff, transparent 65%), #f6f3ff;
+}
+
+.app-canvas {
+  background: radial-gradient(ellipse at top, #eee9fb 0%, transparent 33rem), #faf9ff;
+}
+
+.glass-panel {
+  border: 1px solid #e7e0f2;
+  background: linear-gradient(150deg, #ffffff 52%, #faf8ff);
+  box-shadow: inset 0 1px 0 #fff, 0 1px 4px rgb(57 28 97 / 0.06);
+}
+
+.glass-action {
+  border: 1px solid transparent;
+  border-radius: 9999px;
+  transition: background-color 160ms, border-color 160ms, box-shadow 160ms, transform 160ms;
+}
+
+.glass-action:not(:disabled, [aria-disabled="true"]):active {
+  transform: scale(0.97);
+}
+
+.glass-action-primary {
+  border-color: #6428c2;
+  background: linear-gradient(180deg, #8245e2, #6525c7);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.26), 0 2px 6px rgb(91 38 170 / 0.24);
+  color: #fff;
+}
+
+.glass-action-primary:not(:disabled, [aria-disabled="true"]):hover {
+  background: linear-gradient(180deg, #7537d8, #5922b1);
+}
+
+.glass-action-secondary {
+  border-color: #d9cbed;
+  background-color: #fdfbff;
+  box-shadow: inset 0 1px 0 #fff, 0 1px 3px rgb(57 28 97 / 0.07);
+  color: #4c2585;
+}
+
+.glass-action-secondary:not(:disabled, [aria-disabled="true"]):hover,
+.glass-action-ghost:not(:disabled, [aria-disabled="true"]):hover {
+  background-color: #eee7fc;
+}
+
+.glass-action-ghost {
+  color: #4c2585;
+}
+
+.glass-action-danger {
+  border-color: #f0b9bf;
+  background-color: #fff3f3;
+  color: #a21b32;
+}
+
+.glass-action-danger:not(:disabled, [aria-disabled="true"]):hover {
+  background-color: #ffe4e8;
+}
+
+.glass-overlay {
+  background-color: rgb(28 17 47 / 0.45);
+}
+
+.glass-dialog {
+  border: 1px solid #eee8f6;
+  background: #fdfcff;
+  box-shadow: inset 0 1px 0 #fff, 0 16px 54px rgb(34 17 57 / 0.25);
+}
+
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass-overlay {
+    -webkit-backdrop-filter: blur(4px);
+    backdrop-filter: blur(4px);
+  }
+
+  .glass-dialog {
+    background: rgb(253 252 255 / 0.97);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .glass-action:not(:disabled, [aria-disabled="true"]):active {
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .glass-overlay {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  .glass-dialog,
+  .glass-panel {
+    background: #fff;
+  }
+}

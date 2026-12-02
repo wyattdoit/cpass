@@ -96,6 +96,7 @@ describe('AuthProvider lifecycle', () => {
       </StrictMode>,
     )
 
+    await userEvent.click(await screen.findByRole('link', { name: '我的学习' }))
     expect(await screen.findByRole('link', { name: '开始新练习' })).toBeInTheDocument()
     expect(await screen.findByText('已同步 · 待同步 0')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('link', { name: '设置' }))

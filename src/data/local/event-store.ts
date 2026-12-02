@@ -17,6 +17,7 @@ export interface EventStoreFaults {
 }
 
 export interface LocalEventStoreOptions extends LocalDatabaseOptions {
+  localOnly?: boolean
   deviceId?: string
   lock?: LockAdapter
   faults?: LocalDatabaseOptions['faults'] & EventStoreFaults
@@ -103,6 +104,7 @@ function errorMessage(error: unknown): string {
 export class LocalEventStore {
   readonly db: LocalLearningDatabase
   readonly ownerUserId: string
+  readonly localOnly: boolean
   private readonly lock: LockAdapter
   private readonly faults: EventStoreFaults | undefined
   private readonly now: () => Date
@@ -113,6 +115,7 @@ export class LocalEventStore {
   private constructor(db: LocalLearningDatabase, options: LocalEventStoreOptions) {
     this.db = db
     this.ownerUserId = db.ownerUserId
+    this.localOnly = options.localOnly ?? false
     this.deviceId = UuidSchema.parse(options.deviceId ?? globalThis.crypto.randomUUID())
     this.lock = options.lock ?? preferredLockAdapter()
     this.faults = options.faults
@@ -308,7 +311,8 @@ export class LocalEventStore {
 
   private async appendEventsLocked(input: readonly unknown[], options: AppendOptions = {}, precomputed: { projection: Projection; eventCount: number } | undefined, handle: LockHandle, remoteQuarantine: QuarantineRecord[] = []): Promise<AppendResult> {
     this.db.assertWritable()
-    const enqueue = options.enqueue ?? (options.source !== 'sync')
+    const localWrite = options.enqueue ?? (options.source !== 'sync')
+    const enqueue = !this.localOnly && localWrite
     const cursor = options.cursor === undefined ? undefined : options.cursor === null ? null : SyncCursorSchema.parse(options.cursor)
     // All WebCrypto work is deliberately completed before entering Dexie's transaction.
     const prepared = await this.prepare(input, precomputed)
@@ -425,7 +429,7 @@ export class LocalEventStore {
         await this.faults?.beforeCommit?.()
         return { inserted: prepared.unique.length, duplicates: prepared.duplicateCount, conflicts: prepared.conflicts.map((event) => event.event_id), projection: prepared.projection }
       })
-      if (enqueue && options.source !== 'import' && prepared.unique.length > 0) {
+      if (localWrite && options.source !== 'import' && prepared.unique.length > 0) {
         for (const listener of this.newEventListeners) {
           try { listener([...prepared.unique]) } catch { /* Sync listeners are isolated from committed local writes. */ }
         }

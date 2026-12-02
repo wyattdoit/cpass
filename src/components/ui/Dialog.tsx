@@ -122,7 +122,7 @@ export function Dialog({ open, onClose, title, children, variant = 'modal' }: Di
   return createPortal(
     <div
       className={cn(
-        'fixed inset-0 z-50 flex bg-slate-950/45',
+        'glass-overlay fixed inset-0 z-50 flex',
         variant === 'drawer' ? 'justify-end p-0' : 'items-center justify-center p-4',
       )}
       onMouseDown={(event) => {
@@ -137,8 +137,8 @@ export function Dialog({ open, onClose, title, children, variant = 'modal' }: Di
         aria-labelledby={titleId}
         tabIndex={-1}
         className={cn(
-          'flex max-h-full flex-col overflow-y-auto bg-white shadow-2xl',
-          variant === 'drawer' ? 'h-full w-full max-w-sm rounded-l-2xl p-6' : 'w-full max-w-lg rounded-2xl p-6',
+          'glass-dialog flex max-h-full flex-col overflow-y-auto',
+          variant === 'drawer' ? 'h-full w-full max-w-sm rounded-l-3xl p-6' : 'w-full max-w-lg rounded-3xl p-6',
         )}
       >
         <div className="mb-5 flex items-center justify-between gap-4">
@@ -148,7 +148,7 @@ export function Dialog({ open, onClose, title, children, variant = 'modal' }: Di
             type="button"
             aria-label={variant === 'drawer' ? '关闭抽屉' : '关闭对话框'}
             onClick={onClose}
-            className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-xl text-2xl text-slate-600 transition-colors hover:bg-violet-100 hover:text-violet-950"
+            className="glass-action glass-action-ghost inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center text-2xl"
           >
             <span aria-hidden="true">×</span>
           </button>

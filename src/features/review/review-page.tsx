@@ -24,6 +24,7 @@ export function ReviewPage() {
   const { projection, createSession, toggleFavorite } = useLearning()
   const navigate = useNavigate()
   const [error, setError] = useState<string | null>(null)
+  const [starting, setStarting] = useState(false)
 
   if (loading) return <Loading label="正在加载复盘记录" />
   if (loadError) return <Empty title="复盘加载失败" description={loadError} />
@@ -38,24 +39,27 @@ export function ReviewPage() {
 
   const practice = async (record: (typeof bank.questions)[number]) => {
     setError(null)
+    setStarting(true)
     try {
       const sessionId = await createSession({ mode: 'practice', bank_release: bank.release, subject_id: record.question.subject_id, questions: sessionDefinitions([record]) })
       navigate(`/session/${sessionId}`)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause))
+    } finally {
+      setStarting(false)
     }
   }
 
   return (
     <div className="grid gap-6">
       <div><h1 className="text-3xl font-bold text-violet-950">复盘</h1><p className="mt-2 text-slate-600">错题、收藏、待自评和历史记录共用同一份有效事件投影。</p></div>
-      <nav aria-label="复盘类型" className="flex flex-wrap gap-2">{tabs.map((tab) => <Button key={tab.id} variant={selected === tab.id ? 'primary' : 'secondary'} onClick={() => setParameters({ type: tab.id })}>{tab.label}{tab.id === 'pending' ? ` ${pendingAttempts.length}` : ''}</Button>)}</nav>
+      <div role="group" aria-label="复盘类型" className="flex flex-wrap gap-2">{tabs.map((tab) => <Button key={tab.id} aria-pressed={selected === tab.id} variant={selected === tab.id ? 'primary' : 'secondary'} onClick={() => setParameters({ type: tab.id })}>{tab.label}{tab.id === 'pending' ? ` ${pendingAttempts.length}` : ''}</Button>)}</div>
       {error && <p role="alert" className="text-red-700">{error}</p>}
       {(selected === 'wrong' || selected === 'favorites') && (records.length === 0 ? <Empty title={selected === 'wrong' ? '暂无错题' : '暂无收藏'} description={selected === 'wrong' ? '当前没有未掌握题目。' : '在题库或答题页收藏题目后会显示在这里。'} /> : records.map((record) => (
         <Card key={record.question.id}>
           <div className="flex flex-wrap gap-2"><Badge variant="info">{bank.subjects.find((item) => item.id === record.question.subject_id)?.name}</Badge><Badge>{projection?.questions[record.question.id]?.mastery === 'mastered' ? '已掌握' : '未掌握'}</Badge></div>
           <MarkdownContent className="mt-4">{record.question.stem}</MarkdownContent>
-          <div className="mt-4 flex flex-wrap gap-3"><Button onClick={() => void practice(record)}>再练此题</Button><Button variant="secondary" onClick={() => { void toggleFavorite(record) }}>{projection?.favorites[record.question.id] ? '取消收藏' : '收藏'}</Button></div>
+          <div className="mt-4 flex flex-wrap gap-3"><Button disabled={starting} onClick={() => void practice(record)}>再练此题</Button><Button variant="secondary" aria-pressed={projection?.favorites[record.question.id] ?? false} onClick={() => { void toggleFavorite(record).catch((cause) => setError(String(cause))) }}>{projection?.favorites[record.question.id] ? '取消收藏' : '收藏'}</Button></div>
         </Card>
       )))}
       {selected === 'pending' && (pendingAttempts.length === 0 ? <Empty title="没有待自评答案" description="主观题提交后可在这里按评分点自评。" /> : pendingAttempts.map((attempt) => {

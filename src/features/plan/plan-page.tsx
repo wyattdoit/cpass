@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { Button } from '@/components/ui/Button.tsx'
 import { Card } from '@/components/ui/Card.tsx'
 import { Input } from '@/components/ui/Input.tsx'
+import { Loading } from '@/components/ui/Loading.tsx'
 import { planDay } from '@/domain/planner.ts'
 import type { Manifest, SubjectId } from '@/domain/content.ts'
 import type { Plan } from '@/domain/events.ts'
@@ -12,19 +13,30 @@ import { DEFAULT_PLAN_ID, latestPlan, today } from '@/features/learning/question
 
 export function PlanPage() {
   const { manifest, projection } = useLearning()
+  const [message, setMessage] = useState<string | null>(null)
   const saved = latestPlan(projection)
-  if (!manifest) return null
-  return <PlanForm key={saved?.plan_id ?? 'new-plan'} manifest={manifest} projection={projection} saved={saved} />
+  if (!manifest) return <Loading label="正在读取学习计划" />
+  return (
+    <div className="grid gap-4">
+      <PlanForm key={saved?.plan_id ?? 'new-plan'} manifest={manifest} projection={projection} saved={saved} onMessage={setMessage} />
+      {message && <p role="status" className="glass-panel rounded-xl p-4">{message}</p>}
+    </div>
+  )
 }
 
-function PlanForm({ manifest, projection, saved }: { manifest: Manifest; projection: Projection | null; saved: Plan | null }) {
+function PlanForm({ manifest, projection, saved, onMessage }: {
+  manifest: Manifest
+  projection: Projection | null
+  saved: Plan | null
+  onMessage: (message: string | null) => void
+}) {
   const { savePlan } = useLearning()
   const [examDate, setExamDate] = useState(saved?.exam_date ?? today())
   const [subjects, setSubjects] = useState<SubjectId[]>(saved?.subject_ids ?? manifest.subjects.map((subject) => subject.id))
   const [dailyNew, setDailyNew] = useState(saved?.daily_new_questions ?? 10)
   const [dailyReview, setDailyReview] = useState(saved?.daily_review_questions ?? 5)
   const [schedule, setSchedule] = useState<Record<string, string>>(() => Object.fromEntries(manifest.exams.map((exam) => [exam.exam_id, saved?.exam_schedule.find((item) => item.exam_id === exam.exam_id)?.scheduled_date ?? today()])))
-  const [message, setMessage] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
   const fallbackSubject = manifest.subjects[0]?.id ?? 'accounting'
   const previewPlan: Plan = {
     plan_id: saved?.plan_id ?? DEFAULT_PLAN_ID,
@@ -46,16 +58,19 @@ function PlanForm({ manifest, projection, saved }: { manifest: Manifest; project
   }) : null
 
   const submit = async () => {
-    setMessage(null)
+    onMessage(null)
     if (subjects.length === 0) {
-      setMessage('至少选择一个目标科目')
+      onMessage('至少选择一个目标科目')
       return
     }
+    setSaving(true)
     try {
       await savePlan({ ...previewPlan, plan_version: (saved?.plan_version ?? 0) + 1 })
-      setMessage('学习计划已保存')
+      onMessage('学习计划已保存')
     } catch (cause) {
-      setMessage(cause instanceof Error ? cause.message : String(cause))
+      onMessage(cause instanceof Error ? cause.message : String(cause))
+    } finally {
+      setSaving(false)
     }
   }
 
@@ -67,8 +82,7 @@ function PlanForm({ manifest, projection, saved }: { manifest: Manifest; project
         <fieldset className="mt-5"><legend className="font-semibold">目标科目</legend><div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{manifest.subjects.map((subject) => <label key={subject.id} className="flex min-h-11 items-center gap-2 rounded-xl border border-slate-200 p-3"><input type="checkbox" className="size-5" checked={subjects.includes(subject.id)} onChange={() => setSubjects((previous) => previous.includes(subject.id) ? previous.filter((id) => id !== subject.id) : [...previous, subject.id])} />{subject.name}</label>)}</div></fieldset>
       </Card>
       <Card title="模拟考试日程"><div className="grid gap-4">{manifest.exams.map((exam) => <Input key={exam.exam_id} id={`schedule-${exam.exam_id}`} label={exam.title} type="date" value={schedule[exam.exam_id] ?? today()} onChange={(event) => setSchedule((previous) => ({ ...previous, [exam.exam_id]: event.target.value }))} />)}</div></Card>
-      <Button className="justify-self-start" onClick={() => void submit()}>保存计划</Button>
-      {message && <p role="status" className="rounded-xl bg-white p-4">{message}</p>}
+      <Button className="justify-self-start" disabled={saving} onClick={() => void submit()}>{saving ? '正在保存…' : '保存计划'}</Button>
       <Card title="今日任务预览"><p>新题 {dayPlan?.new_question_ids.length ?? 0} 道，复习 {dayPlan?.review_question_ids.length ?? 0} 道，考试 {dayPlan?.exams.length ?? 0} 场。</p>{dayPlan && dayPlan.exams.some((exam) => exam.status === 'overdue') && <p className="mt-2 text-amber-800">有逾期未完成的考试，会继续保留在任务中。</p>}</Card>
     </div>
   )

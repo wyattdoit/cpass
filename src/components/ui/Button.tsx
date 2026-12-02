@@ -14,15 +14,15 @@ type ButtonProps = ButtonBaseProps & (
 )
 
 const variants: Record<ButtonVariant, string> = {
-  primary: 'bg-violet-700 text-white shadow-sm hover:bg-violet-800 active:bg-violet-900',
-  secondary: 'border border-violet-200 bg-white text-violet-900 hover:bg-violet-50',
-  ghost: 'text-violet-900 hover:bg-violet-100',
-  danger: 'bg-red-700 text-white hover:bg-red-800',
+  primary: 'glass-action-primary',
+  secondary: 'glass-action-secondary',
+  ghost: 'glass-action-ghost',
+  danger: 'glass-action-danger',
 }
 
 export function Button({ variant = 'primary', asChild = false, disabled = false, className, children, type = 'button', ...props }: ButtonProps) {
   const classes = cn(
-    'inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-center text-sm font-semibold transition-colors duration-200 disabled:cursor-not-allowed disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:opacity-50',
+    'glass-action inline-flex min-h-11 min-w-11 items-center justify-center gap-2 px-5 py-2.5 text-center text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:opacity-50',
     variants[variant],
     className,
   )

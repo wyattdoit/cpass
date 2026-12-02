@@ -12,7 +12,7 @@ import { recordForQuestion, sessionDefinitions } from '@/features/learning/quest
 
 export function ExamPage() {
   const { bank, loading, error: loadError } = useCurrentBank()
-  const { createSession } = useLearning()
+  const { createSession, dataLoading } = useLearning()
   const navigate = useNavigate()
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -57,7 +57,7 @@ export function ExamPage() {
         <Card key={exam.exam_id} title={exam.title}>
           <div className="flex flex-wrap gap-2"><Badge variant="info">{bank.subjects.find((item) => item.id === exam.subject_id)?.name}</Badge><Badge>{exam.question_ids.length} 题</Badge><Badge>{exam.duration_minutes} 分钟</Badge><Badge>合格 {exam.pass_score} / {exam.total_score} 分</Badge></div>
           <p className="mt-4 text-sm leading-6 text-slate-600">{exam.allow_return ? '允许返回修改答案。' : '进入下一题后不能返回。'}交卷后{exam.show_analysis_after_submit ? '可查看解析' : '不展示解析'}；本示例卷不冒充官方真题。</p>
-          <Button className="mt-4" disabled={busy !== null} onClick={() => void start(exam.exam_id)}>{busy === exam.exam_id ? '正在创建考试…' : '开始考试'}</Button>
+          <Button className="mt-4" disabled={busy !== null || dataLoading} onClick={() => void start(exam.exam_id)}>{busy === exam.exam_id ? '正在创建考试…' : '开始考试'}</Button>
         </Card>
       ))}
     </div>

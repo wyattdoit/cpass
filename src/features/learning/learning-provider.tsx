@@ -5,11 +5,12 @@ import { createEvent } from '@/domain/events.ts'
 import type { AttemptSubmittedEvent, Plan, RubricResult, StudyEvent } from '@/domain/events.ts'
 import type { Bank, Manifest, QuestionVersionRecord } from '@/domain/content.ts'
 import type { Projection } from '@/domain/projection.ts'
+import { projectEvents } from '@/domain/projection.ts'
+import type { LocalEventStore } from '@/data/local/event-store.ts'
 import { SessionService } from '@/data/local/session-service.ts'
 import type { CreateSessionInput } from '@/data/local/session-service.ts'
 import { QuestionDownloads } from '@/data/questions/downloads.ts'
 import { QuestionRepository } from '@/data/questions/repository.ts'
-import { useAuth } from '@/features/auth/auth-context.ts'
 
 import { LearningContext } from './learning-context.ts'
 import type { LearningContextValue } from './learning-context.ts'
@@ -18,8 +19,14 @@ function message(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
-export function LearningProvider({ children }: { children: ReactNode }) {
-  const { store } = useAuth()
+interface LearningProviderProps {
+  children: ReactNode
+  store: LocalEventStore | null
+  storeLoading?: boolean
+  storeError?: string | undefined
+}
+
+export function LearningProvider({ children, store, storeLoading = false, storeError }: LearningProviderProps) {
   const repository = useMemo(() => new QuestionRepository(), [])
   const downloads = useMemo(() => new QuestionDownloads(repository), [repository])
   const sessions = useMemo(() => store ? new SessionService(store) : null, [store])
@@ -45,7 +52,7 @@ export function LearningProvider({ children }: { children: ReactNode }) {
       const [nextEvents, nextProjection] = await Promise.all([store.getAllEvents(), store.getProjection()])
       if (current !== revision.current) return
       setEvents(nextEvents)
-      setProjection(nextProjection)
+      setProjection(nextProjection ?? (store.localOnly && nextEvents.length === 0 ? await projectEvents([]) : null))
       setError(null)
     } catch (cause) {
       if (current === revision.current) setError(message(cause))
@@ -75,13 +82,14 @@ export function LearningProvider({ children }: { children: ReactNode }) {
   }, [loadManifest])
 
   useEffect(() => {
+    if (storeLoading) return
     const timeout = globalThis.setTimeout(() => { void refreshData() }, 0)
     const unsubscribe = store?.onNewEvents(() => { void refreshData() })
     return () => {
       globalThis.clearTimeout(timeout)
       unsubscribe?.()
     }
-  }, [refreshData, store])
+  }, [refreshData, store, storeLoading])
 
   const loadBank = useCallback(async (): Promise<Bank> => {
     setContentLoading(true)
@@ -102,10 +110,10 @@ export function LearningProvider({ children }: { children: ReactNode }) {
 
   const loadRelease = useCallback((release: string) => repository.loadRelease(release), [repository])
   const createSession = useCallback(async (input: CreateSessionInput) => {
-    if (!sessions) throw new Error('学习空间尚未打开')
+    if (!sessions) throw new Error(storeError ?? '学习空间尚未打开，请稍后再试')
     const event = await sessions.createSession(input)
     return event.aggregate_id
-  }, [sessions])
+  }, [sessions, storeError])
 
   const append = useCallback(async (input: Parameters<typeof createEvent>[0]) => {
     if (!store) throw new Error('学习空间尚未打开')
@@ -177,8 +185,8 @@ export function LearningProvider({ children }: { children: ReactNode }) {
     events,
     projection,
     contentLoading,
-    dataLoading,
-    error,
+    dataLoading: storeLoading || dataLoading,
+    error: storeError ?? error,
     loadBank,
     loadRelease,
     refreshContent: async () => { await loadManifest(true) },

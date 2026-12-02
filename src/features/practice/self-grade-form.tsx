@@ -18,16 +18,20 @@ export function SelfGradeForm({ attempt, question, existing }: SelfGradeFormProp
     existing?.payload.rubric_results.find((result) => result.rubric_id === item.id)?.score ?? 0,
   ])))
   const [message, setMessage] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
   const total = question.rubric.reduce((sum, item) => sum + (scores[item.id] ?? 0), 0)
 
   const submit = async () => {
     setMessage(null)
+    setSaving(true)
     const results: RubricResult[] = question.rubric.map((item) => ({ rubric_id: item.id, score: scores[item.id] ?? 0 }))
     try {
       await submitSelfGrade(attempt, results)
       setMessage('自评已保存')
     } catch (cause) {
       setMessage(cause instanceof Error ? cause.message : String(cause))
+    } finally {
+      setSaving(false)
     }
   }
 
@@ -52,7 +56,7 @@ export function SelfGradeForm({ attempt, question, existing }: SelfGradeFormProp
         </label>
       ))}
       <div className="flex flex-wrap items-center gap-3">
-        <Button onClick={() => void submit()} disabled={total > question.max_score}>保存自评（{total} / {question.max_score} 分）</Button>
+        <Button onClick={() => void submit()} disabled={saving || total > question.max_score}>{saving ? '正在保存…' : `保存自评（${total} / ${question.max_score} 分）`}</Button>
         {message && <span role="status" className="text-sm">{message}</span>}
       </div>
     </div>

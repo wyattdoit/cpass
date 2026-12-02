@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 
 import { Badge } from '@/components/ui/Badge.tsx'
 import { Button } from '@/components/ui/Button.tsx'
@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/Input.tsx'
 import { Loading } from '@/components/ui/Loading.tsx'
 import { MarkdownContent } from '@/components/markdown/markdown-content.tsx'
 import type { QuestionType, SubjectId } from '@/domain/content.ts'
+import { SUBJECT_IDS } from '@/domain/primitives.ts'
 import { useLearning } from '@/features/learning/learning-context.ts'
 import { useCurrentBank } from '@/features/learning/use-current-bank.ts'
 import { QUESTION_TYPE_LABELS, sessionDefinitions, shuffled } from '@/features/learning/question-utils.ts'
@@ -17,9 +18,11 @@ type Status = 'all' | 'unseen' | 'incorrect' | 'correct' | 'pending' | 'favorite
 
 export function BankPage() {
   const { bank, loading, error: loadError } = useCurrentBank()
-  const { projection, createSession, toggleFavorite } = useLearning()
+  const { projection, createSession, toggleFavorite, dataLoading } = useLearning()
   const navigate = useNavigate()
-  const [subject, setSubject] = useState<SubjectId | 'all'>('accounting')
+  const [searchParams] = useSearchParams()
+  const initialSubject = searchParams.get('subject')
+  const [subject, setSubject] = useState<SubjectId | 'all'>(initialSubject === 'all' ? 'all' : SUBJECT_IDS.find((id) => id === initialSubject) ?? 'accounting')
   const [chapter, setChapter] = useState('all')
   const [type, setType] = useState<QuestionType | 'all'>('all')
   const [difficulty, setDifficulty] = useState('all')
@@ -134,7 +137,7 @@ export function BankPage() {
           <div className="sm:col-span-2 lg:col-span-4"><Input id="bank-keyword" label="关键词或中英文术语" value={keyword} onChange={(event) => setKeyword(event.target.value)} placeholder="例如：固定资产、Fixed Assets" /></div>
         </div>
         <div className="mt-5 flex flex-wrap items-center gap-3">
-          <Button disabled={busy} onClick={() => void start()}>{busy ? '正在创建…' : selected.size > 0 ? `练习已选 ${selected.size} 题` : `开始 ${Math.min(records.length, count)} 题练习`}</Button>
+          <Button disabled={busy || dataLoading} onClick={() => void start()}>{busy ? '正在创建…' : selected.size > 0 ? `练习已选 ${selected.size} 题` : `开始 ${Math.min(records.length, count)} 题练习`}</Button>
           <Button variant="secondary" onClick={() => setSelected(new Set(records.map((record) => record.question.id)))}>选择当前筛选结果</Button>
           <Button variant="ghost" onClick={() => setSelected(new Set())}>清空选择</Button>
           <span className="text-sm text-slate-600">当前结果 {records.length} 题</span>
@@ -165,7 +168,7 @@ export function BankPage() {
                 <div className="mt-3 flex flex-wrap items-center gap-3 text-sm text-slate-600">
                   <span>{bank.subjects.find((item) => item.id === question.subject_id)?.name}</span>
                   <span>{bank.chapters.find((item) => item.id === question.chapter_id)?.title}</span>
-                  <Button variant="ghost" aria-pressed={projection?.favorites[question.id] ?? false} onClick={() => { void toggleFavorite(record) }}>{projection?.favorites[question.id] ? '取消收藏' : '收藏'}</Button>
+                  <Button variant="ghost" disabled={dataLoading} aria-pressed={projection?.favorites[question.id] ?? false} onClick={() => { void toggleFavorite(record).catch((cause) => setError(String(cause))) }}>{projection?.favorites[question.id] ? '取消收藏' : '收藏'}</Button>
                 </div>
               </div>
             </div>

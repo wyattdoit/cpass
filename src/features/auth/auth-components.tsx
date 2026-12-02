@@ -1,6 +1,7 @@
 import { useCallback, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
 
+import { useAppConfig } from '@/app/config.ts'
 import { Button } from '@/components/ui/Button.tsx'
 import type { SyncEngine } from '@/data/sync/sync-engine.ts'
 
@@ -40,6 +41,17 @@ export function AuthGate({ children }: { children: ReactNode }) {
   if (auth.status === 'error') return <AuthErrorPanel />
   if (auth.status === 'loading' || auth.status === 'authenticating') return <p className="text-sm leading-6 text-slate-600" role="status">正在验证登录状态…</p>
   return <LoginPanel />
+}
+
+export function AccountPanel() {
+  const { isSupabaseConfigured } = useAppConfig()
+  if (isSupabaseConfigured) return <AuthGate>{null}</AuthGate>
+  return (
+    <div>
+      <h2 className="text-lg font-bold text-violet-950">云端同步未配置</h2>
+      <p className="mt-2 text-sm leading-6 text-slate-600">你仍然可以浏览题库、练习和参加模拟考试。访客记录保存在当前浏览器。</p>
+    </div>
+  )
 }
 
 export function SyncStatus() {
