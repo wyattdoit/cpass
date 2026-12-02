@@ -2,12 +2,13 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { App } from '@/app/App'
 import { AppProviders } from '@/app/providers'
+import { PwaContext } from '@/app/pwa-context.ts'
 
-function renderApp(route = '/') {
+function renderApp(route = '/', app = <App />) {
   window.history.replaceState(null, '', `#${route}`)
   return render(
     <AppProviders>
-      <App />
+      {app}
     </AppProviders>,
   )
 }
@@ -19,6 +20,18 @@ describe('应用壳', () => {
     expect(screen.getByRole('heading', { name: 'CPA 学习空间' })).toBeInTheDocument()
     expect(screen.getByText('云端同步未配置')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /登录/ })).not.toBeInTheDocument()
+  })
+
+  it('未登录时也能确认应用更新', async () => {
+    const updateServiceWorker = vi.fn(async () => {})
+    renderApp('/', (
+      <PwaContext.Provider value={{ needed: true, setNeeded: vi.fn(), updateServiceWorker }}>
+        <App />
+      </PwaContext.Provider>
+    ))
+
+    await userEvent.click(screen.getByRole('button', { name: '确认更新' }))
+    await vi.waitFor(() => expect(updateServiceWorker).toHaveBeenCalledWith(false), { timeout: 2000 })
   })
 
   it('未知路由显示可返回首页的错误状态', async () => {

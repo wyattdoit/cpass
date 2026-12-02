@@ -26,7 +26,14 @@ function page(children: ReactNode) {
 
 function Workspace() {
   const auth = useAuth()
-  if (auth.status !== 'authenticated') return <PublicHome />
+  if (auth.status !== 'authenticated') {
+    return (
+      <>
+        <PwaUpdatePrompt />
+        <PublicHome />
+      </>
+    )
+  }
   return <LearningProvider><AppShell updatePrompt={<PwaUpdatePrompt />} /></LearningProvider>
 }
 

@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 
 import { usePwa } from '@/app/pwa-context.ts'
 import { Button } from '@/components/ui/Button.tsx'
-import { useLearning } from '@/features/learning/learning-context.ts'
+import { LearningContext } from '@/features/learning/learning-context.ts'
 
 const CHANNEL_NAME = 'cpa-pwa-update-v1'
 
@@ -12,20 +12,21 @@ type UpdateMessage =
 
 export function PwaUpdatePrompt() {
   const { needed, setNeeded, updateServiceWorker } = usePwa()
-  const { projection, store } = useLearning()
+  const { dataLoading = false, projection, store } = useContext(LearningContext) ?? {}
   const [message, setMessage] = useState<string | null>(null)
   const tabId = useRef(globalThis.crypto.randomUUID())
   const channel = useRef<BroadcastChannel | null>(null)
   const pending = useRef(new Map<string, string[]>())
 
   const safetyIssue = useCallback(async (): Promise<string | null> => {
+    if (dataLoading || (store && !projection)) return '学习数据尚未就绪'
     const active = Object.values(projection?.sessions ?? {}).some((session) => session.status === 'active')
     const outbox = await store?.listOutbox() ?? []
     if (active && outbox.length > 0) return `有进行中的会话和 ${outbox.length} 条待同步事件`
     if (active) return '有进行中的练习或考试'
     if (outbox.length > 0) return `有 ${outbox.length} 条待同步事件`
     return null
-  }, [projection, store])
+  }, [dataLoading, projection, store])
 
   useEffect(() => {
     if (typeof BroadcastChannel === 'undefined') return
