@@ -2,7 +2,6 @@ import { useCallback, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
 
 import { Button } from '@/components/ui/Button.tsx'
-import { Card } from '@/components/ui/Card.tsx'
 import type { SyncEngine } from '@/data/sync/sync-engine.ts'
 
 import { useAuth } from './auth-context.ts'
@@ -10,24 +9,28 @@ import { useAuth } from './auth-context.ts'
 export function LoginPanel() {
   const auth = useAuth()
   return (
-    <Card title="登录 CPA 学习空间">
-      <p className="text-sm leading-6 text-slate-600">使用 GitHub 账号登录，即可打开自己的学习空间。</p>
+    <div>
+      <h2 className="text-lg font-bold text-violet-950">登录 CPA 学习空间</h2>
+      <p className="mt-2 text-sm leading-6 text-slate-600">登录后可保存学习进度，并在不同设备间同步。</p>
       {auth.error && <p className="mt-3 text-sm text-red-700" role="alert">{auth.error}</p>}
-      <Button className="mt-4" disabled={auth.status === 'authenticating' || auth.status === 'loading'} onClick={() => { void auth.login() }}>
-        {auth.status === 'authenticating' ? '正在跳转 GitHub' : '使用 GitHub 登录'}
-      </Button>
-      {(auth.status === 'error' || auth.error) && <Button className="ml-2" variant="secondary" onClick={() => { void auth.retry() }}>重试验证</Button>}
-    </Card>
+      <div className="mt-4 flex flex-wrap gap-2">
+        <Button disabled={auth.status === 'authenticating' || auth.status === 'loading'} onClick={() => { void auth.login() }}>
+          {auth.status === 'authenticating' ? '正在跳转 GitHub' : '使用 GitHub 登录'}
+        </Button>
+        {(auth.status === 'error' || auth.error) && <Button variant="secondary" onClick={() => { void auth.retry() }}>重试验证</Button>}
+      </div>
+    </div>
   )
 }
 
 export function AuthErrorPanel() {
   const auth = useAuth()
   return (
-    <Card title="暂时无法进入学习空间">
-      <p role="alert">{auth.error ?? '账号验证失败，请重试。'}</p>
+    <div>
+      <h2 className="text-lg font-bold text-violet-950">暂时无法进入学习空间</h2>
+      <p className="mt-2 text-sm leading-6 text-slate-600" role="alert">{auth.error ?? '账号验证失败，请重试。'}</p>
       <Button className="mt-4" onClick={() => { void auth.retry() }}>重试</Button>
-    </Card>
+    </div>
   )
 }
 
@@ -35,7 +38,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
   const auth = useAuth()
   if (auth.status === 'authenticated') return children
   if (auth.status === 'error') return <AuthErrorPanel />
-  if (auth.status === 'loading' || auth.status === 'authenticating') return <p role="status">正在验证登录状态…</p>
+  if (auth.status === 'loading' || auth.status === 'authenticating') return <p className="text-sm leading-6 text-slate-600" role="status">正在验证登录状态…</p>
   return <LoginPanel />
 }
 
