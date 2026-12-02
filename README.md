@@ -1,6 +1,6 @@
 # CPA 学习空间
 
-面向中国注册会计师专业阶段六科的学习单页应用。本提交只包含基础工程、可构建应用壳和通用 UI，不包含题库、登录、学习记录或 Supabase 会话实现。
+面向中国注册会计师专业阶段六科的学习单页应用。当前已完成题库、核心领域、本地事件存储、Supabase 数据库及 Auth/同步实现；完整学习页面、离线下载和发布流水线仍未完成。准确边界见 [实施状态](docs/superpowers/plans/IMPLEMENTATION_STATUS.md)。
 
 ## 技术栈
 
@@ -40,7 +40,7 @@ VITE_SUPABASE_URL=
 VITE_SUPABASE_PUBLISHABLE_KEY=
 ```
 
-这两个值是会进入浏览器构建产物的**公开配置**，不是秘密。当前应用只读取并展示配置是否完整，不初始化 Supabase 客户端，也不会在配置缺失时创建伪会话。因此，未完成后续认证任务前不会显示登录入口。
+这两个值是会进入浏览器构建产物的**公开配置**，不是秘密。配置完整时 AuthProvider 可初始化 Supabase PKCE 客户端；配置缺失时不会创建伪会话。完整学习页面和真实 OAuth 上线验收仍未完成。
 
 `secret`、`service_role`、数据库密码、访问令牌以及 OAuth Client Secret 均不得写入任何 `VITE_` 变量、前端源码或本仓库的示例环境文件。
 
