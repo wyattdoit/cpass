@@ -44,7 +44,7 @@ export function DashboardPage() {
 
   return (
     <div className="grid gap-6 sm:gap-8">
-      <section aria-labelledby="dashboard-title" className="grid gap-6 rounded-2xl border border-violet-100 bg-violet-50 p-4 sm:p-8 lg:grid-cols-[1fr_auto] lg:items-end">
+      <section aria-labelledby="dashboard-title" className="home-intro grid gap-6 rounded-3xl border p-4 sm:p-8 lg:grid-cols-[1fr_auto] lg:items-end">
         <div>
           <time dateTime={date} className="text-sm font-semibold tabular-nums text-violet-800">{date}</time>
           <h1 id="dashboard-title" className="mt-2 text-3xl font-bold tracking-tight text-violet-950 sm:text-4xl">今日学习</h1>
@@ -58,7 +58,7 @@ export function DashboardPage() {
             {!plan && <Button asChild variant="ghost"><Link to="/plan">设置学习计划</Link></Button>}
           </div>
         </div>
-        <dl className="grid grid-cols-4 divide-x divide-violet-100 rounded-xl border border-violet-100 bg-white py-3 text-center">
+        <dl className="glass-stat grid grid-cols-4 divide-x divide-violet-100/70 rounded-xl py-3 text-center">
           {tasks.map(([label, value]) => (
             <div key={label} className="px-1 sm:px-4">
               <dt className="text-xs font-medium text-slate-600 sm:text-sm">{label}</dt>
@@ -69,9 +69,9 @@ export function DashboardPage() {
       </section>
       <section aria-labelledby="summary-title">
         <h2 id="summary-title" className="mb-3 text-xl font-bold text-violet-950">学习概览</h2>
-        <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-slate-200 bg-slate-200 lg:grid-cols-4">
+        <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           {summary.map(({ label, value, detail }) => (
-            <div key={label} className="bg-white p-4 sm:p-5">
+            <div key={label} className="glass-stat rounded-2xl p-4 sm:p-5">
               <dt className="text-sm font-medium text-slate-600">{label}</dt>
               <dd className="mt-2 font-semibold tabular-nums">
                 <span className="text-xl text-slate-900 sm:text-2xl">{value}</span>
@@ -134,7 +134,7 @@ export function DashboardPage() {
           <h2 id="recent-sessions-title" className="text-xl font-bold text-violet-950">最近成绩</h2>
           <div className="mt-3 grid gap-1">
             {recentSessions.map((session) => (
-              <Link key={session.session_id} className="flex min-h-11 items-center rounded-xl px-3 py-2 text-sm text-slate-700 hover:bg-violet-50" to={`/session/${session.session_id}`}>
+              <Link key={session.session_id} className="flex min-h-11 items-center rounded-xl px-3 py-2 text-sm text-slate-700 transition-colors hover:bg-white/60" to={`/session/${session.session_id}`}>
                 {session.final?.mode === 'exam' ? '模拟考试' : '练习'} · {session.final?.final_at.slice(0, 10)} · 查看结果与解析
               </Link>
             ))}

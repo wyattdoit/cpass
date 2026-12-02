@@ -32,6 +32,7 @@ test('公开首页展示六科导航，未配置云端时在登录弹窗内提�
 
   await subjects.getByRole('link', { name: /^税法/ }).click()
   await expect(page).toHaveURL(/#\/bank\?subject=taxation$/)
+  await page.getByRole('button', { name: '展开筛选' }).click()
   await expect(page.getByRole('combobox', { name: '科目', exact: true })).toHaveValue('taxation')
   await expect(navigation.getByRole('link', { name: '题库', exact: true })).toHaveAttribute('aria-current', 'page')
 
@@ -94,4 +95,22 @@ test('访客可以从导航开始模拟考试，刷新后继续作答并交卷',
   await page.getByRole('button', { name: '交卷', exact: true }).click()
   await page.getByRole('dialog', { name: '交卷' }).getByRole('button', { name: '确认提交' }).click()
   await expect(page.getByRole('heading', { name: '考试成绩与解析' })).toBeVisible()
+})
+
+test('主观题草稿交卷后可以按评分点完成自评', async ({ page }) => {
+  await page.goto('/#/bank')
+  await page.getByRole('button', { name: '开始 3 题练习' }).click()
+  await page.getByRole('button', { name: '转到第 2 题，未作答' }).click()
+  await page.getByRole('textbox', { name: '作答内容（最多 5000 字）' }).fill('租赁负债按租赁付款额现值计量，并说明折现率选择。')
+  await page.getByRole('button', { name: '保存草稿' }).click()
+  await page.getByRole('button', { name: '完成练习' }).click()
+  await page.getByRole('dialog', { name: '完成练习' }).getByRole('button', { name: '确认提交' }).click()
+
+  await expect(page.getByRole('heading', { name: '练习结果与解析' })).toBeVisible()
+  const scores = page.getByRole('spinbutton')
+  await expect(scores).toHaveCount(3)
+  for (let index = 0; index < 3; index += 1) await scores.nth(index).fill('1')
+  await page.getByRole('button', { name: '保存自评（3 / 6 分）' }).click()
+  await expect(page.getByRole('status').filter({ hasText: '自评已保存' })).toBeVisible()
+  await expect(page.getByText('自评得分：3 / 6', { exact: true })).toBeVisible()
 })

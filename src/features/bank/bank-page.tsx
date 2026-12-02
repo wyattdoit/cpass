@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 
 import { Badge } from '@/components/ui/Badge.tsx'
@@ -32,6 +32,16 @@ export function BankPage() {
   const [count, setCount] = useState(10)
   const [random, setRandom] = useState(false)
   const [selected, setSelected] = useState<Set<string>>(new Set())
+  const [filtersOpen, setFiltersOpen] = useState(false)
+  const [desktopFilters, setDesktopFilters] = useState(() => window.matchMedia('(min-width: 768px)').matches)
+  const filtersVisible = desktopFilters || filtersOpen
+
+  useEffect(() => {
+    const query = window.matchMedia('(min-width: 768px)')
+    const update = () => setDesktopFilters(query.matches)
+    query.addEventListener('change', update)
+    return () => query.removeEventListener('change', update)
+  }, [])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -65,6 +75,18 @@ export function BankPage() {
   const chapters = bank.chapters.filter((item) => subject === 'all' || item.subject_id === subject).sort((a, b) => a.order - b.order)
   const selectedRecords = bank.questions.filter((record) => selected.has(record.question.id))
 
+  const resetFilters = () => {
+    setSubject(SUBJECT_IDS.find((id) => id === initialSubject) ?? 'accounting')
+    setChapter('all')
+    setType('all')
+    setDifficulty('all')
+    setStatus('all')
+    setSource('all')
+    setKeyword('')
+    setCount(10)
+    setRandom(false)
+  }
+
   const start = async () => {
     setError(null)
     let candidates = selectedRecords.length > 0 ? selectedRecords : records.slice(0, Math.max(1, Math.min(100, count)))
@@ -97,38 +119,49 @@ export function BankPage() {
         <p className="mt-2 text-slate-600">按章节、题型、掌握状态或中英文术语筛选；勾选题目后可按选定范围组卷。</p>
       </div>
       <Card title="筛选与组卷">
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="mb-4 flex items-center justify-between gap-3 md:hidden">
+          <span className="hidden text-sm text-slate-600 sm:inline">当前结果 {records.length} 题</span>
+          <Button
+            variant="secondary"
+            aria-expanded={filtersOpen}
+            aria-controls="bank-filter-fields"
+            onClick={() => setFiltersOpen((open) => !open)}
+          >
+            {filtersOpen ? '收起筛选' : '展开筛选'}
+          </Button>
+        </div>
+        <div id="bank-filter-fields" hidden={!filtersVisible} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <label className="grid gap-2 text-sm font-semibold">科目
-            <select className="min-h-11 rounded-xl border border-slate-300 bg-white px-3" value={subject} onChange={(event) => { setSubject(event.target.value as SubjectId | 'all'); setChapter('all') }}>
+            <select className="glass-input min-h-11 rounded-xl border px-3" value={subject} onChange={(event) => { setSubject(event.target.value as SubjectId | 'all'); setChapter('all') }}>
               <option value="all">全部科目</option>
               {bank.subjects.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
             </select>
           </label>
           <label className="grid gap-2 text-sm font-semibold">章节
-            <select className="min-h-11 rounded-xl border border-slate-300 bg-white px-3" value={chapter} onChange={(event) => setChapter(event.target.value)}>
+            <select className="glass-input min-h-11 rounded-xl border px-3" value={chapter} onChange={(event) => setChapter(event.target.value)}>
               <option value="all">全部章节</option>
               {chapters.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
             </select>
           </label>
           <label className="grid gap-2 text-sm font-semibold">题型
-            <select className="min-h-11 rounded-xl border border-slate-300 bg-white px-3" value={type} onChange={(event) => setType(event.target.value as QuestionType | 'all')}>
+            <select className="glass-input min-h-11 rounded-xl border px-3" value={type} onChange={(event) => setType(event.target.value as QuestionType | 'all')}>
               <option value="all">全部题型</option>
               {Object.entries(QUESTION_TYPE_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </select>
           </label>
           <label className="grid gap-2 text-sm font-semibold">难度
-            <select className="min-h-11 rounded-xl border border-slate-300 bg-white px-3" value={difficulty} onChange={(event) => setDifficulty(event.target.value)}>
+            <select className="glass-input min-h-11 rounded-xl border px-3" value={difficulty} onChange={(event) => setDifficulty(event.target.value)}>
               <option value="all">全部难度</option>
               {[1, 2, 3, 4, 5].map((value) => <option key={value} value={value}>{value} 级</option>)}
             </select>
           </label>
           <label className="grid gap-2 text-sm font-semibold">作答状态
-            <select className="min-h-11 rounded-xl border border-slate-300 bg-white px-3" value={status} onChange={(event) => setStatus(event.target.value as Status)}>
+            <select className="glass-input min-h-11 rounded-xl border px-3" value={status} onChange={(event) => setStatus(event.target.value as Status)}>
               <option value="all">全部状态</option><option value="unseen">未做</option><option value="incorrect">未掌握/错题</option><option value="correct">已掌握</option><option value="pending">待自评</option><option value="favorite">已收藏</option>
             </select>
           </label>
           <label className="grid gap-2 text-sm font-semibold">来源
-            <select className="min-h-11 rounded-xl border border-slate-300 bg-white px-3" value={source} onChange={(event) => setSource(event.target.value)}>
+            <select className="glass-input min-h-11 rounded-xl border px-3" value={source} onChange={(event) => setSource(event.target.value)}>
               <option value="all">全部来源</option><option value="original_example">原创示例</option>
             </select>
           </label>
@@ -137,10 +170,11 @@ export function BankPage() {
           <div className="sm:col-span-2 lg:col-span-4"><Input id="bank-keyword" label="关键词或中英文术语" value={keyword} onChange={(event) => setKeyword(event.target.value)} placeholder="例如：固定资产、Fixed Assets" /></div>
         </div>
         <div className="mt-5 flex flex-wrap items-center gap-3">
-          <Button disabled={busy || dataLoading} onClick={() => void start()}>{busy ? '正在创建…' : selected.size > 0 ? `练习已选 ${selected.size} 题` : `开始 ${Math.min(records.length, count)} 题练习`}</Button>
-          <Button variant="secondary" onClick={() => setSelected(new Set(records.map((record) => record.question.id)))}>选择当前筛选结果</Button>
-          <Button variant="ghost" onClick={() => setSelected(new Set())}>清空选择</Button>
-          <span className="text-sm text-slate-600">当前结果 {records.length} 题</span>
+          <Button aria-busy={busy} disabled={busy || dataLoading || (records.length === 0 && selected.size === 0)} onClick={() => void start()}>{busy ? '正在创建…' : selected.size > 0 ? `练习已选 ${selected.size} 题` : `开始 ${Math.min(records.length, count)} 题练习`}</Button>
+          <Button variant="secondary" disabled={records.length === 0} onClick={() => setSelected(new Set(records.map((record) => record.question.id)))}>选择当前筛选结果</Button>
+          <Button variant="ghost" disabled={selected.size === 0} onClick={() => setSelected(new Set())}>清空选择</Button>
+          <Button variant="ghost" onClick={resetFilters}>重置筛选</Button>
+          <span className="hidden text-sm text-slate-600 sm:inline">当前结果 {records.length} 题</span>
         </div>
         {error && <p role="alert" className="mt-3 text-red-700">{error}</p>}
       </Card>
@@ -148,11 +182,12 @@ export function BankPage() {
         const question = record.question
         const state = projection?.questions[question.id]
         return (
-          <article key={question.id} className="rounded-2xl border border-violet-100 bg-white p-4 sm:p-5">
+          <article key={question.id} className="glass-list-item rounded-2xl p-3 sm:p-5">
             <div className="flex items-start gap-3">
+              <label className="flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center">
               <input
                 type="checkbox"
-                className="mt-2 size-5 shrink-0"
+                className="size-5 shrink-0"
                 aria-label={`选择题目：${question.stem.slice(0, 30)}`}
                 checked={selected.has(question.id)}
                 onChange={() => setSelected((previous) => {
@@ -162,6 +197,7 @@ export function BankPage() {
                   return next
                 })}
               />
+              </label>
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap gap-2"><Badge variant="info">{QUESTION_TYPE_LABELS[question.type]}</Badge><Badge>{question.max_score} 分</Badge>{state && <Badge variant={state.mastery === 'mastered' ? 'success' : 'warning'}>{state.status === 'pending_self_grading' ? '待自评' : state.mastery === 'mastered' ? '已掌握' : '未掌握'}</Badge>}</div>
                 <MarkdownContent className="mt-3">{question.stem}</MarkdownContent>

@@ -85,7 +85,7 @@ function PersonalWorkspace() {
 
 function NotFoundPage() {
   return (
-    <main className="grid min-h-screen place-items-center bg-violet-50/60 p-6">
+    <main className="app-canvas grid min-h-screen place-items-center p-6">
       <Empty title="页面不存在" description="你访问的地址没有对应页面，请返回首页。" action={<Button asChild><Link to="/">返回首页</Link></Button>} />
     </main>
   )

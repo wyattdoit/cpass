@@ -8,13 +8,13 @@ interface BadgeProps extends HTMLAttributes<HTMLSpanElement> {
 }
 
 const variants: Record<BadgeVariant, string> = {
-  neutral: 'bg-slate-100 text-slate-700',
-  success: 'bg-emerald-100 text-emerald-900',
-  warning: 'bg-amber-100 text-amber-950',
-  error: 'bg-red-100 text-red-900',
-  info: 'bg-violet-100 text-violet-900',
+  neutral: 'border-white/70 bg-slate-100/80 text-slate-700',
+  success: 'border-emerald-200/70 bg-emerald-100/80 text-emerald-900',
+  warning: 'border-amber-200/70 bg-amber-100/80 text-amber-950',
+  error: 'border-red-200/70 bg-red-100/80 text-red-900',
+  info: 'border-violet-200/70 bg-violet-100/80 text-violet-900',
 }
 
 export function Badge({ variant = 'neutral', className, ...props }: BadgeProps) {
-  return <span className={cn('inline-flex min-h-7 items-center rounded-full px-3 py-1 text-xs font-semibold', variants[variant], className)} {...props} />
+  return <span className={cn('inline-flex min-h-7 items-center rounded-full border px-3 py-1 text-xs font-semibold shadow-sm shadow-white/40', variants[variant], className)} {...props} />
 }

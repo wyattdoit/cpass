@@ -24,7 +24,7 @@ export function QuestionCard({ record, answer, onChange, disabled = false, favor
   const text = answer && 'text' in answer ? answer.text : ''
 
   return (
-    <article className="grid gap-5 rounded-2xl border border-violet-100 bg-white p-4 sm:p-6">
+    <article className="glass-panel glass-panel-reading grid gap-5 rounded-3xl p-4 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap gap-2">
           <Badge variant="info">{QUESTION_TYPE_LABELS[question.type]}</Badge>
@@ -40,7 +40,7 @@ export function QuestionCard({ record, answer, onChange, disabled = false, favor
           {question.options.map((option) => {
             const checked = question.type === 'single_choice' ? selected === option.id : selectedMany.includes(option.id)
             return (
-              <label key={option.id} className="flex min-h-11 cursor-pointer items-start gap-3 rounded-xl border border-slate-200 p-3 hover:bg-violet-50">
+              <label key={option.id} className="glass-answer flex min-h-11 cursor-pointer items-start gap-3 rounded-xl border p-3">
                 <input
                   className="mt-1 size-5"
                   type={question.type === 'single_choice' ? 'radio' : 'checkbox'}
@@ -65,7 +65,7 @@ export function QuestionCard({ record, answer, onChange, disabled = false, favor
           <label htmlFor={`answer-${question.id}`} className="text-sm font-semibold text-slate-700">作答内容（最多 5000 字）</label>
           <textarea
             id={`answer-${question.id}`}
-            className="min-h-48 w-full rounded-xl border border-slate-300 bg-white p-3 text-base"
+            className="glass-input min-h-48 w-full rounded-xl border p-3 text-base"
             value={text}
             disabled={disabled}
             onChange={(event) => {

@@ -20,7 +20,7 @@ export function Input({ id, label, error, hint, className, ...props }: InputProp
       <input
         id={id}
         className={cn(
-          'min-h-11 w-full rounded-xl border bg-white px-3.5 py-2.5 text-base text-slate-950 placeholder:text-slate-500',
+          'glass-input min-h-11 w-full rounded-xl border px-3.5 py-2.5 text-base text-slate-950 placeholder:text-slate-500',
           error ? 'border-red-600' : 'border-slate-300 hover:border-violet-400',
           className,
         )}

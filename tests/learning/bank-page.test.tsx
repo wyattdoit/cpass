@@ -53,6 +53,41 @@ function renderBank(overrides: Partial<LearningContextValue> = {}) {
 }
 
 describe('题库页面', () => {
+  beforeEach(() => {
+    Object.defineProperty(window, 'matchMedia', { writable: true, value: vi.fn().mockImplementation((media: string) => ({
+      matches: false, media, onchange: null,
+      addListener: vi.fn(), removeListener: vi.fn(), addEventListener: vi.fn(), removeEventListener: vi.fn(), dispatchEvent: vi.fn(),
+    })) })
+  })
+
+  it('手机筛选可展开收起，空选择不能执行清空', async () => {
+    const user = userEvent.setup()
+    renderBank()
+
+    const toggle = screen.getByRole('button', { name: '展开筛选' })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getByLabelText('科目')).not.toBeVisible()
+    expect(screen.getByRole('button', { name: '清空选择' })).toBeDisabled()
+
+    await user.click(toggle)
+    expect(screen.getByRole('button', { name: '收起筛选' })).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByLabelText('科目')).toBeVisible()
+    await user.click(screen.getByRole('button', { name: '收起筛选' }))
+    expect(screen.getByLabelText('科目')).not.toBeVisible()
+  })
+
+  it('可以一键恢复默认筛选', async () => {
+    const user = userEvent.setup()
+    renderBank()
+
+    await user.click(screen.getByRole('button', { name: '展开筛选' }))
+    await user.selectOptions(screen.getByLabelText('科目'), 'all')
+    await user.selectOptions(screen.getByLabelText('难度'), '3')
+    await user.click(screen.getByRole('button', { name: '重置筛选' }))
+
+    expect(screen.getByLabelText('科目')).toHaveValue('accounting')
+    expect(screen.getByLabelText('难度')).toHaveValue('all')
+  })
   it('按默认科目创建练习并传递固定题目版本和哈希', async () => {
     const user = userEvent.setup()
     const { createSession } = renderBank()
@@ -78,6 +113,7 @@ describe('题库页面', () => {
     }
     const { createSession } = renderBank({ projection })
 
+    await user.click(screen.getByRole('button', { name: '展开筛选' }))
     await user.selectOptions(screen.getByLabelText('作答状态'), 'incorrect')
     await user.click(screen.getByRole('button', { name: '开始 1 题练习' }))
 

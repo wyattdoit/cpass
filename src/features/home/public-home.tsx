@@ -39,12 +39,12 @@ export function PublicHome() {
           </div>
         </div>
 
-        <div className="rounded-2xl border border-white bg-white/85 p-4 shadow-sm shadow-violet-950/5 sm:p-6">
+        <div className="glass-panel rounded-2xl p-4 sm:p-6">
           <h2 className="text-base font-bold text-violet-950">公开题库一览</h2>
           {manifest ? (
-            <dl className="mt-3 grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-violet-100 bg-violet-100">
+            <dl className="mt-3 grid grid-cols-2 gap-3">
               {totals.map(([label, value]) => (
-                <div key={label} className="flex flex-col-reverse gap-1 bg-white px-4 py-3">
+                <div key={label} className="glass-stat flex flex-col-reverse gap-1 rounded-xl px-4 py-3">
                   <dt className="text-sm text-slate-600">{label}</dt>
                   <dd className="text-2xl font-semibold tabular-nums text-violet-950">{value}</dd>
                 </div>
@@ -65,7 +65,7 @@ export function PublicHome() {
             const summary = manifest?.subjects.find((subject) => subject.id === id)
             return (
               <li key={id}>
-                <Link to={`/bank?subject=${id}`} className="group flex h-full min-h-11 flex-col rounded-2xl border border-violet-100 bg-white p-4 transition-colors hover:border-violet-300 hover:bg-violet-50/40 sm:p-5">
+                <Link to={`/bank?subject=${id}`} className="glass-panel glass-panel-interactive group flex h-full min-h-11 flex-col rounded-2xl p-4 sm:p-5">
                   <div className="flex items-start justify-between gap-3">
                     <span className="font-bold text-violet-950">{name}</span>
                     <span aria-hidden="true" className="text-violet-700">↗</span>
@@ -84,7 +84,7 @@ export function PublicHome() {
       </section>
 
       {!!manifest?.exams.length && (
-        <section aria-labelledby="public-exams-title" className="rounded-2xl border border-violet-100 bg-white p-4 sm:p-6">
+        <section aria-labelledby="public-exams-title" className="glass-panel rounded-2xl p-4 sm:p-6">
           <h2 id="public-exams-title" className="text-xl font-bold text-violet-950">模拟考试</h2>
           <ul role="list" className="mt-3 divide-y divide-violet-100">
             {manifest.exams.slice(0, 3).map((exam) => (

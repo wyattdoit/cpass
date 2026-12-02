@@ -36,16 +36,16 @@ export function AppShell({ updatePrompt }: { updatePrompt?: ReactNode }) {
       <header className="site-glass sticky top-0 z-20">
         <div className="mx-auto grid max-w-7xl grid-cols-[1fr_auto] items-center gap-x-4 px-4 py-2 sm:grid-cols-[1fr_auto_1fr] sm:px-6">
           <NavLink to="/" className="col-start-1 row-start-1 flex min-h-11 w-fit items-center gap-2 font-bold tracking-tight text-violet-950">
-            <span aria-hidden="true" className="grid size-8 place-items-center rounded-xl bg-violet-700 text-xs tracking-wide text-white">CPA</span>
+            <span aria-hidden="true" className="site-brand-mark grid size-8 place-items-center rounded-xl text-xs tracking-wide text-white">CPA</span>
             <span>CPA 学习空间</span>
           </NavLink>
-          <nav aria-label="主导航" className="col-span-2 row-start-2 flex w-fit max-w-full gap-1 rounded-full bg-violet-950/5 p-1 sm:col-span-1 sm:col-start-2 sm:row-start-1">
+          <nav aria-label="主导航" className="site-nav col-span-2 row-start-2 flex w-fit max-w-full gap-1 rounded-full p-1 sm:col-span-1 sm:col-start-2 sm:row-start-1">
             {publicNavigation.map(([to, label]) => (
               <NavLink
                 key={to}
                 to={to}
                 end
-                className={({ isActive }) => `flex min-h-11 shrink-0 items-center rounded-full px-3 text-sm font-semibold sm:px-4 ${isActive ? 'bg-white text-violet-900 shadow-sm' : 'text-slate-700 hover:bg-white/80'}`}
+                className={({ isActive }) => `site-nav-link flex min-h-11 shrink-0 items-center rounded-full px-3 text-sm font-semibold sm:px-4 ${isActive ? 'site-nav-link-active' : 'text-slate-700'}`}
               >
                 {label}
               </NavLink>
@@ -66,7 +66,7 @@ export function AppShell({ updatePrompt }: { updatePrompt?: ReactNode }) {
         </Dialog>
       )}
       {updatePrompt}
-      <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8">
+      <main className="app-main mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8">
         <Outlet />
       </main>
     </div>
@@ -75,13 +75,13 @@ export function AppShell({ updatePrompt }: { updatePrompt?: ReactNode }) {
 
 export function PersonalNavigation() {
   return (
-    <nav aria-label="我的学习" className="glass-panel flex flex-wrap gap-1 rounded-2xl p-1.5">
+    <nav aria-label="我的学习" className="glass-panel grid grid-cols-5 gap-1 rounded-2xl p-1.5">
       {personalNavigation.map(([to, label]) => (
         <NavLink
           key={to}
           to={to}
           end
-          className={({ isActive }) => `flex min-h-11 items-center rounded-xl px-3 text-sm font-semibold ${isActive ? 'bg-violet-100 text-violet-900' : 'text-slate-700 hover:bg-violet-50'}`}
+          className={({ isActive }) => `site-nav-link flex min-h-11 items-center justify-center rounded-xl px-1 text-xs font-semibold sm:px-3 sm:text-sm ${isActive ? 'site-nav-link-active' : 'text-slate-700'}`}
         >
           {label}
         </NavLink>

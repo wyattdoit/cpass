@@ -59,13 +59,13 @@ export function ReviewPage() {
         <Card key={record.question.id}>
           <div className="flex flex-wrap gap-2"><Badge variant="info">{bank.subjects.find((item) => item.id === record.question.subject_id)?.name}</Badge><Badge>{projection?.questions[record.question.id]?.mastery === 'mastered' ? '已掌握' : '未掌握'}</Badge></div>
           <MarkdownContent className="mt-4">{record.question.stem}</MarkdownContent>
-          <div className="mt-4 flex flex-wrap gap-3"><Button disabled={starting} onClick={() => void practice(record)}>再练此题</Button><Button variant="secondary" aria-pressed={projection?.favorites[record.question.id] ?? false} onClick={() => { void toggleFavorite(record).catch((cause) => setError(String(cause))) }}>{projection?.favorites[record.question.id] ? '取消收藏' : '收藏'}</Button></div>
+          <div className="mt-4 flex flex-wrap gap-3"><Button aria-busy={starting} disabled={starting} onClick={() => void practice(record)}>{starting ? '正在创建…' : '再练此题'}</Button><Button variant="secondary" aria-pressed={projection?.favorites[record.question.id] ?? false} onClick={() => { void toggleFavorite(record).catch((cause) => setError(String(cause))) }}>{projection?.favorites[record.question.id] ? '取消收藏' : '收藏'}</Button></div>
         </Card>
       )))}
       {selected === 'pending' && (pendingAttempts.length === 0 ? <Empty title="没有待自评答案" description="主观题提交后可在这里按评分点自评。" /> : pendingAttempts.map((attempt) => {
         const record = bank.questions.find((item) => item.question.id === attempt.aggregate_id)
         if (!record || record.question.type !== 'subjective') return <Card key={attempt.event_id} title="历史题目"><p>当前题库未包含此版本，请从原会话查看。</p>{attempt.payload.session_id && <Button asChild className="mt-3"><Link to={`/session/${attempt.payload.session_id}`}>打开原会话</Link></Button>}</Card>
-        return <Card key={attempt.event_id} title={bank.chapters.find((chapter) => chapter.id === record.question.chapter_id)?.title ?? '待自评题目'}><MarkdownContent>{record.question.stem}</MarkdownContent><p className="my-4 whitespace-pre-wrap rounded-xl bg-slate-50 p-4">{attempt.payload.answer && 'text' in attempt.payload.answer ? attempt.payload.answer.text : ''}</p><SelfGradeForm attempt={attempt} question={record.question} existing={null} /></Card>
+        return <Card key={attempt.event_id} title={bank.chapters.find((chapter) => chapter.id === record.question.chapter_id)?.title ?? '待自评题目'}><MarkdownContent>{record.question.stem}</MarkdownContent><p className="glass-well my-4 whitespace-pre-wrap rounded-xl p-4">{attempt.payload.answer && 'text' in attempt.payload.answer ? attempt.payload.answer.text : ''}</p><SelfGradeForm attempt={attempt} question={record.question} existing={null} /></Card>
       }))}
       {selected === 'history' && (attempts.length === 0 ? <Empty title="暂无作答历史" description="完成练习或考试后会显示记录。" /> : attempts.map((attempt) => {
         const grade = projection?.latestSelfGrades[attempt.event_id]

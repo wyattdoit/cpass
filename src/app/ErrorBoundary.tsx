@@ -30,7 +30,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
   render() {
     if (this.state.hasError) {
       return (
-        <main className="grid min-h-screen place-items-center bg-violet-50/60 p-6">
+        <main className="app-canvas grid min-h-screen place-items-center p-6">
           <ErrorState
             title="页面暂时无法显示"
             description="发生了意外错误。你的云端配置不会因此被修改，请重试。"
