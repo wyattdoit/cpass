@@ -42,7 +42,7 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.before || 'HEAD~1' }}
       - run: npx supabase link --project-ref "${SUPABASE_PROJECT_REF}"
-      - run: npx supabase db push
+      - run: npx supabase db push --remote
 
   pages:
     needs: [verify, migrate]
