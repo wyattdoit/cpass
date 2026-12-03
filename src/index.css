@@ -83,23 +83,29 @@ select:disabled {
     linear-gradient(180deg, #fbfaff 0%, #f7f5fc 54%, #faf9ff 100%);
 }
 
-.app-canvas::before {
-  position: fixed;
-  z-index: -1;
-  top: -16rem;
-  left: 12%;
-  width: min(58rem, 90vw);
-  height: 36rem;
-  border-radius: 50%;
-  background: radial-gradient(circle, rgb(174 139 255 / 0.20), rgb(150 216 255 / 0.09) 46%, transparent 70%);
-  filter: blur(36px);
-  content: "";
-  pointer-events: none;
-  animation: liquid-drift 20s var(--glass-ease) infinite alternate;
-}
-
 .app-main {
   position: relative;
+  scroll-margin-top: 8rem;
+}
+
+.app-main:focus {
+  outline: none;
+}
+
+.skip-link {
+  position: fixed;
+  z-index: 30;
+  top: 1rem;
+  left: 1rem;
+  transform: translateY(calc(-100% - 2rem));
+  border-radius: 0.75rem;
+  padding: 0.75rem 1rem;
+  color: #fff;
+  background: var(--glass-accent);
+}
+
+.skip-link:focus {
+  transform: translateY(0);
 }
 
 .site-glass {
@@ -160,23 +166,33 @@ select:disabled {
   box-shadow: var(--glass-shadow), inset 0 1px 0 rgb(255 255 255 / 0.88);
 }
 
-.home-intro::after {
-  position: absolute;
-  right: -7rem;
-  bottom: -10rem;
-  width: 24rem;
-  height: 24rem;
-  border-radius: 44% 56% 62% 38%;
-  background: linear-gradient(135deg, rgb(155 117 244 / 0.16), rgb(127 205 255 / 0.14));
-  filter: blur(8px);
-  content: "";
-  pointer-events: none;
-  animation: liquid-orb 14s ease-in-out infinite alternate;
+.home-notice {
+  border: 1px solid #ddd0f7;
+  background: #f6f0ff;
 }
 
-.home-intro > * {
-  position: relative;
-  z-index: 1;
+.home-notice:hover,
+.home-notice:focus-visible {
+  background: #efe4ff;
+}
+
+.site-footer {
+  border-top: 1px solid #553885;
+  background: #251542;
+}
+
+.site-footer :focus-visible {
+  outline-color: #e9d5ff;
+}
+
+.site-footer .site-footer-top {
+  border-color: rgb(255 255 255 / 0.35);
+  color: #fff;
+}
+
+.site-footer .site-footer-top:hover {
+  border-color: rgb(255 255 255 / 0.65);
+  background: rgb(255 255 255 / 0.10);
 }
 
 .glass-panel {
@@ -404,16 +420,6 @@ select:disabled {
     -webkit-backdrop-filter: blur(32px) saturate(160%);
     backdrop-filter: blur(32px) saturate(160%);
   }
-}
-
-@keyframes liquid-drift {
-  from { transform: translate3d(-4%, 0, 0) scale(0.96); }
-  to { transform: translate3d(7%, 5%, 0) scale(1.06); }
-}
-
-@keyframes liquid-orb {
-  from { transform: translate3d(0, 0, 0) rotate(0deg); }
-  to { transform: translate3d(-12%, -8%, 0) rotate(12deg); }
 }
 
 @keyframes glass-fade-in {

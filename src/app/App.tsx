@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { lazy, Suspense } from 'react'
 import type { ReactNode } from 'react'
 import { Link, Outlet, Route, Routes, useLocation } from 'react-router-dom'
 
@@ -7,13 +7,13 @@ import { PwaUpdatePrompt } from '@/components/pwa-update.tsx'
 import { Button } from '@/components/ui/Button.tsx'
 import { Empty } from '@/components/ui/Empty.tsx'
 import { Card } from '@/components/ui/Card.tsx'
-import { LocalEventStore } from '@/data/local/event-store.ts'
 import { AccountPanel, SyncStatus } from '@/features/auth/auth-components.tsx'
 import { useAuth } from '@/features/auth/auth-context.ts'
 import { PublicHome } from '@/features/home/public-home.tsx'
 import { Loading } from '@/components/ui/Loading.tsx'
-import { LearningProvider } from '@/features/learning/learning-provider.tsx'
 
+const Workspace = lazy(async () => ({ default: (await import('@/features/learning/workspace.tsx')).Workspace }))
+const NoticesPage = lazy(async () => ({ default: (await import('@/features/notices/notices-page.tsx')).NoticesPage }))
 const DashboardPage = lazy(async () => ({ default: (await import('@/features/home/dashboard-page.tsx')).DashboardPage }))
 const BankPage = lazy(async () => ({ default: (await import('@/features/bank/bank-page.tsx')).BankPage }))
 const ExamPage = lazy(async () => ({ default: (await import('@/features/exam/exam-page.tsx')).ExamPage }))
@@ -26,43 +26,6 @@ const SettingsPage = lazy(async () => ({ default: (await import('@/features/sett
 
 function page(children: ReactNode) {
   return <Suspense fallback={<Loading label="正在加载页面" />}>{children}</Suspense>
-}
-
-function GuestWorkspace() {
-  const [store, setStore] = useState<LocalEventStore | null>(null)
-  const [error, setError] = useState<string>()
-  useEffect(() => {
-    let active = true
-    const opening = LocalEventStore.open('4e55c12b-56af-4be2-97d5-2a5c376eb4fa', {
-      databaseName: 'cpa-learning-guest',
-      localOnly: true,
-    })
-    void opening.then((ready) => {
-      if (active) setStore(ready)
-    }).catch(() => {
-      if (active) setError('无法打开访客存储，请检查浏览器是否允许使用本地数据。')
-    })
-    return () => {
-      active = false
-      void opening.then((ready) => ready.close()).catch(() => {})
-    }
-  }, [])
-
-  return (
-    <LearningProvider store={store} storeLoading={!store && !error} {...(error ? { storeError: error } : {})}>
-      <AppShell updatePrompt={<PwaUpdatePrompt />} />
-    </LearningProvider>
-  )
-}
-
-function Workspace() {
-  const auth = useAuth()
-  if (auth.status !== 'authenticated') return <GuestWorkspace />
-  return (
-    <LearningProvider key={auth.userId} store={auth.store}>
-      <AppShell updatePrompt={<PwaUpdatePrompt />} />
-    </LearningProvider>
-  )
 }
 
 function PersonalWorkspace() {
@@ -95,18 +58,21 @@ function NotFoundPage() {
 export function App() {
   return (
     <Routes>
-      <Route element={<Workspace />}>
+      <Route element={<AppShell updatePrompt={<PwaUpdatePrompt />} />}>
         <Route index element={<PublicHome />} />
-        <Route path="bank" element={page(<BankPage />)} />
-        <Route path="exam" element={page(<ExamPage />)} />
-        <Route path="session/:sessionId" element={page(<SessionPage />)} />
-        <Route element={<PersonalWorkspace />}>
-          <Route path="study" element={page(<DashboardPage />)} />
-          <Route path="review" element={page(<ReviewPage />)} />
-          <Route path="stats" element={page(<StatsPage />)} />
-          <Route path="plan" element={page(<PlanPage />)} />
-          <Route path="calendar" element={page(<LearningCalendarPage />)} />
-          <Route path="settings" element={page(<SettingsPage />)} />
+        <Route path="notices" element={page(<NoticesPage />)} />
+        <Route element={page(<Workspace />)}>
+          <Route path="bank" element={page(<BankPage />)} />
+          <Route path="exam" element={page(<ExamPage />)} />
+          <Route path="session/:sessionId" element={page(<SessionPage />)} />
+          <Route element={<PersonalWorkspace />}>
+            <Route path="review" element={page(<ReviewPage />)} />
+            <Route path="study" element={page(<DashboardPage />)} />
+            <Route path="stats" element={page(<StatsPage />)} />
+            <Route path="plan" element={page(<PlanPage />)} />
+            <Route path="calendar" element={page(<LearningCalendarPage />)} />
+            <Route path="settings" element={page(<SettingsPage />)} />
+          </Route>
         </Route>
         <Route path="*" element={<NotFoundPage />} />
       </Route>

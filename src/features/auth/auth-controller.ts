@@ -1,4 +1,4 @@
-import { LocalEventStore } from '@/data/local/event-store.ts'
+import type { LocalEventStore } from '@/data/local/event-store.ts'
 import { UuidSchema } from '@/domain/primitives.ts'
 
 export interface AuthGateway {
@@ -81,7 +81,10 @@ export class AuthController {
 
   constructor(options: AuthControllerOptions) {
     this.gateway = options.gateway
-    this.openStore = options.openStore ?? (async (userId) => await LocalEventStore.open(userId))
+    this.openStore = options.openStore ?? (async (userId) => {
+      const { LocalEventStore } = await import('@/data/local/event-store.ts')
+      return LocalEventStore.open(userId)
+    })
     this.now = options.now ?? (() => new Date())
     this.onStopSync = options.onStopSync ?? (() => {})
   }

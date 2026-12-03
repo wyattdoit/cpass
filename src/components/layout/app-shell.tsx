@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 
+import { SiteFooter } from './site-footer.tsx'
 import { Button } from '@/components/ui/Button.tsx'
 import { Dialog } from '@/components/ui/Dialog.tsx'
 import { AccountPanel } from '@/features/auth/auth-components.tsx'
@@ -11,6 +12,7 @@ const publicNavigation = [
   ['/', '首页'],
   ['/bank', '题库'],
   ['/exam', '模拟考试'],
+  ['/notices', '考试通知'],
 ] as const
 
 const learningNavigation = [
@@ -95,16 +97,33 @@ export function AppShell({ updatePrompt }: { updatePrompt?: ReactNode }) {
   const [accountOpen, setAccountOpen] = useState(false)
   const signedIn = status === 'authenticated'
   const { pathname } = useLocation()
+  const previousPath = useRef(pathname)
+  const brand = useRef<HTMLAnchorElement>(null)
+  const main = useRef<HTMLElement>(null)
 
   useEffect(() => {
-    document.documentElement.scrollTop = 0
+    if (previousPath.current === pathname) return
+    previousPath.current = pathname
+    main.current?.focus({ preventScroll: true })
+    window.scrollTo({ top: 0, behavior: 'instant' })
   }, [pathname])
 
   return (
     <div className="app-canvas flex min-h-screen flex-col text-slate-900">
+      <a
+        href="#main-content"
+        className="skip-link"
+        onClick={(event) => {
+          event.preventDefault()
+          main.current?.focus({ preventScroll: true })
+          main.current?.scrollIntoView({ behavior: 'instant' })
+        }}
+      >
+        跳到主要内容
+      </a>
       <header className="site-glass sticky top-0 z-20">
         <div className="mx-auto grid max-w-7xl grid-cols-[1fr_auto] items-center gap-x-4 px-3 py-2 min-[360px]:px-4 sm:px-6 lg:grid-cols-[1fr_auto_1fr]">
-          <NavLink to="/" className="col-start-1 row-start-1 flex min-h-11 w-fit items-center gap-2 font-bold tracking-tight text-violet-950">
+          <NavLink ref={brand} to="/" className="col-start-1 row-start-1 flex min-h-11 w-fit items-center gap-2 font-bold tracking-tight text-violet-950">
             <img aria-hidden="true" src="./favicon.svg" className="size-9 rounded-xl" alt="" />
             <span>CPA PASS</span>
           </NavLink>
@@ -132,15 +151,13 @@ export function AppShell({ updatePrompt }: { updatePrompt?: ReactNode }) {
         </Dialog>
       )}
       {updatePrompt}
-      <main className="app-main mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 sm:py-8">
+      <main ref={main} id="main-content" tabIndex={-1} className="app-main mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 sm:py-8">
         <Outlet />
       </main>
-      <footer className="border-t border-white/60 px-4 py-6 text-sm text-slate-600">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2">
-          <p className="font-semibold text-violet-950">CPA PASS · 必过</p>
-          <p>由 <a className="font-semibold text-violet-800 underline underline-offset-4" href="https://cpa.sde.run">cpa.sde.run</a> 开发提供</p>
-        </div>
-      </footer>
+      <SiteFooter onBackToTop={() => {
+        brand.current?.focus({ preventScroll: true })
+        window.scrollTo({ top: 0 })
+      }} />
     </div>
   )
 }

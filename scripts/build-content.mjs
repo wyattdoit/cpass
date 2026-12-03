@@ -198,6 +198,9 @@ function build(outputContentDir) {
   writeFileSync(join(releaseDir, 'manifest.json'), manifestJson)
   writeFileSync(join(releaseDir, 'bank.json'), bankJson)
   writeFileSync(join(outputContentDir, 'manifest.json'), manifestJson)
+  const { totals, subjects: homeSubjects, exams: homeExams } = manifest
+  const homeSummary = { totals, subjects: homeSubjects, exams: homeExams.slice(0, 3) }
+  writeFileSync(join(outputContentDir, 'home-summary.json'), `${JSON.stringify(homeSummary, null, 2)}\n`)
 
   return {
     release,

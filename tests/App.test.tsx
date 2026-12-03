@@ -49,7 +49,7 @@ describe('应用壳', () => {
     vi.spyOn(store, 'listOutbox').mockResolvedValue([pending])
     vi.spyOn(LocalEventStore, 'open').mockResolvedValue(store)
     await act(async () => {
-      renderApp('/', (
+      renderApp('/study', (
         <PwaContext.Provider value={{ needed: true, setNeeded: vi.fn(), updateServiceWorker }}>
           <App />
         </PwaContext.Provider>

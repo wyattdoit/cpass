@@ -1,19 +1,46 @@
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 
 import { Button } from '@/components/ui/Button.tsx'
-import type { SubjectId } from '@/domain/content.ts'
-import { useLearning } from '@/features/learning/learning-context.ts'
+import type { Manifest, SubjectId } from '@/domain/content.ts'
+import { useAuth } from '@/features/auth/auth-context.ts'
+import { cpaRegistration } from '@/features/notices/cpa-registration.ts'
+import { GuestResumeLink } from './guest-resume-link.tsx'
 import { SUBJECT_LABELS } from '@/features/learning/question-utils.ts'
 
 const subjects = Object.entries(SUBJECT_LABELS) as [SubjectId, string][]
 
+type HomeSummary = Pick<Manifest, 'totals' | 'subjects' | 'exams'>
+
+let summaryRequest: Promise<HomeSummary> | undefined
+
+function loadHomeSummary() {
+  summaryRequest ??= fetch('./content/home-summary.json', { cache: 'no-cache' }).then((response) => {
+    if (!response.ok) throw new Error('无法读取题库目录')
+    return response.json() as Promise<HomeSummary>
+  }).catch((error: unknown) => {
+    summaryRequest = undefined
+    throw error
+  })
+  return summaryRequest
+}
+
 export function PublicHome() {
-  const { manifest, contentLoading, projection, store } = useLearning()
-  const latestGuestSession = store?.localOnly
-    ? Object.values(projection?.sessions ?? {})
-      .filter((session) => session.status === 'active' && session.checkpoint)
-      .sort((a, b) => (b.checkpoint?.checkpoint_client_at ?? '').localeCompare(a.checkpoint?.checkpoint_client_at ?? ''))[0]
-    : undefined
+  const { status } = useAuth()
+  const [manifest, setManifest] = useState<HomeSummary>()
+  const [summaryFailed, setSummaryFailed] = useState(false)
+  const { year, registration } = cpaRegistration
+
+  useEffect(() => {
+    let active = true
+    void loadHomeSummary().then((summary) => {
+      if (active) setManifest(summary)
+    }).catch(() => {
+      if (active) setSummaryFailed(true)
+    })
+    return () => { active = false }
+  }, [])
+
   const totals = manifest ? [
     ['科目', manifest.totals.subjects],
     ['章节', manifest.totals.chapters],
@@ -33,9 +60,9 @@ export function PublicHome() {
           <div className="mt-6 flex flex-wrap gap-2">
             <Button asChild><Link to="/bank">浏览题库 <span aria-hidden="true">→</span></Link></Button>
             <Button asChild variant="secondary"><Link to="/exam">查看模拟卷</Link></Button>
-            {latestGuestSession && (
-              <Button asChild variant="ghost"><Link to={`/session/${latestGuestSession.session_id}`}>继续上次学习</Link></Button>
-            )}
+            {status === 'authenticated'
+              ? <Button asChild variant="ghost"><Link to="/study">进入我的学习</Link></Button>
+              : <GuestResumeLink />}
           </div>
         </div>
 
@@ -52,10 +79,24 @@ export function PublicHome() {
             </dl>
           ) : (
             <p role="status" className="mt-3 text-sm text-slate-600">
-              {contentLoading ? '正在读取题库目录…' : '暂时无法读取题库目录。'}
+              {summaryFailed ? '暂时无法读取题库目录。' : '正在读取题库目录…'}
             </p>
           )}
         </div>
+      </section>
+
+      <section aria-labelledby="current-notice-title">
+        <Link to="/notices" className="home-notice group grid gap-4 rounded-2xl p-4 transition-colors sm:grid-cols-[1fr_auto] sm:items-center sm:px-6 sm:py-5">
+          <div>
+            <h2 id="current-notice-title" className="font-bold text-violet-950">{year} 年 CPA 考试报名</h2>
+            <p className="mt-1 text-sm leading-6 text-slate-700">
+              <time dateTime={registration.start}>{registration.startLabel}</time> — <time dateTime={registration.end}>{registration.endLabel}</time>
+            </p>
+          </div>
+          <span className="flex items-center gap-2 text-sm font-semibold text-violet-800">
+            查看报名与考试日程 <span aria-hidden="true" className="transition-transform group-hover:translate-x-1">→</span>
+          </span>
+        </Link>
       </section>
 
       <section aria-labelledby="public-subjects-title">
@@ -68,7 +109,7 @@ export function PublicHome() {
                 <Link to={`/bank?subject=${id}`} className="glass-panel glass-panel-interactive group flex h-full min-h-11 flex-col rounded-2xl p-4 sm:p-5">
                   <div className="flex items-start justify-between gap-3">
                     <span className="font-bold text-violet-950">{name}</span>
-                    <span aria-hidden="true" className="text-violet-700">↗</span>
+                    <span aria-hidden="true" className="text-violet-700 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5">↗</span>
                   </div>
                   {summary && (
                     <>

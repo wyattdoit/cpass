@@ -1,0 +1,77 @@
+{
+  "totals": {
+    "subjects": 6,
+    "chapters": 12,
+    "questions": 18,
+    "exams": 1
+  },
+  "subjects": [
+    {
+      "id": "accounting",
+      "name": "会计",
+      "english_name": "Accounting",
+      "description": "覆盖会计基本概念、资产计量与财务信息列报的原创示例内容。",
+      "chapter_count": 2,
+      "question_count": 3,
+      "term_count": 4
+    },
+    {
+      "id": "auditing",
+      "name": "审计",
+      "english_name": "Auditing",
+      "description": "覆盖审计证据、内部控制与实质性程序的原创示例内容。",
+      "chapter_count": 2,
+      "question_count": 3,
+      "term_count": 4
+    },
+    {
+      "id": "economic_law",
+      "name": "经济法",
+      "english_name": "Economic Law",
+      "description": "覆盖合同、公司法人与违约责任等基础规则的原创示例内容。",
+      "chapter_count": 2,
+      "question_count": 3,
+      "term_count": 4
+    },
+    {
+      "id": "financial_management",
+      "name": "财务成本管理",
+      "english_name": "Financial Management",
+      "description": "覆盖净现值、资本成本与杠杆分析的原创示例内容。",
+      "chapter_count": 2,
+      "question_count": 3,
+      "term_count": 4
+    },
+    {
+      "id": "strategy",
+      "name": "公司战略与风险管理",
+      "english_name": "Corporate Strategy and Risk Management",
+      "description": "覆盖 SWOT、五力模型与风险管理的原创示例内容。",
+      "chapter_count": 2,
+      "question_count": 3,
+      "term_count": 4
+    },
+    {
+      "id": "taxation",
+      "name": "税法",
+      "english_name": "Taxation",
+      "description": "覆盖增值税与企业所得税基础规则的原创示例内容。",
+      "chapter_count": 2,
+      "question_count": 3,
+      "term_count": 4
+    }
+  ],
+  "exams": [
+    {
+      "exam_id": "3a578af0-5afa-4e52-a55a-f241541d5599",
+      "subject_id": "accounting",
+      "title": "会计示例模拟卷（原创示例）",
+      "exam_year": 2024,
+      "config_version": 1,
+      "duration_minutes": 60,
+      "total_score": 10,
+      "pass_score": 6,
+      "question_count": 3
+    }
+  ]
+}

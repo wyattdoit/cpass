@@ -1,0 +1,30 @@
+export const cpaRegistration = {
+  year: 2027,
+  publishedAt: '2026-12-03',
+  announcementUrl: 'https://cpaexam.cicpa.org.cn/files/articlehtml/statichtml/01/000001A239ADE1E5E01E4E9F5D108989.html',
+  registrationUrl: 'https://cpaexam.cicpa.org.cn/',
+  registration: {
+    label: '报名',
+    start: '2027-05-10T08:00:00+08:00',
+    end: '2027-05-31T20:00:00+08:00',
+    startLabel: '5 月 10 日 08:00',
+    endLabel: '5 月 31 日 20:00',
+    hours: null,
+  },
+  makeup: {
+    label: '补报名',
+    start: '2027-06-07T08:00:00+08:00',
+    end: '2027-06-11T20:00:00+08:00',
+    startLabel: '6 月 7 日 08:00',
+    endLabel: '6 月 11 日 20:00',
+    hours: null,
+  },
+  payment: {
+    label: '交费',
+    start: '2027-06-15T08:00:00+08:00',
+    end: '2027-06-30T20:00:00+08:00',
+    startLabel: '6 月 15 日',
+    endLabel: '6 月 30 日',
+    hours: '每天 08:00–20:00',
+  },
+} as const
