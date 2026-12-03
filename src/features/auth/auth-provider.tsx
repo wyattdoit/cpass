@@ -11,6 +11,7 @@ import { AuthController } from './auth-controller.ts'
 import type { AuthGateway, AuthSnapshot } from './auth-controller.ts'
 import { AuthContext } from './auth-context.ts'
 import type { AuthContextValue } from './auth-context.ts'
+import { randomAvatar } from './avatar.ts'
 
 const unavailable: AuthSnapshot = { status: 'signed_out', userId: null, offline: false, error: 'Supabase 公开 URL 和 publishable key 均完整配置后才能登录' }
 const loading: AuthSnapshot = { status: 'loading', userId: null, offline: false, error: null }
@@ -34,6 +35,7 @@ export function AuthProvider({ children, gateway: suppliedGateway, eventGateway:
   const gateway = suppliedGateway ?? cloud?.gateway
   const eventGateway = suppliedEventGateway ?? cloud?.events
   const [observed, setObserved] = useState<AuthSnapshot>(loading)
+  const [avatarVariant, setAvatarVariant] = useState(() => randomAvatar())
 
   useEffect(() => {
     if (!configured || (suppliedGateway && suppliedEventGateway)) return
@@ -113,6 +115,12 @@ export function AuthProvider({ children, gateway: suppliedGateway, eventGateway:
     ...state,
     store,
     sync,
+    avatarVariant,
+    randomizeAvatar: () => setAvatarVariant((previous) => randomAvatar(previous)),
+    saveDisplayName: async (name) => {
+      if (!controller) throw new Error('请联网登录后保存用户名')
+      await controller.saveDisplayName(name)
+    },
     login: async () => { await controller?.login() },
     logout: async () => { await controller?.logout() },
     retry: async () => {

@@ -11,7 +11,7 @@ const viewports = [
 for (const viewport of viewports) {
   test(`${viewport.width}px 下公开页面无横向溢出`, async ({ page }) => {
     await page.setViewportSize(viewport)
-    for (const route of ['/#/', '/#/bank', '/#/exam', '/#/notices']) {
+    for (const route of ['/#/', '/#/bank', '/#/practice', '/#/exam', '/#/notices']) {
       await page.goto(route)
       await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toBeVisible()
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
@@ -45,7 +45,7 @@ test('手机题库可展开筛选、重置条件并管理选择', async ({ page 
 })
 
 test('公开页面和答题确认框通过 WCAG AA 自动检查', async ({ page }) => {
-  for (const route of ['/#/', '/#/bank', '/#/exam', '/#/notices']) {
+  for (const route of ['/#/', '/#/bank', '/#/practice', '/#/exam', '/#/notices']) {
     await page.goto(route)
     await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toBeVisible()
     const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
@@ -79,7 +79,7 @@ test('题库下载到缓存后可离线刷新', async ({ page, context }) => {
   await expect(page.getByRole('heading', { name: '题库', exact: true })).toBeVisible()
   await context.setOffline(true)
   await page.goto('/#/')
-  await expect(page.getByRole('region', { name: '专业阶段六科' }).getByRole('link', { name: /税法.*章.*题/ })).toBeVisible()
+  await expect(page.getByRole('region', { name: '公开题库一览' }).getByRole('link', { name: /税法.*章.*题/ })).toBeVisible()
   await page.goto('/#/notices')
   await expect(page.getByRole('heading', { name: '考试日程' })).toBeVisible()
   await page.goto('/#/bank')

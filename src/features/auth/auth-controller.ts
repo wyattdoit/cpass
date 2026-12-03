@@ -1,8 +1,14 @@
 import type { LocalEventStore } from '@/data/local/event-store.ts'
 import { UuidSchema } from '@/domain/primitives.ts'
 
+export interface AuthUser {
+  id: string
+  displayName?: string | undefined
+}
+
 export interface AuthGateway {
-  getUser(): Promise<{ id: string } | null>
+  getUser(): Promise<AuthUser | null>
+  updateDisplayName(userId: string, displayName: string): Promise<AuthUser>
   signInWithGitHub(redirectTo: string): Promise<void>
   exchangeCodeForSession(code: string): Promise<void>
   signOut(): Promise<void>
@@ -15,6 +21,7 @@ export interface AuthSnapshot {
   userId: string | null
   offline: boolean
   error: string | null
+  displayName?: string | undefined
 }
 
 interface LastAccount {
@@ -193,7 +200,7 @@ export class AuthController {
         this.update({ status: 'signed_out', userId: null, offline: false, error: null })
         return
       }
-      await this.openWorkspace(user.id, true, generation)
+      await this.openWorkspace(user, true, generation)
     } catch (error) {
       if (stale(error)) return
       if (!this.disposed && generation !== this.generation) return
@@ -219,12 +226,27 @@ export class AuthController {
     await this.initialize()
   }
 
+  async saveDisplayName(value: string): Promise<void> {
+    const displayName = value.trim()
+    if (!displayName || displayName.length > 32) throw new Error('请输入 1 到 32 个字符的用户名')
+    const { userId, status, offline } = this.state
+    if (!userId || status !== 'authenticated' || offline) throw new Error('请联网登录后保存用户名')
+    await this.enqueue(async (generation) => {
+      this.assertCurrent(generation)
+      if (this.state.userId !== userId || this.state.status !== 'authenticated' || this.state.offline) throw new Error('当前账号已变更，请重新登录')
+      const user = await this.gateway.updateDisplayName(userId, displayName)
+      this.assertCurrent(generation)
+      if (user.id !== userId) throw new Error('当前账号已变更，请重新登录')
+      this.update({ displayName: user.displayName })
+    })
+  }
+
   async switchAccount(userId: string, broadcast = true): Promise<void> {
     await this.enqueue(async (generation) => { await this.performSwitchAccount(userId, broadcast, generation) })
   }
 
   private async performSwitchAccount(userId: string, broadcast: boolean, generation: number): Promise<void> {
-    let current: { id: string } | null
+    let current: AuthUser | null
     try {
       current = await this.gateway.getUser()
     } catch (error) {
@@ -233,7 +255,7 @@ export class AuthController {
     }
     this.assertCurrent(generation)
     if (current?.id !== userId) throw new Error('切换账号必须联网，并以当前 Supabase 会话完成验证')
-    await this.openWorkspace(UuidSchema.parse(userId), broadcast, generation)
+    await this.openWorkspace({ ...current, id: UuidSchema.parse(userId) }, broadcast, generation)
   }
 
   async logout(broadcast = true): Promise<void> {
@@ -283,7 +305,7 @@ export class AuthController {
     if (this.store) await this.store.close()
   }
 
-  private async openWorkspace(userId: string, broadcast: boolean, generation: number): Promise<void> {
+  private async openWorkspace({ id: userId, displayName }: AuthUser, broadcast: boolean, generation: number): Promise<void> {
     if (this.store?.ownerUserId !== userId) {
       if (this.store) {
         await this.onStopSync()
@@ -302,7 +324,7 @@ export class AuthController {
     await this.store?.unlockAccount(verifiedAt)
     this.assertCurrent(generation)
     this.saveLastAccount({ userId, verifiedAt, signedOut: false })
-    this.update({ status: 'authenticated', userId, offline: false, error: null })
+    this.update({ status: 'authenticated', userId, displayName, offline: false, error: null })
     if (broadcast) this.broadcast({ type: 'account_changed', userId }, generation)
   }
 
@@ -383,6 +405,7 @@ export class AuthController {
 
   private update(patch: Partial<AuthSnapshot>): void {
     this.state = { ...this.state, ...patch }
+    if (this.state.status !== 'authenticated') delete this.state.displayName
     const snapshot = this.snapshot()
     for (const listener of this.listeners) listener(snapshot)
   }

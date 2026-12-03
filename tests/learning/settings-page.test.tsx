@@ -19,9 +19,11 @@ function renderSettings(sync: AuthContextValue['sync'] = null, initialEntry = '/
   const downloads = { isDownloaded: vi.fn(async () => false) } as unknown as QuestionDownloads
   const learning = createLearningValue({ store, downloads })
   const logout = vi.fn()
+  const saveDisplayName = vi.fn(async () => {})
+  const randomizeAvatar = vi.fn()
   const auth: AuthContextValue = {
     status: 'authenticated', userId: 'user-test', offline: false, error: null,
-    store, sync, login: vi.fn(), logout, retry: vi.fn(),
+    store, sync, login: vi.fn(), logout, retry: vi.fn(), avatarVariant: 0, randomizeAvatar, saveDisplayName,
   }
   render(
     <MemoryRouter initialEntries={[initialEntry]}>
@@ -30,10 +32,22 @@ function renderSettings(sync: AuthContextValue['sync'] = null, initialEntry = '/
       </AuthContext.Provider>
     </MemoryRouter>,
   )
-  return { logout }
+  return { logout, randomizeAvatar, saveDisplayName }
 }
 
 describe('设置页面', () => {
+  it('可保存用户名，换头像时无需保存账号资料', async () => {
+    const user = userEvent.setup()
+    const { randomizeAvatar, saveDisplayName } = renderSettings()
+    await user.click(screen.getByRole('button', { name: '换个头像' }))
+    expect(randomizeAvatar).toHaveBeenCalledOnce()
+    expect(saveDisplayName).not.toHaveBeenCalled()
+    await user.type(screen.getByLabelText('用户名'), '备考同学')
+    await user.click(screen.getByRole('button', { name: '保存用户名' }))
+    expect(saveDisplayName).toHaveBeenCalledWith('备考同学')
+    expect(await screen.findByText('用户名已保存')).toBeVisible()
+  })
+
   it('按分类显示设置，并在切换后保留已选的备份文件', async () => {
     const user = userEvent.setup()
     renderSettings()

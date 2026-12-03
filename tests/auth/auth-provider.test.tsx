@@ -25,6 +25,7 @@ import { hashedCheckpoint, openStore } from '../local/helpers.ts'
 
 const auth: AuthGateway = {
   getUser: async () => ({ id: ids.user }),
+  updateDisplayName: async (id, displayName) => ({ id, displayName }),
   signInWithGitHub: async () => {},
   exchangeCodeForSession: async () => {},
   signOut: async () => {},
@@ -170,8 +171,16 @@ describe('AuthProvider lifecycle', () => {
     await user.click(learning)
     await user.click(calendarHeading)
     expect(menu).not.toHaveAttribute('open')
-    await user.click(navigation.getByRole('link', { name: '设置' }))
+    const header = within(screen.getByRole('banner'))
+    const accountLink = header.getByRole('link', { name: '账号设置' })
+    await user.click(accountLink)
     expect(await screen.findByRole('heading', { name: '设置', level: 1 })).toBeInTheDocument()
+    const originalAvatar = accountLink.querySelector('[aria-hidden="true"]')?.textContent
+    await user.click(screen.getByRole('button', { name: '换个头像' }))
+    expect(accountLink.querySelector('[aria-hidden="true"]')?.textContent).not.toBe(originalAvatar)
+    await user.type(screen.getByRole('textbox', { name: '用户名' }), '备考同学')
+    await user.click(screen.getByRole('button', { name: '保存用户名' }))
+    expect(await header.findByRole('link', { name: '备考同学，账号设置' })).toBeVisible()
   })
 
   it('starts real sync, subscribes store events and stops on logout in StrictMode', async () => {

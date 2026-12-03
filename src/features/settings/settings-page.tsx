@@ -5,6 +5,7 @@ import { Badge } from '@/components/ui/Badge.tsx'
 import { Button } from '@/components/ui/Button.tsx'
 import { Card } from '@/components/ui/Card.tsx'
 import { Dialog } from '@/components/ui/Dialog.tsx'
+import { ProfileSettings } from './profile-settings.tsx'
 import { SyncStatus } from '@/features/auth/auth-components.tsx'
 import { useAuth } from '@/features/auth/auth-context.ts'
 import { BackupService } from '@/data/local/backup.ts'
@@ -64,8 +65,16 @@ export function SettingsPage() {
   }, [downloads, manifest, store])
 
   useEffect(() => {
-    const timeout = globalThis.setTimeout(() => { void refresh() }, 0)
-    return () => globalThis.clearTimeout(timeout)
+    let active = true
+    const timeout = globalThis.setTimeout(() => {
+      void refresh().catch((cause: unknown) => {
+        if (active) setMessage({ kind: 'error', text: errorMessage(cause) })
+      })
+    }, 0)
+    return () => {
+      active = false
+      globalThis.clearTimeout(timeout)
+    }
   }, [refresh])
 
   const subscribe = useCallback((listener: () => void) => auth.sync?.subscribe(listener) ?? (() => undefined), [auth.sync])
@@ -181,6 +190,7 @@ export function SettingsPage() {
         <div className="min-w-0">
           <h2 className="sr-only">{activeSection.label}</h2>
           <div hidden={activeSection.id !== 'account'} className="space-y-4">
+            <ProfileSettings key={auth.userId} />
             <Card title="账号与设备">
               <div className="grid gap-2 break-all text-sm">
                 <p>用户 ID：{auth.userId}</p>

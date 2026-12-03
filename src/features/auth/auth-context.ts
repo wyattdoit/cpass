@@ -8,6 +8,9 @@ import type { AuthSnapshot } from './auth-controller.ts'
 export interface AuthContextValue extends AuthSnapshot {
   store: LocalEventStore | null
   sync: SyncEngine | null
+  avatarVariant: number
+  randomizeAvatar(): void
+  saveDisplayName(value: string): Promise<void>
   login(): Promise<void>
   logout(): Promise<void>
   retry(): Promise<void>

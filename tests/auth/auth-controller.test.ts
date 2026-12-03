@@ -3,21 +3,28 @@ import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { AuthController, exactSiteRoot } from '@/features/auth/auth-controller.ts'
-import type { AuthGateway } from '@/features/auth/auth-controller.ts'
+import type { AuthGateway, AuthUser } from '@/features/auth/auth-controller.ts'
 import { hashedCheckpoint, openStore } from '../local/helpers.ts'
 import { ids } from '../domain/fixtures.ts'
 
 class FakeAuth implements AuthGateway {
   userId: string | null = ids.user
+  displayName?: string
   online = true
   exchanges: string[] = []
   exchangeError: Error | null = null
   signOutCalls = 0
   redirects: string[] = []
 
-  async getUser(): Promise<{ id: string } | null> {
+  async getUser(): Promise<AuthUser | null> {
     if (!this.online) throw new Error('offline')
-    return this.userId === null ? null : { id: this.userId }
+    return this.userId === null ? null : { id: this.userId, displayName: this.displayName }
+  }
+
+  async updateDisplayName(userId: string, displayName: string): Promise<AuthUser> {
+    if (!this.online || this.userId !== userId) throw new Error('account unavailable')
+    this.displayName = displayName
+    return { id: userId, displayName }
   }
 
   async signInWithGitHub(redirectTo: string): Promise<void> { this.redirects.push(redirectTo) }
@@ -43,6 +50,21 @@ function controller(auth: AuthGateway, stopSync = vi.fn()): AuthController {
 }
 
 describe('Auth coordination with real local account stores', () => {
+  it('validates, saves, and restores the display name from the account', async () => {
+    const auth = new FakeAuth()
+    const subject = controller(auth)
+    await expect(subject.saveDisplayName('小明')).rejects.toThrow('联网登录')
+    await subject.initialize()
+    await expect(subject.saveDisplayName(' '.repeat(4))).rejects.toThrow('1 到 32')
+    await subject.saveDisplayName(' 小明 ')
+    expect(subject.snapshot().displayName).toBe('小明')
+    const reloaded = controller(auth)
+    await reloaded.initialize()
+    expect(reloaded.snapshot().displayName).toBe('小明')
+    await reloaded.logout()
+    expect(reloaded.snapshot().displayName).toBeUndefined()
+  })
+
   it('uses the exact /cpass/ site root even when the current URL has no trailing slash', async () => {
     window.history.replaceState(null, '', '/cpass')
     const auth = new FakeAuth()

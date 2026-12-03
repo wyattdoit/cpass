@@ -38,6 +38,7 @@ try {
     appType: 'custom',
   })
   const { SupabaseEventApi, normalizeSupabaseRow } = await vite.ssrLoadModule('/src/data/supabase/event-api.ts')
+  const { SupabaseAuthGateway } = await vite.ssrLoadModule('/src/features/auth/supabase-auth-gateway.ts')
   const { createEvent } = await vite.ssrLoadModule('/src/domain/events.ts')
   const { canonicalJson, hashableEvent, verifyEventHash } = await vite.ssrLoadModule('/src/domain/canonical.ts')
   const { LocalEventStore } = await vite.ssrLoadModule('/src/data/local/event-store.ts')
@@ -48,6 +49,12 @@ try {
   const { data: sessionData, error: signInError } = await client.auth.signInWithPassword({ email, password })
   assert.equal(signInError, null)
   assert.ok(sessionData.session)
+  const auth = new SupabaseAuthGateway(client)
+  assert.equal((await auth.getUser()).displayName, undefined)
+  await assert.rejects(() => auth.updateDisplayName(crypto.randomUUID(), '其他账号'), /当前账号已变更/)
+  assert.deepEqual(await auth.updateDisplayName(userId, '备考同学'), { id: userId, displayName: '备考同学' })
+  assert.deepEqual(await auth.getUser(), { id: userId, displayName: '备考同学' })
+  console.log('PASS real Supabase Auth display-name update and readback')
   const api = new SupabaseEventApi(client)
   const event = await createEvent({
     user_id: userId,

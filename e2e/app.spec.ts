@@ -13,9 +13,10 @@ test('公开首页展示六科导航和当前登录配置', async ({ page }) => 
   await expect(navigation.getByRole('link', { name: '题库', exact: true })).toBeVisible()
   await expect(navigation.getByRole('link', { name: '模拟考试', exact: true })).toBeVisible()
   await expect(navigation.getByRole('link', { name: '考试通知', exact: true })).toBeVisible()
-  await expect(navigation.getByRole('link')).toHaveCount(4)
+  await expect(navigation.getByRole('link', { name: '智能练习', exact: true })).toBeVisible()
+  await expect(navigation.getByRole('link')).toHaveCount(5)
 
-  const subjects = page.getByRole('region', { name: '专业阶段六科' })
+  const subjects = page.getByRole('region', { name: '公开题库一览' })
   await expect(subjects.getByRole('link')).toHaveCount(6)
   await expect(subjects.getByRole('link', { name: /税法.*章.*题/ })).toBeVisible()
   expect(await page.evaluate(async () => (await indexedDB.databases()).map(({ name }) => name))).not.toContain('cpa-learning-guest')
@@ -136,6 +137,28 @@ test('访客答错后自动进入个人错题集并显示展开解析', async ({
 
   await expect(page.getByRole('heading', { name: '个人错题集' })).toBeVisible()
   await expect(page.getByRole('button', { name: '个人错题集 1' })).toBeVisible()
+  await expect(page.getByText(/企业购入一台不需要安装的生产设备/)).toBeVisible()
+})
+
+test('智能练习在访客答错后把错题排在新题之前', async ({ page }) => {
+  await page.goto('/#/bank?subject=accounting')
+  await page.getByRole('button', { name: '开始 3 题练习' }).click()
+  await page.getByRole('radio', { name: '100 万元', exact: true }).check()
+  await expect(page.getByText('回答错误', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: '完成练习' }).click()
+  await page.getByRole('dialog', { name: '完成练习' }).getByRole('button', { name: '确认提交' }).click()
+  await expect(page.getByRole('heading', { name: '练习结果与解析' })).toBeVisible()
+
+  await page.getByRole('navigation', { name: '主导航' }).getByRole('link', { name: '智能练习' }).click()
+  await page.getByLabel('科目').selectOption('taxation')
+  await expect(page).toHaveURL(/#\/practice\?subject=taxation$/)
+  await page.getByLabel('科目').selectOption('accounting')
+  await page.getByLabel('最多选几题').selectOption('1')
+  const preview = page.getByRole('region', { name: '本次选题 · 1 题' })
+  await expect(preview.getByText('错题 / 未掌握').locator('..').locator('dd')).toHaveText('1')
+  await expect(preview.getByText('未做过').locator('..').locator('dd')).toHaveText('0')
+  await page.getByRole('button', { name: '开始智能练习' }).click()
+  await expect(page).toHaveURL(/#\/session\//)
   await expect(page.getByText(/企业购入一台不需要安装的生产设备/)).toBeVisible()
 })
 

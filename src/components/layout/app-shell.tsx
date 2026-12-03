@@ -5,12 +5,14 @@ import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { SiteFooter } from './site-footer.tsx'
 import { Button } from '@/components/ui/Button.tsx'
 import { Dialog } from '@/components/ui/Dialog.tsx'
+import { AccountAvatar } from '@/features/auth/account-avatar.tsx'
 import { AccountPanel } from '@/features/auth/auth-components.tsx'
 import { useAuth } from '@/features/auth/auth-context.ts'
 
 const publicNavigation = [
   ['/', '首页'],
   ['/bank', '题库'],
+  ['/practice', '智能练习'],
   ['/exam', '模拟考试'],
   ['/notices', '考试通知'],
 ] as const
@@ -59,7 +61,7 @@ function LearningNavigation() {
   return (
     <details
       ref={menu}
-      className="group relative shrink-0"
+      className="group shrink-0 sm:relative"
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false
       }}
@@ -93,7 +95,7 @@ function LearningNavigation() {
 }
 
 export function AppShell({ updatePrompt }: { updatePrompt?: ReactNode }) {
-  const { status } = useAuth()
+  const { status, displayName, avatarVariant } = useAuth()
   const [accountOpen, setAccountOpen] = useState(false)
   const signedIn = status === 'authenticated'
   const { pathname } = useLocation()
@@ -122,27 +124,27 @@ export function AppShell({ updatePrompt }: { updatePrompt?: ReactNode }) {
         跳到主要内容
       </a>
       <header className="site-glass sticky top-0 z-20">
-        <div className="mx-auto grid max-w-7xl grid-cols-[1fr_auto] items-center gap-x-4 px-3 py-2 min-[360px]:px-4 sm:px-6 lg:grid-cols-[1fr_auto_1fr]">
+        <div className="mx-auto grid max-w-7xl grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1 px-3 py-2 min-[360px]:px-4 sm:px-6 lg:grid-cols-[auto_1fr_minmax(0,11rem)] lg:gap-x-6">
           <NavLink ref={brand} to="/" className="col-start-1 row-start-1 flex min-h-11 w-fit items-center gap-2 font-bold tracking-tight text-violet-950">
             <img aria-hidden="true" src="./favicon.svg" className="size-9 rounded-xl" alt="" />
             <span>CPA PASS</span>
           </NavLink>
-          <nav aria-label="主导航" className="site-nav col-span-2 row-start-2 flex w-fit max-w-full flex-wrap rounded-2xl p-1 sm:gap-1 lg:col-span-1 lg:col-start-2 lg:row-start-1 lg:rounded-full">
+          <nav aria-label="主导航" className="relative col-span-2 row-start-2 flex min-w-0 flex-wrap gap-x-1 border-t border-violet-100 pt-1 lg:col-span-1 lg:col-start-2 lg:row-start-1 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-4">
             {publicNavigation.map(([to, label]) => (
               <NavLink key={to} to={to} end className={navItemStyle}>{label}</NavLink>
             ))}
-            {signedIn && (
-              <>
-                <LearningNavigation />
-                <NavLink to="/settings" end className={navItemStyle}>设置</NavLink>
-              </>
-            )}
+            {signedIn && <LearningNavigation />}
           </nav>
-          {!signedIn && (
-            <div className="col-start-2 row-start-1 justify-self-end lg:col-start-3">
+          <div className="col-start-2 row-start-1 min-w-0 justify-self-end lg:col-start-3">
+            {signedIn ? (
+              <NavLink to="/settings" aria-label={displayName ? `${displayName}，账号设置` : '账号设置'} className={({ isActive }) => `${navItemStyle({ isActive })} site-account-button max-w-36 gap-2 px-2 sm:max-w-44 sm:px-3`}>
+                <AccountAvatar variant={avatarVariant} />
+                <span className="truncate">{displayName ?? '账号设置'}</span>
+              </NavLink>
+            ) : (
               <Button variant="secondary" className="site-account-button" aria-haspopup="dialog" onClick={() => setAccountOpen(true)}>登录</Button>
-            </div>
-          )}
+            )}
+          </div>
         </div>
       </header>
       {!signedIn && (

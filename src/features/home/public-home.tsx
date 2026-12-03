@@ -28,7 +28,8 @@ function loadHomeSummary() {
 export function PublicHome() {
   const { status } = useAuth()
   const [manifest, setManifest] = useState<HomeSummary>()
-  const [summaryFailed, setSummaryFailed] = useState(false)
+  const [summaryState, setSummaryState] = useState<'loading' | 'failed'>('loading')
+  const [retryCount, setRetryCount] = useState(0)
   const { year, registration } = cpaRegistration
 
   useEffect(() => {
@@ -36,10 +37,10 @@ export function PublicHome() {
     void loadHomeSummary().then((summary) => {
       if (active) setManifest(summary)
     }).catch(() => {
-      if (active) setSummaryFailed(true)
+      if (active) setSummaryState('failed')
     })
     return () => { active = false }
-  }, [])
+  }, [retryCount])
 
   const totals = manifest ? [
     ['科目', manifest.totals.subjects],
@@ -50,39 +51,67 @@ export function PublicHome() {
 
   return (
     <div className="grid gap-8 sm:gap-10">
-      <section aria-labelledby="home-title" className="home-intro grid gap-8 rounded-3xl border border-violet-100 px-6 py-8 sm:p-10 lg:grid-cols-[3fr_2fr] lg:items-center lg:gap-12">
+      <section aria-labelledby="home-title" className="home-intro grid gap-8 rounded-3xl border border-violet-100 px-4 py-6 sm:p-8 lg:grid-cols-[2fr_3fr] lg:items-center lg:gap-8 xl:p-10">
         <div>
           <p className="text-sm font-semibold text-violet-800">注册会计师考试 · 专业阶段</p>
           <h1 id="home-title" className="mt-3 text-4xl font-bold tracking-tight text-violet-950 sm:text-5xl lg:text-6xl">CPA PASS</h1>
           <p className="mt-4 max-w-md leading-7 text-slate-700 sm:text-lg">
-            浏览六科题库，按章节练习，或做一套限时模拟卷。访客练习保存在当前浏览器，登录后可使用个人学习台与跨设备同步。
+            按章节练习，用做题记录组一套复习题，或参加限时模拟考试。登录后，学习记录可跨设备同步。
           </p>
           <div className="mt-6 flex flex-wrap gap-2">
-            <Button asChild><Link to="/bank">浏览题库 <span aria-hidden="true">→</span></Link></Button>
-            <Button asChild variant="secondary"><Link to="/exam">查看模拟卷</Link></Button>
+            <Button asChild><Link to="/practice">智能练习 <span aria-hidden="true">→</span></Link></Button>
+            <Button asChild variant="secondary"><Link to="/bank">浏览题库</Link></Button>
             {status === 'authenticated'
               ? <Button asChild variant="ghost"><Link to="/study">进入我的学习</Link></Button>
               : <GuestResumeLink />}
           </div>
         </div>
 
-        <div className="glass-panel rounded-2xl p-4 sm:p-6">
-          <h2 className="text-base font-bold text-violet-950">公开题库一览</h2>
+        <section aria-labelledby="public-subjects-title" className="glass-panel min-w-0 rounded-2xl p-4 sm:p-6">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+            <h2 id="public-subjects-title" className="text-xl font-bold tracking-tight text-violet-950">公开题库一览</h2>
+            <p className="text-sm text-slate-600">原创示例 · 访客可练</p>
+          </div>
           {manifest ? (
-            <dl className="mt-3 grid grid-cols-2 gap-3">
+            <dl className="mt-4 grid grid-cols-4 divide-x divide-violet-100 rounded-xl border border-violet-100 bg-white/55 py-2 text-center">
               {totals.map(([label, value]) => (
-                <div key={label} className="glass-stat flex flex-col-reverse gap-1 rounded-xl px-4 py-3">
-                  <dt className="text-sm text-slate-600">{label}</dt>
-                  <dd className="text-2xl font-semibold tabular-nums text-violet-950">{value}</dd>
+                <div key={label} className="flex flex-col-reverse gap-1 px-1">
+                  <dt className="text-xs text-slate-600">{label}</dt>
+                  <dd className="text-lg font-semibold tabular-nums text-violet-950 sm:text-xl">{value}</dd>
                 </div>
               ))}
             </dl>
           ) : (
-            <p role="status" className="mt-3 text-sm text-slate-600">
-              {summaryFailed ? '暂时无法读取题库目录。' : '正在读取题库目录…'}
-            </p>
+            <div className="mt-3 flex min-h-11 flex-wrap items-center gap-2">
+              <p role="status" className="text-sm text-slate-600">
+                {summaryState === 'failed' ? '暂时无法读取题库数量。' : '正在读取题库目录…'}
+              </p>
+              {summaryState === 'failed' && <Button variant="ghost" onClick={() => {
+                setSummaryState('loading')
+                setRetryCount((value) => value + 1)
+              }}>重试</Button>}
+            </div>
           )}
-        </div>
+          <ul role="list" className="mt-4 grid gap-2 min-[520px]:grid-cols-2">
+            {subjects.map(([id, name]) => {
+              const summary = manifest?.subjects.find((subject) => subject.id === id)
+              return (
+                <li key={id}>
+                  <Link to={`/bank?subject=${id}`} className="group flex h-full min-h-11 flex-col gap-2 rounded-xl border border-violet-100 bg-white/55 px-3 py-2.5 transition-colors hover:border-violet-300 hover:bg-violet-50 sm:px-4">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <span className="block text-sm font-semibold text-violet-950">{name}</span>
+                        {summary && <span className="mt-1 block text-xs tabular-nums text-violet-800">{summary.chapter_count} 章 · {summary.question_count} 题</span>}
+                      </div>
+                      <span aria-hidden="true" className="shrink-0 text-violet-700 group-hover:translate-x-0.5 motion-safe:transition-transform">→</span>
+                    </div>
+                    {summary && <p className="text-xs leading-5 text-slate-600">{summary.description}</p>}
+                  </Link>
+                </li>
+              )
+            })}
+          </ul>
+        </section>
       </section>
 
       <section aria-labelledby="current-notice-title">
@@ -97,31 +126,6 @@ export function PublicHome() {
             查看报名与考试日程 <span aria-hidden="true" className="transition-transform group-hover:translate-x-1">→</span>
           </span>
         </Link>
-      </section>
-
-      <section aria-labelledby="public-subjects-title">
-        <h2 id="public-subjects-title" className="text-2xl font-bold tracking-tight text-violet-950">专业阶段六科</h2>
-        <ul role="list" className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {subjects.map(([id, name]) => {
-            const summary = manifest?.subjects.find((subject) => subject.id === id)
-            return (
-              <li key={id}>
-                <Link to={`/bank?subject=${id}`} className="glass-panel glass-panel-interactive group flex h-full min-h-11 flex-col rounded-2xl p-4 sm:p-5">
-                  <div className="flex items-start justify-between gap-3">
-                    <span className="font-bold text-violet-950">{name}</span>
-                    <span aria-hidden="true" className="text-violet-700 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5">↗</span>
-                  </div>
-                  {summary && (
-                    <>
-                      <p className="mt-2 flex-1 text-sm leading-6 text-slate-600">{summary.description}</p>
-                      <p className="mt-3 text-xs font-semibold tabular-nums text-violet-800">{summary.chapter_count} 章 · {summary.question_count} 题</p>
-                    </>
-                  )}
-                </Link>
-              </li>
-            )
-          })}
-        </ul>
       </section>
 
       {!!manifest?.exams.length && (

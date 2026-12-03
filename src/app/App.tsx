@@ -18,6 +18,7 @@ const DashboardPage = lazy(async () => ({ default: (await import('@/features/hom
 const BankPage = lazy(async () => ({ default: (await import('@/features/bank/bank-page.tsx')).BankPage }))
 const ExamPage = lazy(async () => ({ default: (await import('@/features/exam/exam-page.tsx')).ExamPage }))
 const SessionPage = lazy(async () => ({ default: (await import('@/features/practice/session-page.tsx')).SessionPage }))
+const SmartPracticePage = lazy(async () => ({ default: (await import('@/features/practice/smart-practice-page.tsx')).SmartPracticePage }))
 const ReviewPage = lazy(async () => ({ default: (await import('@/features/review/review-page.tsx')).ReviewPage }))
 const StatsPage = lazy(async () => ({ default: (await import('@/features/stats/stats-page.tsx')).StatsPage }))
 const PlanPage = lazy(async () => ({ default: (await import('@/features/plan/plan-page.tsx')).PlanPage }))
@@ -64,6 +65,7 @@ export function App() {
         <Route element={page(<Workspace />)}>
           <Route path="bank" element={page(<BankPage />)} />
           <Route path="exam" element={page(<ExamPage />)} />
+          <Route path="practice" element={page(<SmartPracticePage />)} />
           <Route path="session/:sessionId" element={page(<SessionPage />)} />
           <Route element={<PersonalWorkspace />}>
             <Route path="review" element={page(<ReviewPage />)} />
