@@ -30,6 +30,7 @@ describe('学习日历', () => {
     expect(screen.getByRole('heading', { name: '2026年12月3日' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '2026-12-03，0 次作答' })).toHaveAttribute('aria-current', 'date')
     expect(screen.getByText('当天暂无作答记录。')).toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: '刷题趋势' })).getByText('本月暂无作答记录。')).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: '下个月' }))
     expect(screen.getByRole('heading', { name: '2027年1月' })).toBeInTheDocument()
@@ -73,5 +74,15 @@ describe('学习日历', () => {
     expect(day.getByText('0 次')).toBeInTheDocument()
     expect(day.getByText('审计 1 次')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '2026-12-02，0 次作答' })).toBeInTheDocument()
+
+    const trend = within(screen.getByRole('region', { name: '刷题趋势' }))
+    const chart = trend.getByRole('img', { name: '2026年12月每日有效作答次数折线图' })
+    expect(chart.querySelector('polyline')).toHaveAttribute('points', '0,0 50,100 100,100')
+    expect(trend.getByText(/· 2 次作答/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: '2026-12-02，0 次作答' }))
+    expect(trend.getByText(/· 0 次作答/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: '上个月' }))
+    expect(trend.queryByRole('img')).not.toBeInTheDocument()
+    expect(trend.getByText('本月暂无作答记录。')).toBeInTheDocument()
   })
 })

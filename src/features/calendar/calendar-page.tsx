@@ -8,6 +8,7 @@ import type { SubjectId } from '@/domain/content.ts'
 import type { AttemptSubmittedEvent } from '@/domain/events.ts'
 import type { Projection } from '@/domain/projection.ts'
 import { shanghaiDate } from '@/domain/stats.ts'
+import { MonthTrend } from '@/features/calendar/month-trend.tsx'
 import { useLearning } from '@/features/learning/learning-context.ts'
 import { formatPercent, SUBJECT_LABELS, today } from '@/features/learning/question-utils.ts'
 
@@ -88,9 +89,14 @@ export function LearningCalendarPage() {
   const month = selectedDate.slice(0, 7)
   const firstDay = new Date(`${month}-01T00:00:00Z`)
   const monthLabel = monthFormatter.format(firstDay)
+  const weeks = monthWeeks(firstDay)
   const dates = useMemo(() => groupAttempts(projection?.effectiveAttempts ?? []), [projection?.effectiveAttempts])
   const selectedAttempts = dates.get(selectedDate) ?? []
   const canReadRecords = projection !== null || (!dataLoading && !error)
+  const trendDays = weeks.flat()
+    .filter((date) => date !== null)
+    .filter((date) => date <= currentDate)
+    .map((date) => ({ date, count: dates.get(date)?.length ?? 0 }))
 
   function changeMonth(offset: number) {
     const next = new Date(firstDay)
@@ -142,7 +148,7 @@ export function LearningCalendarPage() {
             <tr>{weekdays.map((day) => <th scope="col" key={day} className="py-2" aria-label={`星期${day}`}>{day}</th>)}</tr>
           </thead>
           <tbody>
-            {monthWeeks(firstDay).map((week, index) => <tr key={index}>{week.map(renderDay)}</tr>)}
+            {weeks.map((week, index) => <tr key={index}>{week.map(renderDay)}</tr>)}
           </tbody>
         </table>
       </Card>
@@ -155,6 +161,7 @@ export function LearningCalendarPage() {
         {canReadRecords && selectedAttempts.length === 0 && <p className="text-sm text-slate-600">当天暂无作答记录。</p>}
         {projection && selectedAttempts.length > 0 && <DailySummary attempts={selectedAttempts} grades={projection.latestSelfGrades} />}
       </Card>
+      {canReadRecords && <MonthTrend days={trendDays} monthLabel={monthLabel} selectedDate={selectedDate} />}
     </div>
   )
 }

@@ -154,7 +154,7 @@ describe('AuthProvider lifecycle', () => {
     await userEvent.click(calendar)
     expect(await screen.findByRole('heading', { name: '学习日历', level: 1 })).toBeInTheDocument()
     expect(calendar).toHaveAttribute('aria-current', 'page')
-    await userEvent.click(navigation.getByRole('link', { name: '设置' }))
+    await userEvent.click(navigation.getByRole('link', { name: '我的账户设置' }))
     expect(await screen.findByRole('heading', { name: '设置', level: 1 })).toBeInTheDocument()
   })
 

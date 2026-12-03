@@ -19,7 +19,7 @@ const personalNavigation = [
   ['/stats', '统计'],
   ['/plan', '计划'],
   ['/calendar', '日历'],
-  ['/settings', '设置'],
+  ['/settings', '我的账户设置'],
 ] as const
 
 export function AppShell({ updatePrompt }: { updatePrompt?: ReactNode }) {
