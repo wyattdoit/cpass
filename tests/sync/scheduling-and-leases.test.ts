@@ -137,9 +137,10 @@ describe('event-driven scheduling and leases', () => {
       await flushIndexedDb()
       expect(gateway.pageCalls).toHaveLength(1)
       await vi.advanceTimersByTimeAsync(1)
-      await flushIndexedDb()
+      await vi.waitFor(async () => {
+        expect(await store.db.events.get(event.event_id)).toBeDefined()
+      })
       expect(gateway.pageCalls).toHaveLength(2)
-      expect(await store.db.events.get(event.event_id)).toBeDefined()
 
       hidden = true
       document.dispatchEvent(new Event('visibilitychange'))
