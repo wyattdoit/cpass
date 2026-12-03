@@ -1,5 +1,6 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router-dom'
 
 import { AuthContext } from '@/features/auth/auth-context.ts'
 import type { AuthContextValue } from '@/features/auth/auth-context.ts'
@@ -10,7 +11,7 @@ import { LearningContext } from '@/features/learning/learning-context.ts'
 import { SettingsPage } from '@/features/settings/settings-page.tsx'
 import { createLearningValue } from './page-test-utils.ts'
 
-function renderSettings(sync: AuthContextValue['sync'] = null) {
+function renderSettings(sync: AuthContextValue['sync'] = null, initialEntry = '/settings') {
   const store = {
     identity: vi.fn(async () => ({ device_id: 'device-test' })),
     listOutbox: vi.fn(async () => []),
@@ -23,14 +24,45 @@ function renderSettings(sync: AuthContextValue['sync'] = null) {
     store, sync, login: vi.fn(), logout, retry: vi.fn(),
   }
   render(
-    <AuthContext.Provider value={auth}>
-      <LearningContext.Provider value={learning}><SettingsPage /></LearningContext.Provider>
-    </AuthContext.Provider>,
+    <MemoryRouter initialEntries={[initialEntry]}>
+      <AuthContext.Provider value={auth}>
+        <LearningContext.Provider value={learning}><SettingsPage /></LearningContext.Provider>
+      </AuthContext.Provider>
+    </MemoryRouter>,
   )
   return { logout }
 }
 
 describe('设置页面', () => {
+  it('按分类显示设置，并在切换后保留已选的备份文件', async () => {
+    const user = userEvent.setup()
+    renderSettings()
+    const menu = within(screen.getByRole('navigation', { name: '设置分类' }))
+    expect(menu.getByRole('link', { name: '账号与同步' })).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByRole('button', { name: '立即同步' })).toBeVisible()
+    expect(screen.queryByRole('button', { name: '下载当前题库' })).toBeNull()
+
+    await user.click(menu.getByRole('link', { name: '学习数据' }))
+    expect(screen.getByRole('heading', { name: '备份与恢复' })).toBeVisible()
+    expect(screen.queryByRole('button', { name: '立即同步' })).toBeNull()
+    const file = new File(['{}'], 'backup.json', { type: 'application/json' })
+    await user.upload(screen.getByLabelText('选择备份文件'), file)
+
+    await user.click(menu.getByRole('link', { name: '离线题库' }))
+    expect(screen.getByRole('button', { name: '下载当前题库' })).toBeVisible()
+    expect(screen.queryByRole('button', { name: '清理本机数据' })).toBeNull()
+    await user.click(menu.getByRole('link', { name: '学习数据' }))
+    expect(screen.getByRole('button', { name: '检查备份' })).toBeEnabled()
+    expect(screen.getByLabelText<HTMLInputElement>('选择备份文件').files?.item(0)).toBe(file)
+  })
+
+  it('可从链接直接打开离线题库设置', () => {
+    renderSettings(null, '/settings?section=offline')
+    const menu = within(screen.getByRole('navigation', { name: '设置分类' }))
+    expect(menu.getByRole('link', { name: '离线题库' })).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByRole('heading', { name: '题库离线下载' })).toBeVisible()
+    expect(screen.queryByRole('button', { name: '立即同步' })).toBeNull()
+  })
 
   it.each([
     ['needs_attention', 0, '存在冲突'],
@@ -73,6 +105,7 @@ describe('设置页面', () => {
     renderSettings()
 
     await waitFor(() => expect(screen.getByText(/device-test/)).toBeInTheDocument())
+    await user.click(screen.getByRole('link', { name: '学习数据' }))
     await user.click(screen.getByRole('button', { name: '清理本机数据' }))
     expect(await screen.findByRole('dialog', { name: '清理本机学习数据' })).toBeInTheDocument()
     expect(confirm).not.toHaveBeenCalled()

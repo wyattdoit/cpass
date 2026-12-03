@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 
 import { Badge } from '@/components/ui/Badge.tsx'
 import { Button } from '@/components/ui/Button.tsx'
@@ -14,6 +15,12 @@ type SettingsMessage = { kind: 'status' | 'success' | 'error'; text: string }
 type Confirmation = 'import' | 'clear' | 'logout' | null
 
 type ConfirmationAction = Exclude<Confirmation, null>
+
+const settingsSections = [
+  { id: 'account', label: '账号与同步', search: '' },
+  { id: 'offline', label: '离线题库', search: '?section=offline' },
+  { id: 'data', label: '学习数据', search: '?section=data' },
+] as const
 
 const confirmationTitles: Record<ConfirmationAction, string> = {
   import: '确认导入备份',
@@ -32,6 +39,9 @@ function errorMessage(cause: unknown): string {
 }
 
 export function SettingsPage() {
+  const [searchParams] = useSearchParams()
+  const requestedSection = searchParams.get('section')
+  const activeSection = settingsSections.find(({ id }) => id === requestedSection) ?? settingsSections[0]
   const auth = useAuth()
   const { store, manifest, projection, downloads, refreshData, refreshContent } = useLearning()
   const backup = useMemo(() => store ? new BackupService(store) : null, [store])
@@ -134,21 +144,118 @@ export function SettingsPage() {
     if (action === 'logout') void run(() => auth.logout())
   }
 
+  const downloadBank = () => run(async () => {
+    if (!manifest) return
+    await downloads.download(manifest, ({ phase }) => {
+      if (phase === 'complete') {
+        setMessage({ kind: 'success', text: '题库下载完成' })
+      } else {
+        setMessage({ kind: 'status', text: phase === 'saving' ? '正在保存题库缓存…' : '正在校验题库…' })
+      }
+    })
+    await refreshContent()
+  })
+
+  const clearUnusedCache = () => run(async () => {
+    const count = await downloads.clearUnused(usedReleases)
+    setMessage({ kind: 'success', text: `已清理 ${count} 个未使用缓存项，活跃与历史会话归档保持不变` })
+  })
+
   return (
-    <div className="grid gap-6">
-      <div><h1 className="text-3xl font-bold text-violet-950">设置</h1><p className="mt-2 text-slate-600">账号、同步、离线下载和本地备份都在这里处理。</p></div>
+    <div className="grid min-w-0 gap-4">
+      <h1 className="text-3xl font-bold text-violet-950">设置</h1>
       {message && <p role={message.kind === 'error' ? 'alert' : 'status'} className={`glass-panel ${message.kind === 'error' ? 'glass-feedback-error' : 'glass-feedback-success'} rounded-xl p-4 ${message.kind === 'error' ? 'text-red-800' : message.kind === 'success' ? 'text-emerald-900' : 'text-slate-700'}`}>{message.text}</p>}
-      <Card title="账号与设备"><div className="grid gap-2 break-all text-sm"><p>用户 ID：{auth.userId}</p><p>设备 ID：{deviceId ?? '读取中'}</p><div className="flex flex-wrap gap-2"><Badge variant={auth.offline ? 'warning' : 'success'}>{auth.offline ? '离线' : '在线'}</Badge><Badge variant={pending > 0 ? 'warning' : 'success'}>待同步 {pending}</Badge></div></div><Button variant="secondary" className="mt-4" onClick={() => setConfirmation('logout')}>退出此设备</Button></Card>
-      <Card title="云端同步">
-        <div className="flex flex-wrap items-center gap-3"><SyncStatus /><span className="text-sm text-slate-600">最近同步：{syncSnapshot?.lastSyncedAt ?? '尚无'}</span></div>
-        <p className="mt-2 text-sm leading-6 text-slate-600">页面打开在前台且联网时，每分钟检查一次同步。离线时记录保存在本机，联网后自动同步。</p>
-        {syncSnapshot?.error && <p role="alert" className="mt-3 text-red-700">{syncSnapshot.error}</p>}
-        <Button className="mt-4" disabled={!auth.sync || busy} onClick={() => void syncNow()}>立即同步</Button>
-      </Card>
-      <Card title="题库离线下载"><p className="text-sm leading-6 text-slate-600">当前 release：{manifest?.release ?? '加载中'}</p><div className="mt-2 flex flex-wrap gap-2">{manifest?.subjects.map((subject) => <Badge key={subject.id} variant="info">{subject.name}</Badge>)}</div><p role="status" className="mt-3 text-sm">{downloaded ? '当前完整题库已显式下载，可离线使用。' : '当前完整题库尚未显式下载。'}</p><div className="mt-4 flex flex-wrap gap-3"><Button disabled={!manifest || busy} onClick={() => void run(async () => { if (!manifest) return; await downloads.download(manifest, (progress) => setMessage({ kind: progress.phase === 'complete' ? 'success' : 'status', text: progress.phase === 'complete' ? '题库下载完成' : progress.phase === 'saving' ? '正在保存题库缓存…' : '正在校验题库…' })); await refreshContent() })}>下载当前题库</Button><Button variant="secondary" disabled={busy} onClick={() => void run(async () => { const count = await downloads.clearUnused(usedReleases); setMessage({ kind: 'success', text: `已清理 ${count} 个未使用缓存项，活跃与历史会话归档保持不变` }) })}>清理未使用缓存</Button></div></Card>
-      <Card title="导出备份"><p className="text-sm text-slate-600">备份包含保留事件、未同步事件和 release 诊断。</p><Button className="mt-4" disabled={!backup || busy} onClick={() => void exportBackup()}>导出 JSON 备份</Button></Card>
-      <Card title="导入备份"><input aria-label="选择备份文件" type="file" accept="application/json,.json" onChange={(event) => { setFile(event.target.files?.[0] ?? null); setPreflight(null) }} className="glass-input block min-h-11 w-full max-w-md rounded-xl border p-2" /><div className="mt-4 flex flex-wrap gap-3"><Button variant="secondary" disabled={!file || busy} onClick={() => void checkImport()}>检查备份</Button><Button disabled={!preflight || busy} onClick={() => setConfirmation('import')}>确认导入</Button></div>{preflight && <div role="status" className="glass-well mt-4 rounded-xl p-4 text-sm"><p>文件事件：{preflight.eventCount} 条；新增：{preflight.newEventCount} 条；重复：{preflight.duplicateCount} 条。</p><p>时间范围：{preflight.from ?? '无'} 至 {preflight.to ?? '无'}</p><p>大小：{preflight.byteLength} 字节。预检不会修改本地数据。</p></div>}</Card>
-      <Card title="清理本机学习数据"><p className="text-sm leading-6 text-red-800">存在未同步事件时，必须先同步或导出备份。清理不可撤销，不会删除云端事件。</p><Button variant="danger" className="mt-4" disabled={!backup || busy} onClick={() => setConfirmation('clear')}>清理本机数据</Button></Card>
+      <div className="grid gap-4 md:grid-cols-[11rem_minmax(0,1fr)] md:items-start">
+        <nav aria-label="设置分类" className="site-nav grid grid-cols-3 gap-1 rounded-2xl p-1 md:grid-cols-1">
+          {settingsSections.map(({ id, label, search }) => (
+            <Link
+              key={id}
+              to={{ search }}
+              aria-current={id === activeSection.id ? 'page' : undefined}
+              className={`site-nav-link flex min-h-11 items-center justify-center rounded-xl px-2 text-center text-sm font-semibold md:justify-start md:px-4 ${id === activeSection.id ? 'site-nav-link-active' : 'text-slate-700'}`}
+            >
+              {label}
+            </Link>
+          ))}
+        </nav>
+        <div className="min-w-0">
+          <h2 className="sr-only">{activeSection.label}</h2>
+          <div hidden={activeSection.id !== 'account'} className="space-y-4">
+            <Card title="账号与设备">
+              <div className="grid gap-2 break-all text-sm">
+                <p>用户 ID：{auth.userId}</p>
+                <p>设备 ID：{deviceId ?? '读取中'}</p>
+                <div className="flex flex-wrap gap-2">
+                  <Badge variant={auth.offline ? 'warning' : 'success'}>{auth.offline ? '离线' : '在线'}</Badge>
+                  <Badge variant={pending > 0 ? 'warning' : 'success'}>待同步 {pending}</Badge>
+                </div>
+              </div>
+              <Button variant="secondary" className="mt-4" onClick={() => setConfirmation('logout')}>退出此设备</Button>
+            </Card>
+            <Card title="云端同步">
+              <div className="flex flex-wrap items-center gap-3">
+                <SyncStatus />
+                <span className="text-sm text-slate-600">最近同步：{syncSnapshot?.lastSyncedAt ?? '尚无'}</span>
+              </div>
+              <p className="mt-2 text-sm leading-6 text-slate-600">页面打开在前台且联网时，每分钟检查一次同步。离线时记录保存在本机，联网后自动同步。</p>
+              {syncSnapshot?.error && <p role="alert" className="mt-3 text-red-700">{syncSnapshot.error}</p>}
+              <Button className="mt-4" disabled={!auth.sync || busy} onClick={() => void syncNow()}>立即同步</Button>
+            </Card>
+          </div>
+          <div hidden={activeSection.id !== 'offline'}>
+            <Card title="题库离线下载">
+              <p className="text-sm leading-6 break-all text-slate-600">当前版本：{manifest?.release ?? '加载中'}</p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {manifest?.subjects.map((subject) => <Badge key={subject.id} variant="info">{subject.name}</Badge>)}
+              </div>
+              <p role="status" className="mt-3 text-sm">{downloaded ? '当前完整题库已下载，可离线使用。' : '当前完整题库尚未下载。'}</p>
+              <div className="mt-4 flex flex-wrap gap-3">
+                <Button disabled={!manifest || busy} onClick={() => void downloadBank()}>下载当前题库</Button>
+                <Button variant="secondary" disabled={busy} onClick={() => void clearUnusedCache()}>清理未使用缓存</Button>
+              </div>
+            </Card>
+          </div>
+          <div hidden={activeSection.id !== 'data'} className="space-y-4">
+            <Card title="备份与恢复">
+              <div className="space-y-4">
+                <div>
+                  <h4 className="font-semibold text-violet-950">导出备份</h4>
+                  <p className="mt-2 text-sm text-slate-600">备份包含学习记录、待同步记录和题库版本信息。</p>
+                  <Button className="mt-4" disabled={!backup || busy} onClick={() => void exportBackup()}>导出 JSON 备份</Button>
+                </div>
+                <div className="border-t border-violet-100 pt-4">
+                  <h4 className="mb-2 font-semibold text-violet-950">导入备份</h4>
+                  <input
+                    aria-label="选择备份文件"
+                    type="file"
+                    accept="application/json,.json"
+                    onChange={(event) => {
+                      setFile(event.target.files?.[0] ?? null)
+                      setPreflight(null)
+                    }}
+                    className="glass-input block min-h-11 w-full max-w-md rounded-xl border p-2"
+                  />
+                  <div className="mt-4 flex flex-wrap gap-3">
+                    <Button variant="secondary" disabled={!file || busy} onClick={() => void checkImport()}>检查备份</Button>
+                    <Button disabled={!preflight || busy} onClick={() => setConfirmation('import')}>确认导入</Button>
+                  </div>
+                  {preflight && (
+                    <div role="status" className="glass-well mt-4 rounded-xl p-4 text-sm">
+                      <p>文件事件：{preflight.eventCount} 条；新增：{preflight.newEventCount} 条；重复：{preflight.duplicateCount} 条。</p>
+                      <p>时间范围：{preflight.from ?? '无'} 至 {preflight.to ?? '无'}</p>
+                      <p>大小：{preflight.byteLength} 字节。预检不会修改本地数据。</p>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </Card>
+            <Card title="清理本机学习数据">
+              <p className="text-sm leading-6 text-red-800">存在未同步事件时，必须先同步或导出备份。清理不可撤销，不会删除云端事件。</p>
+              <Button variant="danger" className="mt-4" disabled={!backup || busy} onClick={() => setConfirmation('clear')}>清理本机数据</Button>
+            </Card>
+          </div>
+        </div>
+      </div>
       <Dialog open={confirmation !== null} title={confirmation ? confirmationTitles[confirmation] : ''} onClose={() => setConfirmation(null)}>
         <p className="leading-7">
           {confirmation === 'clear' && '此操作不可撤销，只删除当前账号在这台设备上的学习数据，不会删除云端事件。'}
