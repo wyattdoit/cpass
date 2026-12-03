@@ -1,15 +1,29 @@
+import { lazy, memo, Suspense } from 'react'
 import ReactMarkdown from 'react-markdown'
-import rehypeKatex from 'rehype-katex'
 import remarkGfm from 'remark-gfm'
-import remarkMath from 'remark-math'
-import 'katex/dist/katex.min.css'
 
-export function MarkdownContent({ children, className = '' }: { children: string; className?: string }) {
+const remarkPlugins = [remarkGfm]
+const MathMarkdown = lazy(() => import('./markdown-renderer.tsx'))
+
+function hasMathDelimiters(source: string): boolean {
+  if (!source.includes('$')) return false
+  let count = 0
+  for (const [token] of source.matchAll(/\\[\s\S]|\$/g)) {
+    if (token === '$' && ++count === 2) return true
+  }
+  return false
+}
+
+export const MarkdownContent = memo(function MarkdownContent({ children, className = '' }: { children: string; className?: string }) {
   return (
     <div className={`prose prose-slate max-w-none break-words ${className}`}>
-      <ReactMarkdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[rehypeKatex]} skipHtml>
-        {children}
-      </ReactMarkdown>
+      {hasMathDelimiters(children) ? (
+        <Suspense fallback={<span className="whitespace-pre-wrap">{children}</span>}>
+          <MathMarkdown>{children}</MathMarkdown>
+        </Suspense>
+      ) : (
+        <ReactMarkdown remarkPlugins={remarkPlugins} skipHtml>{children}</ReactMarkdown>
+      )}
     </div>
   )
-}
+})

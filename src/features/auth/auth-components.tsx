@@ -11,7 +11,7 @@ export function LoginPanel() {
   const auth = useAuth()
   return (
     <div>
-      <h2 className="text-lg font-bold text-violet-950">登录 CPA 学习空间</h2>
+      <h2 className="text-lg font-bold text-violet-950">登录 CPA PASS</h2>
       <p className="mt-2 text-sm leading-6 text-slate-600">登录后可保存学习进度，并在不同设备间同步。</p>
       {auth.error && <p className="mt-3 text-sm text-red-700" role="alert">{auth.error}</p>}
       <div className="mt-4 flex flex-wrap gap-2">

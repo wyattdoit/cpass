@@ -32,7 +32,6 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      - run: npm ci
       - name: Confirm this is still the latest main
         run: |
           git fetch origin main
@@ -41,8 +40,8 @@ jobs:
         run: node scripts/check-migrations.mjs --base "${BASE_SHA}"
         env:
           BASE_SHA: ${{ github.event.before || 'HEAD~1' }}
-      - run: npx supabase link --project-ref "${SUPABASE_PROJECT_REF}"
-      - run: npx supabase db push --remote --yes
+      - run: npx --yes supabase@3.4.0 link --project-ref "${SUPABASE_PROJECT_REF}"
+      - run: npx --yes supabase@3.4.0 db push --remote --yes
 
   pages:
     needs: [verify, migrate]
@@ -55,7 +54,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0
+          fetch-depth: 1
       - name: Confirm this is still the latest main
         run: |
           git fetch origin main

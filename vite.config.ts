@@ -13,9 +13,9 @@ export default defineConfig({
       registerType: 'prompt',
       includeAssets: ['favicon.svg'],
       manifest: {
-        name: 'CPA 学习空间',
-        short_name: 'CPA 学习',
-        description: '面向中国注册会计师专业阶段的学习空间',
+        name: 'CPA PASS 必过',
+        short_name: 'CPA PASS',
+        description: 'CPA PASS 必过：面向中国注册会计师专业阶段的学习空间',
         lang: 'zh-CN',
         theme_color: '#7c3aed',
         background_color: '#faf9ff',

@@ -26,7 +26,7 @@ export function PublicHome() {
       <section aria-labelledby="home-title" className="home-intro grid gap-8 rounded-3xl border border-violet-100 px-6 py-8 sm:p-10 lg:grid-cols-[3fr_2fr] lg:items-center lg:gap-12">
         <div>
           <p className="text-sm font-semibold text-violet-800">注册会计师考试 · 专业阶段</p>
-          <h1 id="home-title" className="mt-3 text-4xl font-bold tracking-tight text-violet-950 sm:text-5xl lg:text-6xl">CPA 学习空间</h1>
+          <h1 id="home-title" className="mt-3 text-4xl font-bold tracking-tight text-violet-950 sm:text-5xl lg:text-6xl">CPA PASS</h1>
           <p className="mt-4 max-w-md leading-7 text-slate-700 sm:text-lg">
             浏览六科题库，按章节练习，或做一套限时模拟卷。访客练习保存在当前浏览器，登录后可使用个人学习台与跨设备同步。
           </p>

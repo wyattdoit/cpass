@@ -15,7 +15,7 @@ const publicNavigation = [
 
 const personalNavigation = [
   ['/study', '学习台'],
-  ['/review', '复盘'],
+  ['/review', '错题集'],
   ['/stats', '统计'],
   ['/plan', '计划'],
   ['/settings', '设置'],
@@ -32,15 +32,15 @@ export function AppShell({ updatePrompt }: { updatePrompt?: ReactNode }) {
   }, [pathname])
 
   return (
-    <div className="app-canvas min-h-screen text-slate-900">
+    <div className="app-canvas flex min-h-screen flex-col text-slate-900">
       <header className="site-glass sticky top-0 z-20">
         <div className="mx-auto grid max-w-7xl grid-cols-[1fr_auto] items-center gap-x-4 px-4 py-2 sm:grid-cols-[1fr_auto_1fr] sm:px-6">
           <NavLink to="/" className="col-start-1 row-start-1 flex min-h-11 w-fit items-center gap-2 font-bold tracking-tight text-violet-950">
-            <span aria-hidden="true" className="site-brand-mark grid size-8 place-items-center rounded-xl text-xs tracking-wide text-white">CPA</span>
-            <span>CPA 学习空间</span>
+            <img aria-hidden="true" src="./favicon.svg" className="size-9 rounded-xl" alt="" />
+            <span>CPA PASS</span>
           </NavLink>
           <nav aria-label="主导航" className="site-nav col-span-2 row-start-2 flex w-fit max-w-full gap-1 rounded-full p-1 sm:col-span-1 sm:col-start-2 sm:row-start-1">
-            {publicNavigation.map(([to, label]) => (
+            {(signedIn ? publicNavigation : [...publicNavigation, ['/review', '错题集'] as const]).map(([to, label]) => (
               <NavLink
                 key={to}
                 to={to}
@@ -66,9 +66,15 @@ export function AppShell({ updatePrompt }: { updatePrompt?: ReactNode }) {
         </Dialog>
       )}
       {updatePrompt}
-      <main className="app-main mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8">
+      <main className="app-main mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 sm:py-8">
         <Outlet />
       </main>
+      <footer className="border-t border-white/60 px-4 py-6 text-sm text-slate-600">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2">
+          <p className="font-semibold text-violet-950">CPA PASS · 必过</p>
+          <p>由 <a className="font-semibold text-violet-800 underline underline-offset-4" href="https://cpa.sde.run">cpa.sde.run</a> 开发提供</p>
+        </div>
+      </footer>
     </div>
   )
 }

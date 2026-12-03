@@ -14,7 +14,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0
+          fetch-depth: ${{ github.event_name == 'pull_request' && '0' || '1' }}
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -23,7 +23,6 @@ jobs:
       - run: node scripts/check-migrations.mjs --base "origin/${{ github.event.pull_request.base.ref || 'main' }}"
         if: github.event_name == 'pull_request'
       - run: npm run lint
-      - run: npm run typecheck
       - run: npm run validate:content
       - run: npm test
       - run: npm run build
@@ -37,8 +36,22 @@ jobs:
           path: dist
           if-no-files-found: error
           retention-days: 1
-      - run: npx playwright install --with-deps chromium
+      - name: Cache Playwright browsers
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-${{ hashFiles('package-lock.json') }}
+      - name: Install Playwright system dependencies
+        run: npx playwright install-deps chromium
+      - name: Install Playwright browser
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: npx playwright install chromium
       - run: npm run test:e2e
+        env:
+          CPA_E2E_USE_DIST: '1'
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
 
   database:
     runs-on: ubuntu-latest

@@ -1,4 +1,3 @@
-import { gradeAttempt } from '@/domain/grading.ts'
 import type { Bank, Question, QuestionVersionRecord, SubjectId } from '@/domain/content.ts'
 import type { AttemptAnswer, Plan } from '@/domain/events.ts'
 import type { Projection } from '@/domain/projection.ts'
@@ -65,13 +64,7 @@ export function sessionDefinitions(records: readonly QuestionVersionRecord[]): S
     question_type: question.type,
     chapter_id: question.chapter_id,
     max_score: question.max_score,
-    correct: question.type === 'subjective' ? null : gradeAttempt({
-      question_type: question.type,
-      max_score: question.max_score,
-      answer: question.type === 'single_choice'
-        ? { selected_option: question.answer }
-        : { selected_options: [...question.answer] },
-    }, { answer: question.answer }).correct,
+    correct_answer: question.type === 'subjective' ? undefined : question.answer,
   }))
 }
 

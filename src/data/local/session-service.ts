@@ -1,8 +1,10 @@
 import { createEvent } from '@/domain/events.ts'
+import { gradeAttempt } from '@/domain/grading.ts'
 import type { AttemptAnswer, AttemptSubmittedEvent, NewStudyEvent, SessionCheckpointedEvent, SessionFinalizedEvent } from '@/domain/events.ts'
 import { examDeadline, recoverRemainingMs } from '@/domain/exam.ts'
 import type { QuestionType, SubjectId } from '@/domain/content.ts'
 import { UuidSchema } from '@/domain/primitives.ts'
+import { compareBusinessOrder } from '@/domain/projection.ts'
 
 import type { LocalEventStore } from './event-store.ts'
 
@@ -15,7 +17,7 @@ export interface SessionQuestionDefinition {
   question_type: QuestionType
   chapter_id: string
   max_score: number
-  correct?: boolean | null
+  correct_answer?: string | readonly string[] | undefined
 }
 
 export interface SessionDraft {
@@ -129,10 +131,17 @@ export class SessionService {
   private async current(sessionId: string): Promise<{ checkpoint: SessionCheckpointedEvent | null; final: SessionFinalizedEvent | null }> {
     const projection = await this.store.getProjection()
     const session = projection?.sessions[sessionId]
-    const events = await this.store.getAllEvents()
+    const events = projection?.validEvents
+    if (events) {
+      return {
+        checkpoint: events.findLast((event): event is SessionCheckpointedEvent => event.event_type === 'session.checkpointed' && event.aggregate_id === sessionId) ?? null,
+        final: events.find((event): event is SessionFinalizedEvent => event.event_type === 'session.finalized' && event.event_id === session?.final_event_id) ?? null,
+      }
+    }
+    const stored = await this.store.getAllEvents()
     return {
-      checkpoint: events.filter((event): event is SessionCheckpointedEvent => event.event_type === 'session.checkpointed' && event.aggregate_id === sessionId).sort((left, right) => left.client_at.localeCompare(right.client_at) || left.event_id.localeCompare(right.event_id)).at(-1) ?? null,
-      final: events.find((event): event is SessionFinalizedEvent => event.event_type === 'session.finalized' && event.event_id === session?.final_event_id) ?? null,
+      checkpoint: stored.filter((event): event is SessionCheckpointedEvent => event.event_type === 'session.checkpointed' && event.aggregate_id === sessionId).sort(compareBusinessOrder).at(-1) ?? null,
+      final: null,
     }
   }
 
@@ -214,12 +223,17 @@ export class SessionService {
       for (const saved of checkpoint.questions) {
         const definition = byId.get(saved.question_id)
         if (!definition || definition.version !== saved.version || definition.content_hash !== saved.content_hash) throw new Error(`Question definition mismatch: ${saved.question_id}`)
-        const answer = drafts.get(saved.question_id)?.draft ?? saved.draft
+        const draft = drafts.get(saved.question_id)
+        const answer = draft ? draft.draft : saved.draft
         const attemptId = globalThis.crypto.randomUUID()
         attemptIds.set(saved.question_id, attemptId)
         if (!answered(answer)) continue
-        const correct = definition.question_type === 'subjective' ? null : definition.correct ?? null
-        if (definition.question_type !== 'subjective' && correct === null) throw new Error(`Objective question ${saved.question_id} needs a grading result`)
+        if (definition.question_type !== 'subjective' && definition.correct_answer === undefined) throw new Error(`Objective question ${saved.question_id} needs a correct answer`)
+        const grade = gradeAttempt({
+          question_type: definition.question_type,
+          max_score: definition.max_score,
+          answer,
+        }, { answer: definition.correct_answer ?? '' })
         const event: NewStudyEvent = {
           user_id: this.owner,
           event_id: attemptId,
@@ -239,8 +253,8 @@ export class SessionService {
             session_id: sessionId,
             mode: checkpoint.mode,
             answer,
-            correct,
-            score: definition.question_type === 'subjective' ? 0 : correct ? definition.max_score : 0,
+            correct: grade.correct,
+            score: grade.score,
             duration_ms: drafts.get(saved.question_id)?.duration_ms ?? saved.duration_ms,
           },
         }
@@ -265,7 +279,8 @@ export class SessionService {
           final_reason: input.reason,
           final_at: finalAt,
           questions: checkpoint.questions.map((saved) => {
-            const answer = drafts.get(saved.question_id)?.draft ?? saved.draft
+            const draft = drafts.get(saved.question_id)
+            const answer = draft ? draft.draft : saved.draft
             return {
               question_id: saved.question_id,
               version: saved.version,

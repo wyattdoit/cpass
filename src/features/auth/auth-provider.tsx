@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 
 import { useAppConfig } from '@/app/config.ts'
-import { createSupabaseBrowserClient } from '@/data/supabase/client.ts'
 import { SupabaseEventApi } from '@/data/supabase/event-api.ts'
 import type { EventGateway } from '@/data/supabase/event-api.ts'
 import { SyncEngine } from '@/data/sync/sync-engine.ts'
@@ -10,11 +9,11 @@ import type { SyncEngineOptions } from '@/data/sync/sync-engine.ts'
 
 import { AuthController } from './auth-controller.ts'
 import type { AuthGateway, AuthSnapshot } from './auth-controller.ts'
-import { SupabaseAuthGateway } from './supabase-auth-gateway.ts'
 import { AuthContext } from './auth-context.ts'
 import type { AuthContextValue } from './auth-context.ts'
 
 const unavailable: AuthSnapshot = { status: 'signed_out', userId: null, offline: false, error: 'Supabase 公开 URL 和 publishable key 均完整配置后才能登录' }
+const loading: AuthSnapshot = { status: 'loading', userId: null, offline: false, error: null }
 const activeSync = new WeakMap<AuthController, SyncEngine>()
 const pendingDispose = new WeakMap<AuthController, ReturnType<typeof setTimeout>>()
 const pendingStop = new WeakMap<SyncEngine, ReturnType<typeof setTimeout>>()
@@ -27,17 +26,39 @@ export interface AuthProviderProps {
 }
 
 export function AuthProvider({ children, gateway: suppliedGateway, eventGateway: suppliedEventGateway, createSyncEngine }: AuthProviderProps) {
-  const config = useAppConfig()
-  const client = useMemo(() => createSupabaseBrowserClient({ url: config.supabaseUrl, publishableKey: config.supabasePublishableKey }), [config.supabaseUrl, config.supabasePublishableKey])
-  const gateway = useMemo(() => suppliedGateway ?? (client ? new SupabaseAuthGateway(client) : null), [client, suppliedGateway])
-  const eventGateway = useMemo(() => suppliedEventGateway ?? (client ? new SupabaseEventApi(client) : null), [client, suppliedEventGateway])
-  const [observed, setObserved] = useState<AuthSnapshot>(unavailable)
+  const { supabaseUrl, supabasePublishableKey } = useAppConfig()
+  const configured = Boolean(supabaseUrl && supabasePublishableKey)
+  const [cloud, setCloud] = useState<{ gateway: AuthGateway; events: EventGateway } | null>(null)
+  const [cloudError, setCloudError] = useState<string | null>(null)
+  const [loadAttempt, setLoadAttempt] = useState(0)
+  const gateway = suppliedGateway ?? cloud?.gateway
+  const eventGateway = suppliedEventGateway ?? cloud?.events
+  const [observed, setObserved] = useState<AuthSnapshot>(loading)
+
+  useEffect(() => {
+    if (!configured || (suppliedGateway && suppliedEventGateway)) return
+    let active = true
+    void Promise.all([
+      import('@/data/supabase/client.ts'),
+      import('./supabase-auth-gateway.ts'),
+    ]).then(([clientModule, authModule]) => {
+      if (!active) return
+      const client = clientModule.createSupabaseBrowserClient({ url: supabaseUrl, publishableKey: supabasePublishableKey })
+      if (client) setCloud({ gateway: new authModule.SupabaseAuthGateway(client), events: new SupabaseEventApi(client) })
+    }).catch((cause: unknown) => {
+      if (!active) return
+      console.error('加载云端登录失败', cause)
+      setCloudError('暂时无法加载云端登录，请重试。')
+    })
+    return () => { active = false }
+  }, [configured, loadAttempt, suppliedEventGateway, suppliedGateway, supabasePublishableKey, supabaseUrl])
+
   const controller = useMemo(() => {
     if (!gateway) return null
     const instance = new AuthController({ gateway, onStopSync: async () => { await activeSync.get(instance)?.stop() } })
     return instance
   }, [gateway])
-  const state = controller ? observed : unavailable
+  const state: AuthSnapshot = controller ? observed : cloudError ? { ...loading, status: 'error', error: cloudError } : configured ? loading : unavailable
   const store = controller?.store ?? null
   const sync = useMemo(() => {
     if (!controller || !store || !eventGateway || state.status !== 'authenticated' || state.offline || state.userId !== store.ownerUserId) return null
@@ -94,7 +115,13 @@ export function AuthProvider({ children, gateway: suppliedGateway, eventGateway:
     sync,
     login: async () => { await controller?.login() },
     logout: async () => { await controller?.logout() },
-    retry: async () => { await controller?.retry() },
+    retry: async () => {
+      if (controller) await controller.retry()
+      else if (cloudError) {
+        setCloudError(null)
+        setLoadAttempt((previous) => previous + 1)
+      }
+    },
   }
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

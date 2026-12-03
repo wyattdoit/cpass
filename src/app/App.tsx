@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
-import { Link, Outlet, Route, Routes } from 'react-router-dom'
+import { Link, Outlet, Route, Routes, useLocation } from 'react-router-dom'
 
 import { AppShell, PersonalNavigation } from '@/components/layout/app-shell.tsx'
 import { PwaUpdatePrompt } from '@/components/pwa-update.tsx'
@@ -66,7 +66,8 @@ function Workspace() {
 
 function PersonalWorkspace() {
   const { status } = useAuth()
-  if (status !== 'authenticated') {
+  const { pathname } = useLocation()
+  if (status !== 'authenticated' && pathname !== '/review') {
     return (
       <div className="mx-auto max-w-lg py-8">
         <h1 className="mb-4 text-3xl font-bold text-violet-950">我的学习</h1>
@@ -76,7 +77,7 @@ function PersonalWorkspace() {
   }
   return (
     <div className="grid grid-cols-1 gap-5">
-      <PersonalNavigation />
+      {status === 'authenticated' && <PersonalNavigation />}
       <div className="empty:hidden text-sm text-slate-600"><SyncStatus /></div>
       <Outlet />
     </div>
@@ -85,9 +86,9 @@ function PersonalWorkspace() {
 
 function NotFoundPage() {
   return (
-    <main className="app-canvas grid min-h-screen place-items-center p-6">
+    <section className="grid place-items-center py-12">
       <Empty title="页面不存在" description="你访问的地址没有对应页面，请返回首页。" action={<Button asChild><Link to="/">返回首页</Link></Button>} />
-    </main>
+    </section>
   )
 }
 
@@ -106,8 +107,8 @@ export function App() {
           <Route path="plan" element={page(<PlanPage />)} />
           <Route path="settings" element={page(<SettingsPage />)} />
         </Route>
+        <Route path="*" element={<NotFoundPage />} />
       </Route>
-      <Route path="*" element={<NotFoundPage />} />
     </Routes>
   )
 }

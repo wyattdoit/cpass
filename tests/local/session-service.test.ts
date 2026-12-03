@@ -20,13 +20,30 @@ function question(index: number): SessionQuestionDefinition {
     question_type: index === 0 ? 'multiple_choice' : index === 1 ? 'subjective' : 'single_choice',
     chapter_id: '10000000-0000-4000-8000-000000000007',
     max_score: 2,
-    correct: index < 2 ? null : true,
+    correct_answer: index === 0 ? ['A'] : index === 1 ? undefined : 'A',
   }
 }
 
 const release = 'b'.repeat(64)
 
 describe('session service', () => {
+
+  it('grades the actual objective answer instead of trusting a static result', async () => {
+    const store = await openStore()
+    const sessions = new SessionService(store)
+    const questions = [{ ...question(2), correct_answer: 'A' }]
+    await sessions.createSession({ session_id: ids.session, mode: 'practice', bank_release: release, subject_id: 'accounting', questions, client_at: '2026-12-01T00:00:00.000Z' })
+
+    const result = await sessions.finalizeSession({
+      session_id: ids.session,
+      questions,
+      drafts: [{ question_id: id(2), duration_ms: 100, draft: { selected_option: 'B' } }],
+      reason: 'manual',
+      final_at: '2026-12-01T00:00:02.000Z',
+    })
+
+    expect(result.attempts[0]?.payload).toMatchObject({ correct: false, score: 0 })
+  })
   it('finalizes 100 questions atomically, skips blank answers and is read-only thereafter', async () => {
     const store = await openStore()
     const sessions = new SessionService(store)

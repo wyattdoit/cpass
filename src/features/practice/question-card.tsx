@@ -78,7 +78,7 @@ export function QuestionCard({ record, answer, onChange, disabled = false, favor
       )}
       {feedback !== undefined && (
         <p role="status" className={`rounded-xl p-3 font-semibold ${feedback ? 'bg-emerald-50 text-emerald-900' : 'bg-red-50 text-red-900'}`}>
-          {feedback ? '回答正确' : '回答错误，请查看解析'}
+          {feedback ? '回答正确' : '回答错误'}
         </p>
       )}
       {terms.length > 0 && (

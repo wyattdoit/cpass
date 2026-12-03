@@ -2,14 +2,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 
 import { Button } from '@/components/ui/Button.tsx'
-import { Card } from '@/components/ui/Card.tsx'
 import { Dialog } from '@/components/ui/Dialog.tsx'
 import { Empty } from '@/components/ui/Empty.tsx'
 import { Loading } from '@/components/ui/Loading.tsx'
 import { Progress } from '@/components/ui/Progress.tsx'
 import { MarkdownContent } from '@/components/markdown/markdown-content.tsx'
+import { CHECKPOINT_DEBOUNCE_MS } from '@/data/local/session-service.ts'
 import { gradeAttempt } from '@/domain/grading.ts'
-import type { Bank, Term } from '@/domain/content.ts'
+import type { Bank, Question, Term } from '@/domain/content.ts'
 import type { AttemptAnswer } from '@/domain/events.ts'
 import { useLearning } from '@/features/learning/learning-context.ts'
 import { correctAnswerText, isAnswered, recordsForSession, sessionDefinitions } from '@/features/learning/question-utils.ts'
@@ -36,6 +36,10 @@ function countdown(milliseconds: number): string {
   return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`
 }
 
+function gradeChoice(question: Exclude<Question, { type: 'subjective' }>, answer: AttemptAnswer): boolean {
+  return gradeAttempt({ question_type: question.type, max_score: question.max_score, answer }, { answer: question.answer }).correct === true
+}
+
 export function SessionPage() {
   const { sessionId = '' } = useParams()
   const { projection, events, sessions, loadRelease, refreshData, toggleFavorite, dataLoading, error: learningError } = useLearning()
@@ -49,7 +53,6 @@ export function SessionPage() {
   const [initialDurations, setInitialDurations] = useState<readonly number[]>([])
   const [deadline, setDeadline] = useState<string | null>(null)
   const [feedback, setFeedback] = useState<Record<string, boolean>>({})
-  const [submitted, setSubmitted] = useState<Record<string, boolean>>({})
   const [saveState, setSaveState] = useState<keyof typeof saveLabels>('initial')
   const [error, setError] = useState<string | null>(null)
   const [finalizeError, setFinalizeError] = useState<'manual' | 'timeout' | null>(null)
@@ -89,6 +92,13 @@ export function SessionPage() {
     void sessions.resumeSession(sessionId, definitions).then((recovered) => {
       const saved = recovered.checkpoint ?? checkpoint
       setDrafts(Object.fromEntries(saved.questions.map((question) => [question.question_id, question.draft])))
+      if (saved.mode === 'practice') {
+        const answers = new Map(saved.questions.map((question) => [question.question_id, question.draft]))
+        setFeedback(Object.fromEntries(records.flatMap(({ question }) => {
+          const answer = answers.get(question.id)
+          return question.type === 'single_choice' && answer ? [[question.id, gradeChoice(question, answer)]] : []
+        })))
+      }
       setInitialDurations(saved.questions.map((question) => question.duration_ms))
       setPosition(saved.position)
       setDeadline(recovered.deadline)
@@ -98,7 +108,7 @@ export function SessionPage() {
       console.error('恢复作答进度失败', cause)
       setError('暂时无法恢复作答进度，请重新打开这场会话。')
     })
-  }, [bank, checkpoint, definitions, records.length, sessionId, sessions])
+  }, [bank, checkpoint, definitions, records, sessionId, sessions])
 
   const running = ready && !finalPayload && !finishing
   const timer = useSessionTimer({
@@ -119,6 +129,7 @@ export function SessionPage() {
 
   const saveCheckpoint = useCallback(async () => {
     if (!sessions || !ready || finalizedRef.current) return
+    const savingDrafts = draftsRef.current
     timer.sample(false)
     setSaveState('saving')
     try {
@@ -128,10 +139,10 @@ export function SessionPage() {
         position,
         ...(checkpoint?.mode === 'exam' ? { remaining_ms: timer.remaining.current } : {}),
       })
-      setSaveState('saved')
+      if (draftsRef.current === savingDrafts) setSaveState('saved')
     } catch (cause) {
       console.error('保存作答进度失败', cause)
-      setSaveState('failed')
+      if (draftsRef.current === savingDrafts) setSaveState('failed')
     }
   }, [checkpoint, currentDrafts, position, ready, sessionId, sessions, timer])
   useEffect(() => { saveRef.current = saveCheckpoint }, [saveCheckpoint])
@@ -163,7 +174,7 @@ export function SessionPage() {
 
   useEffect(() => {
     if (!running) return
-    const timeout = globalThis.setTimeout(() => { void saveRef.current() }, 500)
+    const timeout = globalThis.setTimeout(() => { void saveRef.current() }, CHECKPOINT_DEBOUNCE_MS)
     return () => globalThis.clearTimeout(timeout)
   }, [drafts, position, running])
 
@@ -189,26 +200,34 @@ export function SessionPage() {
   if (!record) return <Empty title="题目不可用" description="会话题目与题库归档不一致。" />
   const { question } = record
   const answer = drafts[question.id] ?? null
+  const result = feedback[question.id]
+  const isExam = checkpoint?.mode === 'exam'
+  const immediateFeedback = !isExam && question.type === 'single_choice'
   const subject = bank.subjects.find((item) => item.id === question.subject_id)
   const terms: Term[] = subject?.terms.filter((term) => question.term_ids.includes(term.id)) ?? []
   const exam = checkpoint?.exam_id ? bank.exams.find((item) => item.exam_id === checkpoint.exam_id) : null
   const canReturn = checkpoint?.mode === 'practice' || exam?.allow_return !== false
   const answeredCount = records.filter((item) => isAnswered(drafts[item.question.id])).length
 
+  const changeAnswer = (next: Draft) => {
+    setSaveState('saving')
+    setDrafts((previous) => ({ ...previous, [question.id]: next }))
+    if (immediateFeedback && question.type === 'single_choice' && next) {
+      setFeedback((previous) => ({ ...previous, [question.id]: gradeChoice(question, next) }))
+    }
+  }
+
   const submitCurrent = async () => {
     if (!isAnswered(answer)) {
       setSaveState('unanswered')
       return
     }
-    if (checkpoint?.mode === 'practice' && question.type !== 'subjective') {
-      const result = gradeAttempt({ question_type: question.type, max_score: question.max_score, answer: answer as AttemptAnswer }, { answer: question.answer })
-      setFeedback((previous) => ({ ...previous, [question.id]: result.correct === true }))
-      setSubmitted((previous) => ({ ...previous, [question.id]: true }))
+    if (!isExam && question.type === 'multiple_choice' && answer) {
+      setFeedback((previous) => ({ ...previous, [question.id]: gradeChoice(question, answer) }))
     }
     await saveCheckpoint()
   }
 
-  const isExam = checkpoint?.mode === 'exam'
   const finishLabel = isExam ? '交卷' : '完成练习'
   const finish = () => {
     if (finalizeError === 'timeout') {
@@ -245,23 +264,31 @@ export function SessionPage() {
       <QuestionCard
         record={record}
         answer={answer}
-        onChange={(next) => setDrafts((previous) => ({ ...previous, [question.id]: next }))}
-        disabled={submitted[question.id] === true}
+        onChange={changeAnswer}
+        disabled={Boolean(result !== undefined && !immediateFeedback)}
         favorite={projection?.favorites[question.id] ?? false}
         onToggleFavorite={() => { void toggleFavorite(record) }}
         terms={terms}
-        feedback={question.id in feedback ? feedback[question.id] : undefined}
+        feedback={result}
       />
-      {submitted[question.id] && (
-        <Card title="答案与解析">
-          <MarkdownContent>{correctAnswerText(question)}</MarkdownContent>
-          {question.type !== 'subjective' && <MarkdownContent className="mt-3">{question.analysis}</MarkdownContent>}
-        </Card>
+      {result !== undefined && (
+        <details key={answer && 'selected_option' in answer ? `${question.id}/${answer.selected_option}` : question.id} open className="glass-panel rounded-2xl p-4 sm:p-6">
+          <summary className="cursor-pointer text-lg font-bold text-violet-950">答案与解析</summary>
+          <div className="mt-4">
+            <p className="mb-2 font-semibold">参考答案：</p>
+            <MarkdownContent>{correctAnswerText(question)}</MarkdownContent>
+            {question.type !== 'subjective' && <MarkdownContent className="mt-3">{question.analysis}</MarkdownContent>}
+          </div>
+        </details>
       )}
       <div className="flex flex-wrap gap-3">
         <Button variant="secondary" disabled={!canReturn || index === 0} onClick={() => setPosition(index - 1)}>上一题</Button>
         <Button variant="secondary" disabled={index === records.length - 1} onClick={() => setPosition(index + 1)}>下一题</Button>
-        <Button variant="secondary" disabled={submitted[question.id] === true} onClick={() => void submitCurrent()}>{question.type === 'subjective' ? '保存草稿' : checkpoint?.mode === 'exam' ? '保存答案' : '提交本题'}</Button>
+        {!immediateFeedback && (
+          <Button variant="secondary" disabled={result !== undefined} onClick={() => void submitCurrent()}>
+            {question.type === 'subjective' ? '保存草稿' : isExam ? '保存答案' : '提交本题'}
+          </Button>
+        )}
         <Button variant={isExam ? 'danger' : 'primary'} disabled={finishing} onClick={finish}>{finishing ? '正在提交…' : finishLabel}</Button>
       </div>
       <Dialog open={confirmFinish} onClose={() => setConfirmFinish(false)} title={finishLabel}>
@@ -273,18 +300,28 @@ export function SessionPage() {
       </Dialog>
       {canReturn && (
         <nav aria-label="答题卡" className="flex flex-wrap gap-2">
-          {records.map((item, itemIndex) => (
-            <button
-              key={item.question.id}
-              type="button"
-              aria-label={`转到第 ${itemIndex + 1} 题${isAnswered(drafts[item.question.id]) ? '，已作答' : '，未作答'}`}
-              aria-current={itemIndex === index ? 'step' : undefined}
-              onClick={() => setPosition(itemIndex)}
-              className={`min-h-11 min-w-11 rounded-lg border px-2 ${itemIndex === index ? 'border-violet-700 bg-violet-700 text-white' : isAnswered(drafts[item.question.id]) ? 'border-emerald-300 bg-emerald-50' : 'border-slate-300 bg-white'}`}
-            >
-              {itemIndex + 1}
-            </button>
-          ))}
+          {records.map((item, itemIndex) => {
+            const result = feedback[item.question.id]
+            const answered = isAnswered(drafts[item.question.id])
+            const status = result === true ? '回答正确' : result === false ? '回答错误' : answered ? '已作答' : '未作答'
+            const color = result === true
+              ? 'border-emerald-500 bg-emerald-50 text-emerald-900'
+              : result === false
+                ? 'border-red-500 bg-red-50 text-red-900'
+                : answered ? 'border-slate-400 bg-slate-100 text-slate-800' : 'border-slate-300 bg-white'
+            return (
+              <button
+                key={item.question.id}
+                type="button"
+                aria-label={`转到第 ${itemIndex + 1} 题，${status}`}
+                aria-current={itemIndex === index ? 'step' : undefined}
+                onClick={() => setPosition(itemIndex)}
+                className={`min-h-11 min-w-11 rounded-lg border px-2 ${color} ${itemIndex === index ? 'ring-2 ring-violet-700 ring-offset-2' : ''}`}
+              >
+                {itemIndex + 1}
+              </button>
+            )
+          })}
         </nav>
       )}
     </div>

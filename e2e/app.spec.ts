@@ -1,10 +1,13 @@
 import { expect, test } from '@playwright/test'
 
-test('公开首页展示六科导航，未配置云端时在登录弹窗内提示', async ({ page }) => {
+const cloudConfigured = Boolean(process.env.VITE_SUPABASE_URL && process.env.VITE_SUPABASE_PUBLISHABLE_KEY)
+
+test('公开首页展示六科导航和当前登录配置', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/')
 
-  await expect(page.getByRole('heading', { name: 'CPA 学习空间', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'CPA PASS', exact: true })).toBeVisible()
+  await expect(page.getByRole('contentinfo').getByRole('link', { name: 'cpa.sde.run' })).toHaveAttribute('href', 'https://cpa.sde.run')
   const navigation = page.getByRole('navigation', { name: '主导航' })
   await expect(navigation.getByRole('link', { name: '首页', exact: true })).toHaveAttribute('aria-current', 'page')
   await expect(navigation.getByRole('link', { name: '题库', exact: true })).toBeVisible()
@@ -16,8 +19,11 @@ test('公开首页展示六科导航，未配置云端时在登录弹窗内提�
   const login = page.getByRole('banner').getByRole('button', { name: '登录', exact: true })
   await login.click()
   const account = page.getByRole('dialog', { name: '学习账号' })
-  await expect(account.getByRole('heading', { name: '云端同步未配置' })).toBeVisible()
-  await expect(account.getByRole('button', { name: '使用 GitHub 登录' })).toHaveCount(0)
+  if (cloudConfigured) {
+    await expect(account.getByRole('button', { name: '使用 GitHub 登录' })).toBeEnabled()
+  } else {
+    await expect(account.getByRole('heading', { name: '云端同步未配置' })).toBeVisible()
+  }
   await page.keyboard.press('Escape')
   await expect(account).toHaveCount(0)
   await expect(login).toBeFocused()
@@ -38,7 +44,7 @@ test('公开首页展示六科导航，未配置云端时在登录弹窗内提�
 
   await page.goto('/#/study')
   await expect(page.getByRole('heading', { name: '我的学习', exact: true })).toBeVisible()
-  await expect(page.getByRole('heading', { name: '云端同步未配置' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: cloudConfigured ? '登录 CPA PASS' : '云端同步未配置' })).toBeVisible()
   await expect(page.getByRole('heading', { name: '六科进度' })).toHaveCount(0)
 })
 
@@ -48,7 +54,7 @@ test('HashRouter 未知地址可返回产品首页', async ({ page }) => {
   await expect(page.getByRole('heading', { name: '页面不存在' })).toBeVisible()
   await page.getByRole('link', { name: '返回首页' }).click()
   await expect(page).toHaveURL(/#\/$/)
-  await expect(page.getByRole('heading', { name: 'CPA 学习空间', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'CPA PASS', exact: true })).toBeVisible()
 })
 
 test('访客练习计时包含小数毫秒时仍可保存、恢复和交卷', async ({ page }) => {
@@ -75,6 +81,23 @@ test('访客练习计时包含小数毫秒时仍可保存、恢复和交卷', as
   await page.getByRole('button', { name: '完成练习' }).click()
   await page.getByRole('dialog', { name: '完成练习' }).getByRole('button', { name: '确认提交' }).click()
   await expect(page.getByRole('heading', { name: '练习结果与解析' })).toBeVisible()
+})
+
+test('访客答错后自动进入个人错题集并显示展开解析', async ({ page }) => {
+  await page.goto('/#/bank')
+  await page.getByRole('button', { name: '开始 3 题练习' }).click()
+  await page.getByRole('radio', { name: '100 万元', exact: true }).check()
+
+  await expect(page.getByText('回答错误', { exact: true })).toBeVisible()
+  await expect(page.locator('details').filter({ hasText: '答案与解析' })).toHaveAttribute('open', '')
+  await expect(page.getByRole('button', { name: '转到第 1 题，回答错误' })).toHaveClass(/bg-red-50/)
+  await page.getByRole('button', { name: '完成练习' }).click()
+  await page.getByRole('dialog', { name: '完成练习' }).getByRole('button', { name: '确认提交' }).click()
+  await page.getByRole('link', { name: '查看个人错题集' }).click()
+
+  await expect(page.getByRole('heading', { name: '个人错题集' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '个人错题集 1' })).toBeVisible()
+  await expect(page.getByText(/企业购入一台不需要安装的生产设备/)).toBeVisible()
 })
 
 test('访客可以从导航开始模拟考试，刷新后继续作答并交卷', async ({ page }) => {

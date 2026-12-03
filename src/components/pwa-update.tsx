@@ -21,10 +21,7 @@ export function PwaUpdatePrompt() {
   const safetyIssue = useCallback(async (): Promise<string | null> => {
     if (dataLoading || (store && !projection)) return '学习数据尚未就绪'
     const active = Object.values(projection?.sessions ?? {}).some((session) => session.status === 'active')
-    const outbox = await store?.listOutbox() ?? []
-    if (active && outbox.length > 0) return `有进行中的会话和 ${outbox.length} 条待同步事件`
     if (active) return '有进行中的练习或考试'
-    if (outbox.length > 0) return `有 ${outbox.length} 条待同步事件`
     return null
   }, [dataLoading, projection, store])
 
@@ -55,7 +52,7 @@ export function PwaUpdatePrompt() {
   const update = async () => {
     const localIssue = await safetyIssue()
     if (localIssue) {
-      setMessage(`暂不更新：${localIssue}。请先完成并同步。`)
+      setMessage(`暂不更新：${localIssue}。请先完成当前会话。`)
       return
     }
     const requestId = globalThis.crypto.randomUUID()
@@ -67,7 +64,7 @@ export function PwaUpdatePrompt() {
       const issues = pending.current.get(requestId) ?? []
       pending.current.delete(requestId)
       if (issues.length > 0) {
-        setMessage(`其他标签页暂不能更新：${issues[0]}。请先完成并同步。`)
+        setMessage(`其他标签页暂不能更新：${issues[0]}。请先完成当前会话。`)
         return
       }
     }
@@ -77,7 +74,7 @@ export function PwaUpdatePrompt() {
   return (
     <aside aria-label="应用更新" className="border-b border-amber-200 bg-amber-50 px-4 py-3 text-amber-950">
       <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3">
-        <p role="status">{message ?? '发现新版本。所有标签页确认安全后才会统一更新。'}</p>
+        <p role="status">{message ?? '发现新版本。更新不会删除本机学习记录，待同步数据会在更新后继续上传。'}</p>
         <div className="flex gap-2">
           {needed && <Button variant="secondary" onClick={() => void update()}>确认更新</Button>}
           <Button variant="ghost" onClick={() => { setNeeded(false); setMessage(null) }}>稍后处理</Button>

@@ -51,7 +51,7 @@ export function SessionResults({ bank, final, events, projection }: SessionResul
           {exam && pending === 0 && <Badge variant={objectiveScore + selfScore >= exam.pass_score ? 'success' : 'error'}>{objectiveScore + selfScore >= exam.pass_score ? '达到合格分' : '未达到合格分'}</Badge>}
         </div>
         <p className="mt-3 text-sm text-slate-600">交卷原因：{final.final_reason === 'manual' ? '手动交卷' : '时间到期'}。空白题按 0 分处理，不生成作答记录。</p>
-        <Button asChild variant="secondary" className="mt-4"><Link to="/review">前往复盘</Link></Button>
+        <Button asChild variant="secondary" className="mt-4"><Link to="/review">查看个人错题集</Link></Button>
       </Card>
       {records.map((record, index) => {
         const saved = final.questions[index]

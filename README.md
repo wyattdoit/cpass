@@ -1,4 +1,4 @@
-# CPA 学习空间
+# CPA PASS 必过
 
 面向中国注册会计师专业阶段六科的学习单页应用。题库、核心领域、本地事件存储、Auth/同步、完整学习页面、离线下载和发布流水线代码均已接通。真实线上服务和完整浏览器验收的准确边界见 [实施状态](docs/superpowers/plans/IMPLEMENTATION_STATUS.md)。
 
@@ -100,7 +100,7 @@ src/
 
 ## PWA 与路由
 
-PWA 使用确认后更新的注册方式，应用壳由 Workbox 预缓存。Supabase 请求显式使用 `NetworkOnly`，不进入运行时缓存。不可变题库 release 使用 CacheFirst，当前 manifest 使用 NetworkFirst；设置页可显式下载完整题库并清理未引用缓存。更新前会通过 BroadcastChannel 检查所有已打开学习标签，存在活跃会话或 Outbox 时阻止统一刷新。`start_url` 和 `scope` 使用相对路径，避免写死 GitHub Pages 项目名。
+PWA 使用确认后更新的注册方式，应用壳由 Workbox 预缓存。Supabase 请求显式使用 `NetworkOnly`，不进入运行时缓存。不可变题库 release 使用 CacheFirst，当前 manifest 使用 NetworkFirst；设置页可显式下载完整题库并清理未引用缓存。更新前会通过 BroadcastChannel 检查所有已打开学习标签，有活跃会话时会暂停刷新。待同步记录保存在本机，刷新后可继续同步。`start_url` 和 `scope` 使用相对路径，避免写死 GitHub Pages 项目名。
 
 路由使用 URL hash，例如 `/#/`；未知页面显示中文错误状态并允许返回首页。登录后的页面包括学习台、题库、练习/考试、成绩与自评、错题/收藏、统计、计划和设置。页面按路由懒加载，完整题库只在需要时按 release 加载并校验 SHA-256。
 

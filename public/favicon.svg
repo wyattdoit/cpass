@@ -1,5 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="16" fill="#7c3aed"/>
-  <path d="M20 18h20a4 4 0 0 1 4 4v28l-12-6-12 6V18Z" fill="#fff"/>
-  <path d="M27 28h10M27 35h10" stroke="#7c3aed" stroke-width="4" stroke-linecap="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="title">
+  <title id="title">CPA PASS 必过</title>
+  <defs>
+    <linearGradient id="bg" x1="8" y1="4" x2="56" y2="60" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#7c3aed"/>
+      <stop offset="1" stop-color="#4c1d95"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="16" fill="url(#bg)"/>
+  <path d="M43 13 50 20 29 41 20 32l7-7 2 2 14-14Z" fill="#34d399"/>
+  <text x="10" y="55" fill="white" font-family="Arial, sans-serif" font-size="18" font-weight="800" letter-spacing="1">CPA</text>
 </svg>
