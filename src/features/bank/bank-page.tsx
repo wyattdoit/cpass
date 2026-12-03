@@ -8,7 +8,7 @@ import { Empty } from '@/components/ui/Empty.tsx'
 import { Input } from '@/components/ui/Input.tsx'
 import { Loading } from '@/components/ui/Loading.tsx'
 import { MarkdownContent } from '@/components/markdown/markdown-content.tsx'
-import type { QuestionType, SubjectId } from '@/domain/content.ts'
+import type { Question, QuestionType, SubjectId } from '@/domain/content.ts'
 import { SUBJECT_IDS } from '@/domain/primitives.ts'
 import { useLearning } from '@/features/learning/learning-context.ts'
 import { useCurrentBank } from '@/features/learning/use-current-bank.ts'
@@ -17,6 +17,16 @@ import { QUESTION_TYPE_LABELS, sessionDefinitions, shuffled } from '@/features/l
 const STATUSES = ['all', 'unseen', 'incorrect', 'correct', 'pending', 'favorite'] as const
 
 type Status = (typeof STATUSES)[number]
+
+function questionYears(question: Question): string[] {
+  const years = new Set<string>()
+  if (question.source.year !== undefined) years.add(String(question.source.year))
+  for (const tag of question.tags) {
+    const year = tag.trim().match(/^([1-9]\d{3})\s*年?$/)?.[1]
+    if (year) years.add(year)
+  }
+  return [...years]
+}
 
 export function BankPage() {
   const { bank, loading, error: loadError } = useCurrentBank()
@@ -32,6 +42,7 @@ export function BankPage() {
   const [difficulty, setDifficulty] = useState('all')
   const [status, setStatus] = useState<Status>(initialStatus)
   const [source, setSource] = useState('all')
+  const [year, setYear] = useState('all')
   const [keyword, setKeyword] = useState('')
   const [count, setCount] = useState(10)
   const [random, setRandom] = useState(false)
@@ -49,19 +60,32 @@ export function BankPage() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
+  const { yearsByQuestion, availableYears } = useMemo(() => {
+    const yearsByQuestion = new Map(bank?.questions.map(({ question }) => [question.id, questionYears(question)]))
+    const availableYears = [...new Set([...yearsByQuestion.values()].flat())].sort((a, b) => Number(b) - Number(a))
+    return { yearsByQuestion, availableYears }
+  }, [bank])
+
   const records = useMemo(() => {
     if (!bank) return []
     const query = keyword.trim().toLocaleLowerCase()
     return bank.questions.filter((record) => {
       const question = record.question
       const state = projection?.questions[question.id]
+      const years = yearsByQuestion.get(question.id) ?? []
       const terms = bank.subjects.find((item) => item.id === question.subject_id)?.terms.filter((term) => question.term_ids.includes(term.id)) ?? []
-      const searchable = [question.stem, ...question.tags, ...terms.flatMap((term) => [term.zh, term.en, term.abbr ?? ''])].join(' ').toLocaleLowerCase()
+      const searchable = [
+        question.stem,
+        ...question.tags,
+        ...years.map((value) => `${value}年`),
+        ...terms.flatMap((term) => [term.zh, term.en, term.abbr ?? '']),
+      ].join(' ').toLocaleLowerCase()
       return (subject === 'all' || question.subject_id === subject)
         && (chapter === 'all' || question.chapter_id === chapter)
         && (type === 'all' || question.type === type)
         && (difficulty === 'all' || question.difficulty === Number(difficulty))
         && (source === 'all' || question.source.kind === source)
+        && (year === 'all' || years.includes(year))
         && (!query || searchable.includes(query))
         && (status === 'all'
           || (status === 'unseen' && !state)
@@ -70,7 +94,7 @@ export function BankPage() {
           || (status === 'pending' && state?.status === 'pending_self_grading')
           || (status === 'favorite' && projection?.favorites[question.id]))
     })
-  }, [bank, chapter, difficulty, keyword, projection, source, status, subject, type])
+  }, [bank, chapter, difficulty, keyword, projection, source, status, subject, type, year, yearsByQuestion])
 
   if (loading) return <Loading label="正在加载并校验题库" />
   if (loadError) return <Empty title="题库加载失败" description={loadError} />
@@ -86,6 +110,7 @@ export function BankPage() {
     setDifficulty('all')
     setStatus('all')
     setSource('all')
+    setYear('all')
     setKeyword('')
     setCount(10)
     setRandom(false)
@@ -120,7 +145,7 @@ export function BankPage() {
     <div className="grid gap-6">
       <div>
         <h1 className="text-3xl font-bold text-violet-950">题库</h1>
-        <p className="mt-2 text-slate-600">按章节、题型、掌握状态或中英文术语筛选；勾选题目后可按选定范围组卷。</p>
+        <p className="mt-2 text-slate-600">按章节、题型、年份、掌握状态或中英文术语筛选。勾选题目后可按选定范围组卷。</p>
       </div>
       <Card title="筛选与组卷">
         <div className="mb-4 flex items-center justify-between gap-3 md:hidden">
@@ -169,6 +194,12 @@ export function BankPage() {
               <option value="all">全部来源</option><option value="original_example">原创示例</option>
             </select>
           </label>
+          <label className="grid gap-2 text-sm font-semibold">年份
+            <select className="glass-input min-h-11 rounded-xl border px-3" value={year} disabled={availableYears.length === 0} onChange={(event) => setYear(event.target.value)}>
+              <option value="all">{availableYears.length === 0 ? '暂无年份标签' : '全部年份'}</option>
+              {availableYears.map((value) => <option key={value} value={value}>{value}年</option>)}
+            </select>
+          </label>
           <Input id="bank-count" label="题目数量" type="number" min={1} max={100} value={count} onChange={(event) => setCount(Number(event.target.value))} />
           <label className="flex min-h-11 items-end gap-2 pb-2 text-sm font-semibold"><input type="checkbox" className="size-5" checked={random} onChange={(event) => setRandom(event.target.checked)} />随机顺序</label>
           <div className="sm:col-span-2 lg:col-span-4"><Input id="bank-keyword" label="关键词或中英文术语" value={keyword} onChange={(event) => setKeyword(event.target.value)} placeholder="例如：固定资产、Fixed Assets" /></div>
@@ -203,7 +234,12 @@ export function BankPage() {
               />
               </label>
               <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap gap-2"><Badge variant="info">{QUESTION_TYPE_LABELS[question.type]}</Badge><Badge>{question.max_score} 分</Badge>{state && <Badge variant={state.mastery === 'mastered' ? 'success' : 'warning'}>{state.status === 'pending_self_grading' ? '待自评' : state.mastery === 'mastered' ? '已掌握' : '未掌握'}</Badge>}</div>
+                <div className="flex flex-wrap gap-2">
+                  <Badge variant="info">{QUESTION_TYPE_LABELS[question.type]}</Badge>
+                  <Badge>{question.max_score} 分</Badge>
+                  {yearsByQuestion.get(question.id)?.map((value) => <Badge key={value}>{value}年</Badge>)}
+                  {state && <Badge variant={state.mastery === 'mastered' ? 'success' : 'warning'}>{state.status === 'pending_self_grading' ? '待自评' : state.mastery === 'mastered' ? '已掌握' : '未掌握'}</Badge>}
+                </div>
                 <MarkdownContent className="mt-3">{question.stem}</MarkdownContent>
                 <div className="mt-3 flex flex-wrap items-center gap-3 text-sm text-slate-600">
                   <span>{bank.subjects.find((item) => item.id === question.subject_id)?.name}</span>

@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 
@@ -72,6 +72,7 @@ describe('题库页面', () => {
     await user.click(toggle)
     expect(screen.getByRole('button', { name: '收起筛选' })).toHaveAttribute('aria-expanded', 'true')
     expect(screen.getByLabelText('科目')).toBeVisible()
+    expect(screen.getByRole('combobox', { name: '年份' })).toBeDisabled()
     await user.click(screen.getByRole('button', { name: '收起筛选' }))
     expect(screen.getByLabelText('科目')).not.toBeVisible()
   })
@@ -88,6 +89,48 @@ describe('题库页面', () => {
     expect(screen.getByLabelText('科目')).toHaveValue('accounting')
     expect(screen.getByLabelText('难度')).toHaveValue('all')
   })
+
+  it('显示和筛选题目年份，并按所选年份组卷', async () => {
+    const user = userEvent.setup()
+    const [sourceDated, tagged, undated] = bank.questions.filter(({ question }) => question.subject_id === 'accounting')
+    if (!sourceDated || !tagged || !undated) throw new Error('missing fixtures')
+    const { createSession } = renderBank({
+      bank: {
+        ...bank,
+        questions: [
+          { ...sourceDated, question: { ...sourceDated.question, source: { ...sourceDated.question.source, year: 2024 } } },
+          { ...tagged, question: { ...tagged.question, tags: ['2025年', '2026', '2026 年'] } },
+          { ...undated, question: { ...undated.question, stem: '2026 年发生的一笔交易。' } },
+        ],
+      },
+    })
+
+    await user.click(screen.getByRole('button', { name: '展开筛选' }))
+    const year = screen.getByRole('combobox', { name: '年份' })
+    expect(within(year).getAllByRole('option').map((option) => option.textContent)).toEqual(['全部年份', '2026年', '2025年', '2024年'])
+    expect(screen.getAllByRole('article')).toHaveLength(3)
+    expect(within(screen.getAllByRole('article')[0]!).getByText('2024年')).toBeVisible()
+
+    for (const value of ['2025', '2026']) {
+      await user.selectOptions(year, value)
+      expect(within(screen.getByRole('article')).getByText(`${value}年`)).toBeVisible()
+    }
+
+    await user.click(screen.getByRole('button', { name: '重置筛选' }))
+    expect(year).toHaveValue('all')
+    expect(screen.getAllByRole('article')).toHaveLength(3)
+
+    const keyword = screen.getByRole('textbox', { name: '关键词或中英文术语' })
+    await user.type(keyword, '2024年')
+    expect(within(screen.getByRole('article')).getByText('2024年')).toBeVisible()
+    await user.clear(keyword)
+
+    await user.selectOptions(year, '2024')
+    expect(within(screen.getByRole('article')).getByText('2024年')).toBeVisible()
+    await user.click(screen.getByRole('button', { name: '开始 1 题练习' }))
+    expect(createSession.mock.calls[0]?.[0].questions).toMatchObject([{ question_id: sourceDated.question.id, content_hash: sourceDated.content_hash }])
+  })
+
   it('按默认科目创建练习并传递固定题目版本和哈希', async () => {
     const user = userEvent.setup()
     const { createSession } = renderBank()
