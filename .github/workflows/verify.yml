@@ -3,6 +3,13 @@ name: Verify
 on:
   pull_request:
   workflow_call:
+    inputs:
+      package_pages:
+        type: boolean
+        default: false
+    outputs:
+      pages_artifact:
+        value: ${{ jobs.verify.outputs.pages_artifact }}
   workflow_dispatch:
 
 permissions:
@@ -11,6 +18,8 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
+    outputs:
+      pages_artifact: ${{ steps.pages_artifact.outputs.name }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -31,6 +40,7 @@ jobs:
           VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
       - run: node scripts/smoke-dist.mjs
       - uses: actions/upload-artifact@v4
+        if: ${{ !inputs.package_pages }}
         with:
           name: dist
           path: dist
@@ -52,6 +62,15 @@ jobs:
           CPA_E2E_USE_DIST: '1'
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
           VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
+      - name: Name Pages artifact for this attempt
+        if: inputs.package_pages
+        id: pages_artifact
+        run: echo "name=github-pages-${GITHUB_RUN_ATTEMPT}" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-pages-artifact@v3
+        if: inputs.package_pages
+        with:
+          name: ${{ steps.pages_artifact.outputs.name }}
+          path: dist
 
   database:
     runs-on: ubuntu-latest

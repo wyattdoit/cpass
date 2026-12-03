@@ -15,6 +15,8 @@ concurrency:
 jobs:
   verify:
     uses: ./.github/workflows/verify.yml
+    with:
+      package_pages: true
 
   migrate:
     needs: verify
@@ -59,12 +61,7 @@ jobs:
         run: |
           git fetch origin main
           test "${GITHUB_SHA}" = "$(git rev-parse origin/main)"
-      - uses: actions/download-artifact@v4
-        with:
-          name: dist
-          path: dist
       - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: dist
       - uses: actions/deploy-pages@v4
+        with:
+          artifact_name: ${{ needs.verify.outputs.pages_artifact }}
