@@ -49,6 +49,12 @@ interface ActiveFlight {
 
 const activeFlights = new Map<string, ActiveFlight>()
 const urgentTypes = new Set(['attempt.submitted', 'attempt.self_graded', 'session.finalized'])
+const syncIntervalMs = 60_000
+const offlineMessage = '离线，事件待同步'
+
+function isOffline(): boolean {
+  return typeof navigator !== 'undefined' && !navigator.onLine
+}
 
 function mergePendingReason(current: SyncTrigger | null, next: SyncTrigger): SyncTrigger {
   if (current === 'reconcile' || next === 'reconcile') return 'reconcile'
@@ -121,8 +127,9 @@ export class SyncEngine {
   private intervalTimer: ReturnType<typeof setInterval> | null = null
   private runHadAttention = false
   private state: SyncSnapshot = Object.freeze({ status: 'synced', pending: 0, error: null, consecutiveFailures: 0, lastSyncedAt: null, nextRetryAt: null })
-  private readonly onFocus = () => { void this.syncNow('focus').catch(() => {}) }
+  private readonly onFocus = () => { this.syncWhenVisible('focus') }
   private readonly onOnline = () => { void this.syncNow('online').catch(() => {}) }
+  private readonly onOffline = () => { this.update({ status: 'offline', error: offlineMessage }) }
 
   constructor(options: SyncEngineOptions) {
     this.store = options.store
@@ -155,9 +162,18 @@ export class SyncEngine {
     if (typeof window !== 'undefined') {
       window.addEventListener('focus', this.onFocus)
       window.addEventListener('online', this.onOnline)
+      window.addEventListener('offline', this.onOffline)
     }
-    this.intervalTimer = setInterval(() => { void this.syncNow('interval').catch(() => {}) }, 60_000)
+    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', this.onFocus)
+    this.intervalTimer = setInterval(() => { this.syncWhenVisible('interval') }, syncIntervalMs)
     void this.syncNow('start').catch(() => {})
+  }
+
+  private syncWhenVisible(reason: 'focus' | 'interval'): void {
+    if (typeof document !== 'undefined' && document.hidden) return
+    if (isOffline()) return
+    if (this.retryTimer || activeFlights.has(this.store.db.databaseName)) return
+    void this.syncNow(reason).catch(() => {})
   }
 
   notifyNewEvents(events: readonly StudyEvent[]): void {
@@ -228,7 +244,9 @@ export class SyncEngine {
     if (typeof window !== 'undefined') {
       window.removeEventListener('focus', this.onFocus)
       window.removeEventListener('online', this.onOnline)
+      window.removeEventListener('offline', this.onOffline)
     }
+    if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', this.onFocus)
     this.started = false
     await this.refreshPending().catch(() => {})
     this.update({ status: 'offline', nextRetryAt: null })
@@ -240,7 +258,7 @@ export class SyncEngine {
 
   private async execute(reason: SyncTrigger, epoch: number): Promise<void> {
     this.assertActive(epoch)
-    if (typeof navigator !== 'undefined' && !navigator.onLine) throw new SyncFailure('离线，事件待同步', 'offline')
+    if (isOffline()) throw new SyncFailure(offlineMessage, 'offline')
     if (this.retryTimer) clearTimeout(this.retryTimer)
     this.retryTimer = null
     this.runHadAttention = false
@@ -256,10 +274,11 @@ export class SyncEngine {
     const pending = await this.refreshPending()
     const persistentAttention = (await this.store.missingReceiptAttention()).length > 0 || await this.store.db.quarantine.count() > 0
     const attention = this.runHadAttention || persistentAttention
+    const offline = isOffline()
     this.update({
-      status: attention ? 'needs_attention' : 'synced',
+      status: offline ? 'offline' : attention ? 'needs_attention' : 'synced',
       pending,
-      error: attention ? '存在需要处理的冲突、缺失回执或无效事件' : null,
+      error: offline ? offlineMessage : attention ? '存在需要处理的冲突、缺失回执或无效事件' : null,
       consecutiveFailures: 0,
       lastSyncedAt: this.now().toISOString(),
       nextRetryAt: null,

@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Link, Outlet, Route, Routes, useLocation } from 'react-router-dom'
 
-import { AppShell, PersonalNavigation } from '@/components/layout/app-shell.tsx'
+import { AppShell } from '@/components/layout/app-shell.tsx'
 import { PwaUpdatePrompt } from '@/components/pwa-update.tsx'
 import { Button } from '@/components/ui/Button.tsx'
 import { Empty } from '@/components/ui/Empty.tsx'
@@ -21,6 +21,7 @@ const SessionPage = lazy(async () => ({ default: (await import('@/features/pract
 const ReviewPage = lazy(async () => ({ default: (await import('@/features/review/review-page.tsx')).ReviewPage }))
 const StatsPage = lazy(async () => ({ default: (await import('@/features/stats/stats-page.tsx')).StatsPage }))
 const PlanPage = lazy(async () => ({ default: (await import('@/features/plan/plan-page.tsx')).PlanPage }))
+const LearningCalendarPage = lazy(async () => ({ default: (await import('@/features/calendar/calendar-page.tsx')).LearningCalendarPage }))
 const SettingsPage = lazy(async () => ({ default: (await import('@/features/settings/settings-page.tsx')).SettingsPage }))
 
 function page(children: ReactNode) {
@@ -77,7 +78,6 @@ function PersonalWorkspace() {
   }
   return (
     <div className="grid grid-cols-1 gap-5">
-      {status === 'authenticated' && <PersonalNavigation />}
       <div className="empty:hidden text-sm text-slate-600"><SyncStatus /></div>
       <Outlet />
     </div>
@@ -105,6 +105,7 @@ export function App() {
           <Route path="review" element={page(<ReviewPage />)} />
           <Route path="stats" element={page(<StatsPage />)} />
           <Route path="plan" element={page(<PlanPage />)} />
+          <Route path="calendar" element={page(<LearningCalendarPage />)} />
           <Route path="settings" element={page(<SettingsPage />)} />
         </Route>
         <Route path="*" element={<NotFoundPage />} />

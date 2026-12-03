@@ -12,6 +12,7 @@ test('公开首页展示六科导航和当前登录配置', async ({ page }) => 
   await expect(navigation.getByRole('link', { name: '首页', exact: true })).toHaveAttribute('aria-current', 'page')
   await expect(navigation.getByRole('link', { name: '题库', exact: true })).toBeVisible()
   await expect(navigation.getByRole('link', { name: '模拟考试', exact: true })).toBeVisible()
+  await expect(navigation.getByRole('link')).toHaveCount(3)
 
   const subjects = page.getByRole('region', { name: '专业阶段六科' })
   await expect(subjects.getByRole('link')).toHaveCount(6)
@@ -46,6 +47,10 @@ test('公开首页展示六科导航和当前登录配置', async ({ page }) => 
   await expect(page.getByRole('heading', { name: '我的学习', exact: true })).toBeVisible()
   await expect(page.getByRole('heading', { name: cloudConfigured ? '登录 CPA PASS' : '云端同步未配置' })).toBeVisible()
   await expect(page.getByRole('heading', { name: '六科进度' })).toHaveCount(0)
+
+  await page.goto('/#/calendar')
+  await expect(page.getByRole('heading', { name: cloudConfigured ? '登录 CPA PASS' : '云端同步未配置' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '学习日历' })).toHaveCount(0)
 })
 
 test('HashRouter 未知地址可返回产品首页', async ({ page }) => {

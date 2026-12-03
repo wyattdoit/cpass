@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto'
 
 import { StrictMode } from 'react'
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -141,10 +141,20 @@ describe('AuthProvider lifecycle', () => {
       </StrictMode>,
     )
 
-    await userEvent.click(await screen.findByRole('link', { name: '我的学习' }))
+    const study = await screen.findByRole('link', { name: '我的学习' })
+    const navigation = within(screen.getByRole('navigation', { name: '主导航' }))
+    expect(navigation.getByRole('link', { name: '我的学习' })).toBe(study)
+    await userEvent.click(study)
     expect(await screen.findByRole('link', { name: '自由选题' })).toBeInTheDocument()
     expect(await screen.findByText('已同步 · 待同步 0')).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('link', { name: '设置' }))
+    for (const label of ['错题集', '统计', '计划']) {
+      expect(navigation.getByRole('link', { name: label })).toBeInTheDocument()
+    }
+    const calendar = navigation.getByRole('link', { name: '日历' })
+    await userEvent.click(calendar)
+    expect(await screen.findByRole('heading', { name: '学习日历', level: 1 })).toBeInTheDocument()
+    expect(calendar).toHaveAttribute('aria-current', 'page')
+    await userEvent.click(navigation.getByRole('link', { name: '设置' }))
     expect(await screen.findByRole('heading', { name: '设置', level: 1 })).toBeInTheDocument()
   })
 

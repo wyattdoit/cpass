@@ -14,10 +14,11 @@ const publicNavigation = [
 ] as const
 
 const personalNavigation = [
-  ['/study', '学习台'],
+  ['/study', '我的学习'],
   ['/review', '错题集'],
   ['/stats', '统计'],
   ['/plan', '计划'],
+  ['/calendar', '日历'],
   ['/settings', '设置'],
 ] as const
 
@@ -25,6 +26,7 @@ export function AppShell({ updatePrompt }: { updatePrompt?: ReactNode }) {
   const { status } = useAuth()
   const [accountOpen, setAccountOpen] = useState(false)
   const signedIn = status === 'authenticated'
+  const navigation = signedIn ? [...publicNavigation, ...personalNavigation] : publicNavigation
   const { pathname } = useLocation()
 
   useEffect(() => {
@@ -34,13 +36,13 @@ export function AppShell({ updatePrompt }: { updatePrompt?: ReactNode }) {
   return (
     <div className="app-canvas flex min-h-screen flex-col text-slate-900">
       <header className="site-glass sticky top-0 z-20">
-        <div className="mx-auto grid max-w-7xl grid-cols-[1fr_auto] items-center gap-x-4 px-4 py-2 sm:grid-cols-[1fr_auto_1fr] sm:px-6">
+        <div className="mx-auto grid max-w-7xl grid-cols-[1fr_auto] items-center gap-x-4 px-4 py-2 sm:px-6 lg:grid-cols-[1fr_auto_1fr]">
           <NavLink to="/" className="col-start-1 row-start-1 flex min-h-11 w-fit items-center gap-2 font-bold tracking-tight text-violet-950">
             <img aria-hidden="true" src="./favicon.svg" className="size-9 rounded-xl" alt="" />
             <span>CPA PASS</span>
           </NavLink>
-          <nav aria-label="主导航" className="site-nav col-span-2 row-start-2 flex w-fit max-w-full gap-1 rounded-full p-1 sm:col-span-1 sm:col-start-2 sm:row-start-1">
-            {(signedIn ? publicNavigation : [...publicNavigation, ['/review', '错题集'] as const]).map(([to, label]) => (
+          <nav aria-label="主导航" className="site-nav col-span-2 row-start-2 flex w-fit max-w-full flex-wrap gap-1 rounded-2xl p-1 lg:col-span-1 lg:col-start-2 lg:row-start-1 lg:rounded-full">
+            {navigation.map(([to, label]) => (
               <NavLink
                 key={to}
                 to={to}
@@ -51,13 +53,11 @@ export function AppShell({ updatePrompt }: { updatePrompt?: ReactNode }) {
               </NavLink>
             ))}
           </nav>
-          <div className="col-start-2 row-start-1 justify-self-end sm:col-start-3">
-            {signedIn ? (
-              <Button asChild variant="secondary" className="site-account-button"><NavLink to="/study">我的学习</NavLink></Button>
-            ) : (
+          {!signedIn && (
+            <div className="col-start-2 row-start-1 justify-self-end lg:col-start-3">
               <Button variant="secondary" className="site-account-button" aria-haspopup="dialog" onClick={() => setAccountOpen(true)}>登录</Button>
-            )}
-          </div>
+            </div>
+          )}
         </div>
       </header>
       {!signedIn && (
@@ -76,22 +76,5 @@ export function AppShell({ updatePrompt }: { updatePrompt?: ReactNode }) {
         </div>
       </footer>
     </div>
-  )
-}
-
-export function PersonalNavigation() {
-  return (
-    <nav aria-label="我的学习" className="glass-panel grid grid-cols-5 gap-1 rounded-2xl p-1.5">
-      {personalNavigation.map(([to, label]) => (
-        <NavLink
-          key={to}
-          to={to}
-          end
-          className={({ isActive }) => `site-nav-link flex min-h-11 items-center justify-center rounded-xl px-1 text-xs font-semibold sm:px-3 sm:text-sm ${isActive ? 'site-nav-link-active' : 'text-slate-700'}`}
-        >
-          {label}
-        </NavLink>
-      ))}
-    </nav>
   )
 }

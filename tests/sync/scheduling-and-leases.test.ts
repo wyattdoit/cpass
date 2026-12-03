@@ -117,6 +117,94 @@ describe('event-driven scheduling and leases', () => {
     await engine.stop()
   })
 
+  it('pulls remote changes every minute while visible and catches up on return or reconnect', async () => {
+    const store = await openStore({ lock: immediateLock })
+    const event = await withValidHash(submitted({ event_id: id(211) }))
+    const gateway = new FakeEventGateway(store.ownerUserId)
+    const engine = new SyncEngine({ store, gateway, autoReconcile: false })
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
+    let hidden = false
+    let online = true
+    vi.spyOn(document, 'hidden', 'get').mockImplementation(() => hidden)
+    vi.spyOn(navigator, 'onLine', 'get').mockImplementation(() => online)
+
+    try {
+      engine.start()
+      await flushIndexedDb()
+      expect(gateway.pageCalls).toHaveLength(1)
+      gateway.rows.set(event.event_id, { ...event, server_at: at(12) })
+      await vi.advanceTimersByTimeAsync(59_999)
+      await flushIndexedDb()
+      expect(gateway.pageCalls).toHaveLength(1)
+      await vi.advanceTimersByTimeAsync(1)
+      await flushIndexedDb()
+      expect(gateway.pageCalls).toHaveLength(2)
+      expect(await store.db.events.get(event.event_id)).toBeDefined()
+
+      hidden = true
+      document.dispatchEvent(new Event('visibilitychange'))
+      await vi.advanceTimersByTimeAsync(60_000)
+      await flushIndexedDb()
+      expect(gateway.pageCalls).toHaveLength(2)
+
+      hidden = false
+      document.dispatchEvent(new Event('visibilitychange'))
+      window.dispatchEvent(new Event('focus'))
+      await flushIndexedDb()
+      expect(gateway.pageCalls).toHaveLength(3)
+
+      online = false
+      window.dispatchEvent(new Event('offline'))
+      await vi.advanceTimersByTimeAsync(60_000)
+      await flushIndexedDb()
+      expect(gateway.pageCalls).toHaveLength(3)
+      expect(engine.snapshot()).toMatchObject({ status: 'offline', consecutiveFailures: 0 })
+
+      online = true
+      window.dispatchEvent(new Event('online'))
+      await vi.waitFor(() => expect(engine.snapshot().status).toBe('synced'))
+      expect(gateway.pageCalls).toHaveLength(4)
+    } finally {
+      await engine.stop()
+    }
+
+    document.dispatchEvent(new Event('visibilitychange'))
+    window.dispatchEvent(new Event('focus'))
+    window.dispatchEvent(new Event('online'))
+    await vi.advanceTimersByTimeAsync(60_000)
+    await flushIndexedDb()
+    expect(gateway.pageCalls).toHaveLength(4)
+  })
+
+  it('lets the scheduled retry run when a periodic check arrives during backoff', async () => {
+    const store = await openStore({ lock: immediateLock })
+    const gateway = new FakeEventGateway(store.ownerUserId)
+    const engine = new SyncEngine({ store, gateway, autoReconcile: false, random: () => 0 })
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
+    try {
+      engine.start()
+      await vi.advanceTimersByTimeAsync(59_500)
+      await flushIndexedDb()
+      expect(gateway.pageCalls).toHaveLength(1)
+      gateway.beforeFetchPage = async () => { throw new Error('network timeout') }
+      await expect(engine.syncNow()).rejects.toThrow('network timeout')
+      gateway.beforeFetchPage = null
+
+      await vi.advanceTimersByTimeAsync(500)
+      window.dispatchEvent(new Event('focus'))
+      await flushIndexedDb()
+      expect(gateway.pageCalls).toHaveLength(2)
+      expect(engine.snapshot().nextRetryAt).not.toBeNull()
+
+      await vi.advanceTimersByTimeAsync(500)
+      await flushIndexedDb()
+      expect(gateway.pageCalls).toHaveLength(3)
+      expect(engine.snapshot()).toMatchObject({ status: 'synced', nextRetryAt: null })
+    } finally {
+      await engine.stop()
+    }
+  })
+
   it('single-flights focus, online, sixty-second and manual triggers', async () => {
     const store = await openStore({ lock: immediateLock })
     vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
