@@ -7,7 +7,8 @@ import { AppProviders } from '@/app/providers'
 import { PwaContext } from '@/app/pwa-context.ts'
 import { LocalEventStore } from '@/data/local/event-store.ts'
 import type { OutboxRecord } from '@/data/local/schema.ts'
-import { openStore } from './local/helpers.ts'
+import { ids } from './domain/fixtures.ts'
+import { hashedCheckpoint, openStore } from './local/helpers.ts'
 
 function renderApp(route = '/', app = <App />) {
   window.history.replaceState(null, '', `#${route}`)
@@ -29,9 +30,12 @@ describe('应用壳', () => {
     expect(screen.queryByRole('button', { name: '使用 GitHub 登录' })).not.toBeInTheDocument()
   })
 
-  it('有待同步事件时也允许确认应用更新', async () => {
+  it('有进行中的练习和待同步事件时也允许强制更新', async () => {
     const updateServiceWorker = vi.fn(async () => {})
     const store = await openStore({ localOnly: true })
+    const now = new Date().toISOString()
+    await store.appendEvents([await hashedCheckpoint('10000000-0000-4000-8000-000000000020', now)])
+    expect((await store.getProjection())?.sessions[ids.session]?.status).toBe('active')
     vi.spyOn(store, 'getProjection')
     const pending: OutboxRecord = {
       owner_user_id: store.ownerUserId,
@@ -53,8 +57,8 @@ describe('应用壳', () => {
     })
     await vi.waitFor(() => expect(store.getProjection).toHaveBeenCalled())
 
-    await userEvent.click(screen.getByRole('button', { name: '确认更新' }))
-    await vi.waitFor(() => expect(updateServiceWorker).toHaveBeenCalledWith(false), { timeout: 2000 })
+    await userEvent.click(screen.getByRole('button', { name: '强制更新' }))
+    expect(updateServiceWorker).toHaveBeenCalledExactlyOnceWith(false)
   })
 
   it('全站显示 CPA PASS 开发页脚', () => {
