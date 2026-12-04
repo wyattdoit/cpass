@@ -32,6 +32,7 @@ export default defineConfig({
         ],
       },
       workbox: {
+        globPatterns: ['**/*.{js,css,html,woff2}'],
         navigateFallback: 'index.html',
         runtimeCaching: [
           {
@@ -40,15 +41,6 @@ export default defineConfig({
             options: {
               cacheName: 'cpa-question-runtime-v1',
               expiration: { maxEntries: 30 },
-              cacheableResponse: { statuses: [200] },
-            },
-          },
-          {
-            urlPattern: /\/content\/manifest\.json$/,
-            handler: 'NetworkFirst',
-            options: {
-              cacheName: 'cpa-question-manifest-v1',
-              networkTimeoutSeconds: 3,
               cacheableResponse: { statuses: [200] },
             },
           },

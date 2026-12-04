@@ -15,6 +15,9 @@ import { useLearning } from '@/features/learning/learning-context.ts'
 import { correctAnswerText, isAnswered, recordsForSession, sessionDefinitions, toggleMultipleChoice } from '@/features/learning/question-utils.ts'
 import { useSessionTimer } from '@/hooks/use-session-timer.ts'
 
+import { DraftAiFeedback } from './draft-ai-feedback.tsx'
+import type { DraftAiGrade } from './draft-ai-feedback.tsx'
+import { CountdownDisplay, PracticeCountdown } from './practice-countdown.tsx'
 import { QuestionCard } from './question-card.tsx'
 import { SessionResults } from './session-results.tsx'
 
@@ -27,13 +30,6 @@ const saveLabels = {
   saved: '进度已保存',
   unanswered: '请先作答，再提交本题',
   failed: '',
-}
-
-function countdown(milliseconds: number): string {
-  const seconds = Math.ceil(milliseconds / 1000)
-  const hours = Math.floor(seconds / 3600)
-  const minutes = Math.floor((seconds % 3600) / 60)
-  return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`
 }
 
 function gradeChoice(question: Exclude<Question, { type: 'subjective' }>, answer: AttemptAnswer): boolean {
@@ -52,7 +48,11 @@ function SessionShortcuts({ onKeyDown }: { onKeyDown(event: KeyboardEvent): void
 
 export function SessionPage() {
   const { sessionId = '' } = useParams()
-  const { projection, events, sessions, loadRelease, refreshData, toggleFavorite, dataLoading, error: learningError } = useLearning()
+  return <ActiveSession key={sessionId} sessionId={sessionId} />
+}
+
+function ActiveSession({ sessionId }: { sessionId: string }) {
+  const { projection, events, sessions, loadRelease, refreshData, toggleFavorite, requestAiGrade, dataLoading, error: learningError } = useLearning()
   const session = projection?.sessions[sessionId]
   const checkpoint = session?.checkpoint ?? null
   const finalPayload = session?.final ?? null
@@ -60,6 +60,7 @@ export function SessionPage() {
   const [ready, setReady] = useState(false)
   const [position, setPosition] = useState(0)
   const [drafts, setDrafts] = useState<Record<string, Draft>>({})
+  const [draftGrades, setDraftGrades] = useState<Record<string, DraftAiGrade>>({})
   const [pendingChoices, setPendingChoices] = useState<Record<string, string | null>>({})
   const [initialDurations, setInitialDurations] = useState<readonly number[]>([])
   const [deadline, setDeadline] = useState<string | null>(null)
@@ -219,7 +220,7 @@ export function SessionPage() {
   const openError = error ?? (!session && !dataLoading && learningError ? '暂时无法读取学习记录，请稍后重试。' : null)
   if (openError) return <Empty title="无法打开会话" description={openError} action={<Button asChild><Link to="/bank">返回题库</Link></Button>} />
   if (!dataLoading && !session) return <Empty title="会话不存在" description="当前学习空间没有这场练习的记录。" action={<Button asChild><Link to="/bank">返回题库</Link></Button>} />
-  if (finalPayload && bank) return <SessionResults bank={bank} final={finalPayload} events={events} projection={projection} />
+  if (finalPayload && bank) return <SessionResults bank={bank} final={finalPayload} events={events} projection={projection} draftGrades={draftGrades} />
   if (!bank || !ready || records.length === 0) return <Loading label="正在恢复题目与作答进度" />
 
   const index = Math.min(position, records.length - 1)
@@ -231,6 +232,8 @@ export function SessionPage() {
   const immediateFeedback = !isExam && question.type === 'single_choice'
   const pendingChoice = pendingChoices[question.id]
   const answer = pendingChoice ? { selected_option: pendingChoice } : drafts[question.id] ?? null
+  const draftText = answer && 'text' in answer ? answer.text.trim() : ''
+  const draftGrade = draftGrades[question.id]
   const exam = checkpoint?.exam_id ? bank.exams.find((item) => item.exam_id === checkpoint.exam_id) : null
   const canReturn = checkpoint?.mode === 'practice' || exam?.allow_return !== false
   const answeredCount = records.filter((item) => isAnswered(drafts[item.question.id])).length
@@ -250,6 +253,18 @@ export function SessionPage() {
     if (immediateFeedback && question.type === 'single_choice' && next) {
       setPendingChoices((previous) => ({ ...previous, [question.id]: null }))
       setFeedback((previous) => ({ ...previous, [question.id]: gradeChoice(question, next) }))
+    }
+  }
+
+  const gradeDraft = async () => {
+    if (isExam || !requestAiGrade || question.type !== 'subjective' || !draftText || finishing || draftGrade?.status === 'grading') return
+    setDraftGrades((previous) => ({ ...previous, [question.id]: { status: 'grading', answer: draftText } }))
+    try {
+      const results = await requestAiGrade(question, draftText)
+      setDraftGrades((previous) => ({ ...previous, [question.id]: { status: 'ready', answer: draftText, results } }))
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : '暂时无法完成 AI 批改。'
+      setDraftGrades((previous) => ({ ...previous, [question.id]: { status: 'error', answer: draftText, message } }))
     }
   }
 
@@ -322,7 +337,9 @@ export function SessionPage() {
           <h1 ref={headingRef} tabIndex={-1} className="session-heading text-xl font-bold text-violet-950">{isExam ? '模拟考试' : '练习'} · 第 {index + 1} / {records.length} 题</h1>
           <p role="status" className="text-sm text-slate-600">{pendingChoice ? '已暂选，提交后保存' : saveLabels[saveState]}</p>
         </div>
-        {isExam && <p role="timer" className="rounded-xl bg-violet-100 px-4 py-2 font-mono text-xl font-bold text-violet-950">剩余 {countdown(timer.remainingMs)}</p>}
+        {isExam ? <CountdownDisplay label="整卷剩余" milliseconds={timer.remainingMs} /> : (
+          <PracticeCountdown key={question.id} sessionId={sessionId} question={question} running={running && result === undefined} initialElapsedMs={initialDurations[index] ?? 0} />
+        )}
         <div className="flex flex-wrap gap-1 sm:gap-2">
           <Button variant="secondary" className="px-3" aria-keyshortcuts="ArrowLeft" disabled={finishing || !canGoBack} onClick={() => goToQuestion(index - 1)}>上一题</Button>
           <Button variant="secondary" className="px-3" aria-keyshortcuts="ArrowRight" disabled={finishing || !canGoForward} onClick={() => goToQuestion(index + 1)}>下一题</Button>
@@ -393,6 +410,9 @@ export function SessionPage() {
           favorite={projection?.favorites[question.id] ?? false}
           onToggleFavorite={() => { void toggleFavorite(record) }}
           shortcuts
+          answerActions={!isExam && question.type === 'subjective' && (requestAiGrade || draftGrade) && (
+            <DraftAiFeedback question={question} answer={draftText} grade={draftGrade} available={Boolean(requestAiGrade)} disabled={finishing} onGrade={() => void gradeDraft()} />
+          )}
         />
         {result !== undefined && (
           <details open className="glass-panel min-w-0 rounded-2xl p-2 sm:p-4">

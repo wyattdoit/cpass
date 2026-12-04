@@ -1,6 +1,8 @@
+import 'fake-indexeddb/auto'
+
 import { QuestionDownloads, QUESTION_CACHE } from '@/data/questions/downloads.ts'
-import { QuestionRepository, verifyBankRelease } from '@/data/questions/repository.ts'
-import { parseBank, parseManifest } from '@/data/questions/release.ts'
+import { QuestionRepository, releaseBankUrl, verifyBankRelease } from '@/data/questions/repository.ts'
+import { archivedManifestUrl, parseBank, parseManifest } from '@/data/questions/release.ts'
 import { contentBank, contentManifest } from '../learning/content-fixtures.ts'
 
 const manifest = parseManifest(contentManifest)
@@ -55,7 +57,8 @@ function cacheStorage() {
       }
       return cache
     },
-    async match(input: RequestInfo | URL): Promise<Response | undefined> {
+    async match(input: RequestInfo | URL, options?: MultiCacheQueryOptions): Promise<Response | undefined> {
+      if (options?.cacheName) return stores.get(options.cacheName)?.match(input)
       for (const cache of stores.values()) {
         const match = await cache.match(input)
         if (match) return match
@@ -97,20 +100,36 @@ describe('题库运行时仓库', () => {
     await expect(repository.loadRelease(manifest.release)).rejects.toThrow('哈希校验失败')
   })
 
-  it('显式下载后可断网读取，清理时保留活跃 release', async () => {
+  it('清理后断网读取显式下载的题库优先于普通浏览缓存', async () => {
     const storage = cacheStorage()
     Object.defineProperty(globalThis, 'caches', { value: storage, configurable: true })
+    await (await storage.open('cpa-question-manifest-v1')).put(
+      new URL('./content/manifest.json', location.href).href,
+      json({ ...manifest, release: 'f'.repeat(64) }),
+    )
     const repository = new QuestionRepository({ fetcher: successfulFetch() })
     const downloads = new QuestionDownloads(repository)
+
+    const archive = await storage.open(QUESTION_CACHE)
+    const activeRelease = 'a'.repeat(64)
+    const unusedRelease = 'b'.repeat(64)
+    for (const release of [activeRelease, unusedRelease]) {
+      await archive.put(new URL(archivedManifestUrl(release), location.href).href, json({ ...manifest, release }))
+      await archive.put(new URL(releaseBankUrl(release), location.href).href, json({ ...bank, release }))
+    }
+
     await downloads.download(manifest)
-
     expect(await downloads.isDownloaded(manifest.release)).toBe(true)
+    expect(await downloads.clearUnused([activeRelease])).toBe(2)
+    expect(await downloads.isDownloaded(activeRelease)).toBe(true)
+    expect(await downloads.isDownloaded(unusedRelease)).toBe(false)
     const offline = new QuestionRepository({ fetcher: vi.fn(async () => { throw new Error('offline') }) as typeof globalThis.fetch })
-    await expect(offline.loadRelease(manifest.release)).resolves.toMatchObject({ release: manifest.release })
-    await expect(offline.getManifest(true)).resolves.toMatchObject({ release: manifest.release })
+    await expect(offline.loadCurrent()).resolves.toMatchObject({ manifest: { release: manifest.release }, bank: { release: manifest.release } })
+    await expect(offline.loadHistorical(manifest.release)).resolves.toMatchObject({ bank: { release: manifest.release } })
 
-    expect(await downloads.clearUnused([manifest.release])).toBe(1)
-    expect(await downloads.isDownloaded(manifest.release)).toBe(true)
-    expect(storage.stores.get(QUESTION_CACHE)?.records.size).toBe(2)
+    // Simulate a download made before cache cleanup preserved the current manifest.
+    await archive.delete(new URL('./content/manifest.json', location.href).href)
+    expect(await downloads.clearUnused([activeRelease])).toBe(0)
+    await expect(offline.getManifest(true)).resolves.toMatchObject({ release: manifest.release })
   })
 })

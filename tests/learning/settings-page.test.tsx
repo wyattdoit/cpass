@@ -11,7 +11,7 @@ import { LearningContext } from '@/features/learning/learning-context.ts'
 import { SettingsPage } from '@/features/settings/settings-page.tsx'
 import { createLearningValue } from './page-test-utils.ts'
 
-function renderSettings(sync: AuthContextValue['sync'] = null, initialEntry = '/settings') {
+function renderSettings(sync: AuthContextValue['sync'] = null, initialEntry = '/settings', authOverrides: Partial<AuthContextValue> = {}) {
   const store = {
     identity: vi.fn(async () => ({ device_id: 'device-test' })),
     listOutbox: vi.fn(async () => []),
@@ -23,7 +23,7 @@ function renderSettings(sync: AuthContextValue['sync'] = null, initialEntry = '/
   const selectAvatar = vi.fn()
   const auth: AuthContextValue = {
     status: 'authenticated', userId: 'user-test', offline: false, error: null,
-    store, sync, login: vi.fn(), logout, retry: vi.fn(), avatar: 'miso', selectAvatar, saveDisplayName,
+    store, sync, login: vi.fn(), logout, retry: vi.fn(), avatar: 'miso', selectAvatar, saveDisplayName, ...authOverrides,
   }
   render(
     <MemoryRouter initialEntries={[initialEntry]}>
@@ -35,7 +35,33 @@ function renderSettings(sync: AuthContextValue['sync'] = null, initialEntry = '/
   return { logout, selectAvatar, saveDisplayName }
 }
 
-describe('设置页面', () => {
+describe('个人中心', () => {
+  it('展示当前账号的今日和累计 AI 用量，并在重新打开账号分类时更新', async () => {
+    const user = userEvent.setup()
+    const getAiGradingUsage = vi.fn(async () => ({ todayUsed: 4, totalUsed: 12 }))
+    renderSettings(null, '/settings?section=data', { getAiGradingUsage })
+
+    expect(screen.getByRole('heading', { name: '个人中心', level: 1 })).toBeVisible()
+    expect(getAiGradingUsage).not.toHaveBeenCalled()
+    const menu = within(screen.getByRole('navigation', { name: '个人中心分类' }))
+    await user.click(menu.getByRole('link', { name: '账号与同步' }))
+    expect(await screen.findByText('4 次')).toBeVisible()
+    expect(screen.getByText('12 次')).toBeVisible()
+
+    await user.click(menu.getByRole('link', { name: '学习数据' }))
+    getAiGradingUsage.mockResolvedValue({ todayUsed: 5, totalUsed: 13 })
+    await user.click(menu.getByRole('link', { name: '账号与同步' }))
+    expect(await screen.findByText('5 次')).toBeVisible()
+    expect(screen.getByText('13 次')).toBeVisible()
+  })
+
+  it('离线时提示联网查看 AI 用量', () => {
+    const getAiGradingUsage = vi.fn()
+    renderSettings(null, '/settings', { offline: true, getAiGradingUsage })
+    expect(screen.getByText('联网后可查看 AI 使用次数。')).toBeVisible()
+    expect(getAiGradingUsage).not.toHaveBeenCalled()
+  })
+
   it('可保存用户名，换头像时无需保存账号资料', async () => {
     const user = userEvent.setup()
     const { selectAvatar, saveDisplayName } = renderSettings()
@@ -57,10 +83,10 @@ describe('设置页面', () => {
     expect(await screen.findByText('用户名已保存')).toBeVisible()
   })
 
-  it('按分类显示设置，并在切换后保留已选的备份文件', async () => {
+  it('按分类显示个人中心，并在切换后保留已选的备份文件', async () => {
     const user = userEvent.setup()
     renderSettings()
-    const menu = within(screen.getByRole('navigation', { name: '设置分类' }))
+    const menu = within(screen.getByRole('navigation', { name: '个人中心分类' }))
     expect(menu.getByRole('link', { name: '账号与同步' })).toHaveAttribute('aria-current', 'page')
     expect(screen.getByRole('button', { name: '立即同步' })).toBeVisible()
     expect(screen.queryByRole('button', { name: '下载当前题库' })).toBeNull()
@@ -79,9 +105,9 @@ describe('设置页面', () => {
     expect(screen.getByLabelText<HTMLInputElement>('选择备份文件').files?.item(0)).toBe(file)
   })
 
-  it('可从链接直接打开离线题库设置', () => {
+  it('可从链接直接打开离线题库分类', () => {
     renderSettings(null, '/settings?section=offline')
-    const menu = within(screen.getByRole('navigation', { name: '设置分类' }))
+    const menu = within(screen.getByRole('navigation', { name: '个人中心分类' }))
     expect(menu.getByRole('link', { name: '离线题库' })).toHaveAttribute('aria-current', 'page')
     expect(screen.getByRole('heading', { name: '题库离线下载' })).toBeVisible()
     expect(screen.queryByRole('button', { name: '立即同步' })).toBeNull()

@@ -4,7 +4,7 @@ import type { ReactNode } from 'react'
 import { useAppConfig } from '@/app/config.ts'
 import { SupabaseEventApi } from '@/data/supabase/event-api.ts'
 import type { EventGateway } from '@/data/supabase/event-api.ts'
-import type { RequestAiGrade } from '@/data/supabase/subjective-grading-api.ts'
+import type { AiGradingUsage, RequestAiGrade } from '@/data/supabase/subjective-grading-api.ts'
 import { SyncEngine } from '@/data/sync/sync-engine.ts'
 import type { SyncEngineOptions } from '@/data/sync/sync-engine.ts'
 
@@ -28,10 +28,17 @@ export interface AuthProviderProps {
   createSyncEngine?: (options: SyncEngineOptions) => SyncEngine
 }
 
+type CloudServices = {
+  gateway: AuthGateway
+  events: EventGateway
+  requestAiGrade: RequestAiGrade
+  getAiGradingUsage: () => Promise<AiGradingUsage>
+}
+
 export function AuthProvider({ children, gateway: suppliedGateway, eventGateway: suppliedEventGateway, createSyncEngine }: AuthProviderProps) {
   const { supabaseUrl, supabasePublishableKey } = useAppConfig()
   const configured = Boolean(supabaseUrl && supabasePublishableKey)
-  const [cloud, setCloud] = useState<{ gateway: AuthGateway; events: EventGateway; requestAiGrade: RequestAiGrade } | null>(null)
+  const [cloud, setCloud] = useState<CloudServices | null>(null)
   const [cloudError, setCloudError] = useState<string | null>(null)
   const [loadAttempt, setLoadAttempt] = useState(0)
   const gateway = suppliedGateway ?? cloud?.gateway
@@ -54,6 +61,10 @@ export function AuthProvider({ children, gateway: suppliedGateway, eventGateway:
         requestAiGrade: async (question, answer) => {
           const { requestSubjectiveGrade } = await import('@/data/supabase/subjective-grading-api.ts')
           return requestSubjectiveGrade(client, question, answer)
+        },
+        getAiGradingUsage: async () => {
+          const { getSubjectiveGradingUsage } = await import('@/data/supabase/subjective-grading-api.ts')
+          return getSubjectiveGradingUsage(client)
         },
       })
     }).catch((cause: unknown) => {
@@ -122,11 +133,13 @@ export function AuthProvider({ children, gateway: suppliedGateway, eventGateway:
     }
   }, [controller, store, sync])
 
+  const onlineCloud = state.status === 'authenticated' && !state.offline ? cloud : null
   const value: AuthContextValue = {
     ...state,
     store,
     sync,
-    requestAiGrade: state.status === 'authenticated' && !state.offline ? cloud?.requestAiGrade : undefined,
+    requestAiGrade: onlineCloud?.requestAiGrade,
+    getAiGradingUsage: onlineCloud?.getAiGradingUsage,
     avatar: avatarSelection?.userId === userId ? avatarSelection.avatar : savedAvatar,
     selectAvatar: (avatar) => {
       if (!userId) return

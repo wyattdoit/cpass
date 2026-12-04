@@ -12,7 +12,8 @@ import type { Projection } from '@/domain/projection.ts'
 import { useLearning } from '@/features/learning/learning-context.ts'
 import { answerText, correctAnswerText, formatPercent, QUESTION_TYPE_LABELS, recordsForSession } from '@/features/learning/question-utils.ts'
 
-import { QuestionCard } from './question-card.tsx'
+import type { DraftAiGrade } from './draft-ai-feedback.tsx'
+import { QuestionCard, SubjectiveMarkdown } from './question-card.tsx'
 import { SelfGradeForm } from './self-grade-form.tsx'
 
 interface SessionResultsProps {
@@ -20,6 +21,7 @@ interface SessionResultsProps {
   final: SessionFinalizedEvent['payload']
   events: readonly StudyEvent[]
   projection: Projection | null
+  draftGrades: Readonly<Record<string, DraftAiGrade>>
 }
 
 const statusLabels = {
@@ -52,18 +54,21 @@ function resultRows(bank: Bank, final: SessionResultsProps['final'], events: Ses
   })
 }
 
-function ResultQuestion({ row, index, bank, favorite, initiallyOpen, onToggleFavorite }: {
+function ResultQuestion({ row, index, bank, favorite, initiallyOpen, draftGrade, onToggleFavorite }: {
   row: ReturnType<typeof resultRows>[number]
   index: number
   bank: Bank
   favorite: boolean
   initiallyOpen: boolean
+  draftGrade: DraftAiGrade | undefined
   onToggleFavorite(): void
 }) {
   const [opened, setOpened] = useState(initiallyOpen)
   const { record, answer, attempt, grade, score, status } = row
   const { question } = record
   const label = statusLabels[status]
+  const subjective = question.type === 'subjective'
+  const matchingDraftGrade = answer && 'text' in answer && answer.text.trim() === draftGrade?.answer ? draftGrade : undefined
 
   return (
     <li className="glass-well min-w-0 rounded-xl">
@@ -87,18 +92,29 @@ function ResultQuestion({ row, index, bank, favorite, initiallyOpen, onToggleFav
               favorite={favorite}
               onToggleFavorite={onToggleFavorite}
               terms={bank.subjects.find(({ id }) => id === question.subject_id)?.terms.filter(({ id }) => question.term_ids.includes(id)) ?? []}
+              showSubjectiveEditor={false}
             />
-            <Card title="答案与解析">
-              <p className="font-semibold">你的答案</p>
-              <p className="mt-1 whitespace-pre-wrap break-words text-slate-700">{answerText(answer, question)}</p>
-              <p className="mt-4 font-semibold">参考答案</p>
-              <MarkdownContent className="mt-1">{correctAnswerText(question)}</MarkdownContent>
-              {question.type !== 'subjective' && <MarkdownContent className="mt-4">{question.analysis}</MarkdownContent>}
-              {question.source.answer_page && <p className="mt-2 text-sm text-slate-600">来源 PDF 第 {question.source.answer_page} 页</p>}
-              {grade && <p className="mt-4 font-semibold text-violet-900">自评得分：{grade.payload.self_score} / {grade.payload.max_score}</p>}
+            <Card title="答案与解析" className={subjective ? 'glass-panel-reading' : undefined}>
+              <div className="grid gap-4">
+                <div className={subjective ? 'glass-well grid gap-2 rounded-xl p-4' : undefined}>
+                  <h4 className="font-semibold text-violet-950">你的答案</h4>
+                  <p className="leading-7 whitespace-pre-wrap wrap-anywhere text-slate-700">{answerText(answer, question)}</p>
+                </div>
+                <div className="grid gap-2">
+                  <h4 className="font-semibold text-violet-950">参考答案</h4>
+                  {subjective ? <SubjectiveMarkdown>{question.reference_answer}</SubjectiveMarkdown> : (
+                    <>
+                      <MarkdownContent>{correctAnswerText(question)}</MarkdownContent>
+                      <MarkdownContent>{question.analysis}</MarkdownContent>
+                    </>
+                  )}
+                  {question.source.answer_page && <p className="text-sm text-slate-600">来源 PDF 第 {question.source.answer_page} 页</p>}
+                </div>
+                {grade && <p className="font-semibold text-violet-900">自评得分：{grade.payload.self_score} / {grade.payload.max_score}</p>}
+              </div>
             </Card>
-            {question.type === 'subjective' && answer && (attempt
-              ? <SelfGradeForm attempt={attempt} question={question} existing={grade} />
+            {subjective && answer && (attempt
+              ? <SelfGradeForm attempt={attempt} question={question} existing={grade} draftGrade={matchingDraftGrade} />
               : <p className="px-2 pb-2 text-sm text-slate-700">作答记录同步后可自评。</p>)}
           </div>
         )}
@@ -107,7 +123,7 @@ function ResultQuestion({ row, index, bank, favorite, initiallyOpen, onToggleFav
   )
 }
 
-export function SessionResults({ bank, final, events, projection }: SessionResultsProps) {
+export function SessionResults({ bank, final, events, projection, draftGrades }: SessionResultsProps) {
   const { toggleFavorite } = useLearning()
   const headingRef = useRef<HTMLHeadingElement>(null)
   useEffect(() => { headingRef.current?.focus() }, [])
@@ -168,6 +184,7 @@ export function SessionResults({ bank, final, events, projection }: SessionResul
               bank={bank}
               favorite={projection?.favorites[row.record.question.id] ?? false}
               initiallyOpen={rows.length === 1}
+              draftGrade={draftGrades[row.record.question.id]}
               onToggleFavorite={() => { void toggleFavorite(row.record) }}
             />
           ))}

@@ -1,17 +1,17 @@
 import type { Bank, Manifest } from '@/domain/content.ts'
+import { preferredLockAdapter } from '@/data/local/lock.ts'
 
-import { manifestUrl } from './release.ts'
+import { absoluteUrl, cachedResponse, QUESTION_CACHE } from './cache.ts'
+import { archivedManifestUrl, manifestUrl } from './release.ts'
 import { QuestionRepository, releaseBankUrl } from './repository.ts'
 
-export const QUESTION_CACHE = 'cpa-question-releases-v1'
+export { QUESTION_CACHE } from './cache.ts'
+
+const downloadLock = preferredLockAdapter()
 
 export interface DownloadProgress {
   phase: 'validating' | 'saving' | 'complete'
   release: string
-}
-
-function absoluteUrl(value: string): string {
-  return new URL(value, globalThis.location?.href ?? 'http://localhost/').href
 }
 
 function jsonResponse(value: Manifest | Bank): Response {
@@ -25,42 +25,51 @@ export class QuestionDownloads {
   constructor(readonly repository: QuestionRepository = new QuestionRepository()) {}
 
   async download(manifest: Manifest, onProgress?: (progress: DownloadProgress) => void): Promise<void> {
+    if (!globalThis.caches) throw new Error('当前浏览器无法保存离线题库')
     onProgress?.({ phase: 'validating', release: manifest.release })
     const bank = await this.repository.loadBank(manifest)
     onProgress?.({ phase: 'saving', release: manifest.release })
-    const cache = await globalThis.caches.open(QUESTION_CACHE)
     const bankRequest = absoluteUrl(releaseBankUrl(manifest.release, manifest.files.bank, this.repository.baseUrl))
     const manifestRequest = absoluteUrl(manifestUrl(this.repository.baseUrl))
-    const archivedManifestRequest = absoluteUrl(`${this.repository.baseUrl}/releases/${manifest.release}/manifest.json`)
-    await cache.put(bankRequest, jsonResponse(bank))
-    await cache.put(manifestRequest, jsonResponse(manifest))
-    await cache.put(archivedManifestRequest, jsonResponse(manifest))
+    const archivedManifestRequest = absoluteUrl(archivedManifestUrl(manifest.release, this.repository.baseUrl))
+    await downloadLock.request(QUESTION_CACHE, async () => {
+      const cache = await globalThis.caches.open(QUESTION_CACHE)
+      await cache.put(bankRequest, jsonResponse(bank))
+      await cache.put(archivedManifestRequest, jsonResponse(manifest))
+      await cache.put(manifestRequest, jsonResponse(manifest))
+    })
     onProgress?.({ phase: 'complete', release: manifest.release })
   }
 
-  async isDownloaded(release: string): Promise<boolean> {
-    if (typeof globalThis.caches === 'undefined') return false
-    const cache = await globalThis.caches.open(QUESTION_CACHE)
-    const url = absoluteUrl(releaseBankUrl(release, 'bank.json', this.repository.baseUrl))
-    return Boolean(await cache.match(url))
+  async isDownloaded(release: string, fileName = 'bank.json'): Promise<boolean> {
+    const baseUrl = this.repository.baseUrl
+    const [bank, manifest] = await Promise.all([
+      cachedResponse(releaseBankUrl(release, fileName, baseUrl), QUESTION_CACHE),
+      cachedResponse(archivedManifestUrl(release, baseUrl), QUESTION_CACHE),
+    ])
+    return Boolean(bank && manifest)
   }
 
   async clearUnused(usedReleases: readonly string[]): Promise<number> {
     if (typeof globalThis.caches === 'undefined') return 0
-    const used = new Set(usedReleases)
-    const cache = await globalThis.caches.open(QUESTION_CACHE)
-    const requests = await cache.keys()
-    let removed = 0
-    for (const request of requests) {
-      const release = request.url.match(/\/releases\/([a-f0-9]{64})\//)?.[1]
-      if (release && used.has(release)) continue
-      if (await cache.delete(request)) removed += 1
-    }
-    return removed
+    return downloadLock.request(QUESTION_CACHE, async () => {
+      const releasesUrl = absoluteUrl(`${this.repository.baseUrl}/releases/`)
+      const used = new Set(usedReleases)
+      const cache = await globalThis.caches.open(QUESTION_CACHE)
+      const current = await this.repository.getDownloadedManifest()
+      if (current) used.add(current.release)
+      let removed = 0
+      for (const request of await cache.keys()) {
+        if (!request.url.startsWith(releasesUrl)) continue
+        const release = request.url.slice(releasesUrl.length).split('/', 1)[0]
+        if (release && !used.has(release) && await cache.delete(request)) removed += 1
+      }
+      return removed
+    })
   }
 
   async clear(): Promise<boolean> {
     if (typeof globalThis.caches === 'undefined') return false
-    return globalThis.caches.delete(QUESTION_CACHE)
+    return downloadLock.request(QUESTION_CACHE, () => globalThis.caches.delete(QUESTION_CACHE))
   }
 }

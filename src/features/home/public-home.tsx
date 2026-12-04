@@ -4,7 +4,6 @@ import { Link } from 'react-router-dom'
 import { Button } from '@/components/ui/Button.tsx'
 import type { Manifest, SubjectId } from '@/domain/content.ts'
 import { useAuth } from '@/features/auth/auth-context.ts'
-import { cpaRegistration } from '@/features/notices/cpa-registration.ts'
 import { GuestResumeLink } from './guest-resume-link.tsx'
 import { SUBJECT_LABELS } from '@/features/learning/question-utils.ts'
 
@@ -30,7 +29,6 @@ export function PublicHome() {
   const [manifest, setManifest] = useState<HomeSummary>()
   const [summaryState, setSummaryState] = useState<'loading' | 'failed'>('loading')
   const [retryCount, setRetryCount] = useState(0)
-  const { year, registration } = cpaRegistration
 
   useEffect(() => {
     let active = true
@@ -111,20 +109,6 @@ export function PublicHome() {
             })}
           </ul>
         </section>
-      </section>
-
-      <section aria-labelledby="current-notice-title">
-        <Link to="/notices" className="home-notice group grid gap-4 rounded-2xl p-4 transition-colors sm:grid-cols-[1fr_auto] sm:items-center sm:px-6 sm:py-5">
-          <div>
-            <h2 id="current-notice-title" className="font-bold text-violet-950">{year} 年 CPA 考试报名</h2>
-            <p className="mt-1 text-sm leading-6 text-slate-700">
-              <time dateTime={registration.start}>{registration.startLabel}</time> — <time dateTime={registration.end}>{registration.endLabel}</time>
-            </p>
-          </div>
-          <span className="flex items-center gap-2 text-sm font-semibold text-violet-800">
-            查看报名与考试日程 <span aria-hidden="true" className="transition-transform group-hover:translate-x-1">→</span>
-          </span>
-        </Link>
       </section>
 
     </div>

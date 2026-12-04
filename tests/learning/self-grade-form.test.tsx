@@ -74,4 +74,24 @@ describe('主观题自评', () => {
     expect(firstScore).toHaveValue(1)
     expect(screen.getByRole('button', { name: /保存自评/ })).toBeEnabled()
   })
+
+  it('沿用草稿批改结果，只在用户确认时保存自评', async () => {
+    const user = userEvent.setup()
+    const requestAiGrade = vi.fn()
+    const submitSelfGrade = vi.fn()
+    const value = createLearningValue({ requestAiGrade, submitSelfGrade })
+    const results = question.rubric.map(({ id, score }) => ({ rubric_id: id, score, reason: '草稿已批改' }))
+    render(
+      <LearningContext.Provider value={value}>
+        <SelfGradeForm attempt={attempt} question={question} existing={null} draftGrade={{ status: 'ready', answer: '测试答案', results }} />
+      </LearningContext.Provider>,
+    )
+
+    expect(screen.queryByRole('button', { name: 'AI 批改' })).not.toBeInTheDocument()
+    expect(screen.getAllByRole('spinbutton').map((input) => (input as HTMLInputElement).valueAsNumber)).toEqual(results.map(({ score }) => score))
+    expect(submitSelfGrade).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('button', { name: /保存自评/ }))
+    expect(submitSelfGrade).toHaveBeenCalledExactlyOnceWith(attempt, results.map(({ rubric_id, score }) => ({ rubric_id, score })))
+    expect(requestAiGrade).not.toHaveBeenCalled()
+  })
 })

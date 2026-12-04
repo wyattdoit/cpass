@@ -15,6 +15,23 @@ const resultSchema = z.object({
 export type AiRubricResult = z.infer<typeof resultSchema>['rubric_results'][number]
 export type RequestAiGrade = (question: SubjectiveQuestion, answer: string) => Promise<AiRubricResult[]>
 
+const usageSchema = z.object({
+  today_used: z.number().int().nonnegative(),
+  total_used: z.number().int().nonnegative(),
+})
+
+export interface AiGradingUsage {
+  todayUsed: number
+  totalUsed: number
+}
+
+export async function getSubjectiveGradingUsage(client: SupabaseClient): Promise<AiGradingUsage> {
+  const { data, error } = await client.rpc('get_subjective_grading_usage')
+  const result = usageSchema.safeParse(data)
+  if (error || !result.success) throw new Error('暂时无法读取 AI 使用次数。')
+  return { todayUsed: result.data.today_used, totalUsed: result.data.total_used }
+}
+
 export async function requestSubjectiveGrade(client: SupabaseClient, question: SubjectiveQuestion, answer: string): Promise<AiRubricResult[]> {
   if (!navigator.onLine) throw new Error('请联网后使用 AI 批改。')
 

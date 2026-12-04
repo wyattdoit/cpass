@@ -161,16 +161,6 @@ select:disabled {
   box-shadow: var(--glass-shadow), inset 0 1px 0 rgb(255 255 255 / 0.88);
 }
 
-.home-notice {
-  border: 1px solid #ddd0f7;
-  background: #f6f0ff;
-}
-
-.home-notice:hover,
-.home-notice:focus-visible {
-  background: #efe4ff;
-}
-
 .site-footer {
   border-top: 1px solid #553885;
   background: #251542;

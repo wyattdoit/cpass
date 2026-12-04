@@ -17,6 +17,13 @@ begin
      or has_table_privilege('service_role', 'public.subjective_grading_quota', 'SELECT,INSERT,UPDATE,DELETE') then
     raise exception 'TEST FAILED: API roles may not access the quota state directly';
   end if;
+
+  if has_function_privilege('anon', 'public.get_subjective_grading_usage()', 'EXECUTE')
+     or not has_function_privilege('authenticated', 'public.get_subjective_grading_usage()', 'EXECUTE')
+     or has_function_privilege('authenticated', 'public.record_subjective_grading_usage()', 'EXECUTE')
+     or has_table_privilege('authenticated', 'public.subjective_grading_usage', 'SELECT,INSERT,UPDATE,DELETE') then
+    raise exception 'TEST FAILED: authenticated accounts may read their usage through the RPC only';
+  end if;
 end $$;
 
 set local role service_role;
@@ -58,6 +65,24 @@ do $$
 begin
   if public.consume_subjective_grading_quota('00000000-0000-4000-8100-000000000001') is distinct from true then
     raise exception 'TEST FAILED: both quotas should reset on a new Shanghai day';
+  end if;
+end $$;
+
+reset role;
+set local role authenticated;
+do $$
+begin
+  perform set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8100-000000000001","role":"authenticated"}', true);
+  if public.get_subjective_grading_usage() is distinct from '{"today_used":1,"total_used":101}'::jsonb then
+    raise exception 'TEST FAILED: cumulative usage should persist and count only granted reservations';
+  end if;
+  perform set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8100-000000000002","role":"authenticated"}', true);
+  if public.get_subjective_grading_usage() is distinct from '{"today_used":0,"total_used":100}'::jsonb then
+    raise exception 'TEST FAILED: daily usage should reset independently of cumulative usage';
+  end if;
+  perform set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8100-000000000003","role":"authenticated"}', true);
+  if public.get_subjective_grading_usage() is distinct from '{"today_used":0,"total_used":0}'::jsonb then
+    raise exception 'TEST FAILED: another account’s usage should not be reported';
   end if;
 end $$;
 

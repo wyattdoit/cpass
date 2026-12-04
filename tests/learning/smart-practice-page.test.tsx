@@ -75,6 +75,12 @@ function renderPractice() {
 }
 
 describe('章节练习页面', () => {
+  beforeEach(() => {
+    vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() })))
+  })
+
+  afterEach(() => vi.unstubAllGlobals())
+
   it('默认抽取 20 题并提供集中刷题数量选项', () => {
     renderPractice()
 

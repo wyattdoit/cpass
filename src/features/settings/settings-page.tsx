@@ -5,12 +5,14 @@ import { Badge } from '@/components/ui/Badge.tsx'
 import { Button } from '@/components/ui/Button.tsx'
 import { Card } from '@/components/ui/Card.tsx'
 import { Dialog } from '@/components/ui/Dialog.tsx'
+import { AiUsageCard } from './ai-usage-card.tsx'
 import { ProfileSettings } from './profile-settings.tsx'
 import { SyncStatus } from '@/features/auth/auth-components.tsx'
 import { useAuth } from '@/features/auth/auth-context.ts'
 import { BackupService } from '@/data/local/backup.ts'
 import type { ImportPreflight } from '@/data/local/backup.ts'
 import { useLearning } from '@/features/learning/learning-context.ts'
+import { OfflineBankDownload } from '@/features/learning/offline-bank-download.tsx'
 
 type SettingsMessage = { kind: 'status' | 'success' | 'error'; text: string }
 type Confirmation = 'import' | 'clear' | 'logout' | null
@@ -44,11 +46,10 @@ export function SettingsPage() {
   const requestedSection = searchParams.get('section')
   const activeSection = settingsSections.find(({ id }) => id === requestedSection) ?? settingsSections[0]
   const auth = useAuth()
-  const { store, manifest, projection, downloads, refreshData, refreshContent } = useLearning()
+  const { store, refreshData } = useLearning()
   const backup = useMemo(() => store ? new BackupService(store) : null, [store])
   const [deviceId, setDeviceId] = useState<string | null>(null)
   const [localPending, setPending] = useState(0)
-  const [downloaded, setDownloaded] = useState(false)
   const [exportedIds, setExportedIds] = useState<ReadonlySet<string>>(() => new Set())
   const [file, setFile] = useState<File | null>(null)
   const [preflight, setPreflight] = useState<ImportPreflight | null>(null)
@@ -58,11 +59,10 @@ export function SettingsPage() {
 
   const refresh = useCallback(async () => {
     if (!store) return
-    const [identity, outbox, isDownloaded] = await Promise.all([store.identity(), store.listOutbox(), manifest ? downloads.isDownloaded(manifest.release) : false])
+    const [identity, outbox] = await Promise.all([store.identity(), store.listOutbox()])
     setDeviceId(identity.device_id)
     setPending(outbox.length)
-    setDownloaded(isDownloaded)
-  }, [downloads, manifest, store])
+  }, [store])
 
   useEffect(() => {
     let active = true
@@ -81,10 +81,6 @@ export function SettingsPage() {
   const getSnapshot = useCallback(() => auth.sync?.snapshot() ?? null, [auth.sync])
   const syncSnapshot = useSyncExternalStore(subscribe, getSnapshot)
   const pending = syncSnapshot?.pending ?? localPending
-  const usedReleases = Object.values(projection?.sessions ?? {}).flatMap((session) => {
-    const release = session.final?.bank_release ?? session.checkpoint?.bank_release
-    return release ? [release] : []
-  })
 
   const run = async (operation: () => Promise<void>) => {
     setBusy(true)
@@ -153,29 +149,12 @@ export function SettingsPage() {
     if (action === 'logout') void run(() => auth.logout())
   }
 
-  const downloadBank = () => run(async () => {
-    if (!manifest) return
-    await downloads.download(manifest, ({ phase }) => {
-      if (phase === 'complete') {
-        setMessage({ kind: 'success', text: '题库下载完成' })
-      } else {
-        setMessage({ kind: 'status', text: phase === 'saving' ? '正在保存题库缓存…' : '正在校验题库…' })
-      }
-    })
-    await refreshContent()
-  })
-
-  const clearUnusedCache = () => run(async () => {
-    const count = await downloads.clearUnused(usedReleases)
-    setMessage({ kind: 'success', text: `已清理 ${count} 个未使用缓存项，活跃与历史会话归档保持不变` })
-  })
-
   return (
     <div className="grid min-w-0 gap-4">
-      <h1 className="text-3xl font-bold text-violet-950">设置</h1>
+      <h1 className="text-3xl font-bold text-violet-950">个人中心</h1>
       {message && <p role={message.kind === 'error' ? 'alert' : 'status'} className={`glass-panel ${message.kind === 'error' ? 'glass-feedback-error' : 'glass-feedback-success'} rounded-xl p-4 ${message.kind === 'error' ? 'text-red-800' : message.kind === 'success' ? 'text-emerald-900' : 'text-slate-700'}`}>{message.text}</p>}
       <div className="grid gap-4 md:grid-cols-[11rem_minmax(0,1fr)] md:items-start">
-        <nav aria-label="设置分类" className="site-nav grid grid-cols-3 gap-1 rounded-2xl p-1 md:grid-cols-1">
+        <nav aria-label="个人中心分类" className="site-nav grid grid-cols-3 gap-1 rounded-2xl p-1 md:grid-cols-1">
           {settingsSections.map(({ id, label, search }) => (
             <Link
               key={id}
@@ -191,6 +170,7 @@ export function SettingsPage() {
           <h2 className="sr-only">{activeSection.label}</h2>
           <div hidden={activeSection.id !== 'account'} className="space-y-4">
             <ProfileSettings key={auth.userId} />
+            {activeSection.id === 'account' && <AiUsageCard />}
             <Card title="账号与设备">
               <div className="grid gap-2 break-all text-sm">
                 <p>用户 ID：{auth.userId}</p>
@@ -213,17 +193,7 @@ export function SettingsPage() {
             </Card>
           </div>
           <div hidden={activeSection.id !== 'offline'}>
-            <Card title="题库离线下载">
-              <p className="text-sm leading-6 break-all text-slate-600">当前版本：{manifest?.release ?? '加载中'}</p>
-              <div className="mt-2 flex flex-wrap gap-2">
-                {manifest?.subjects.map((subject) => <Badge key={subject.id} variant="info">{subject.name}</Badge>)}
-              </div>
-              <p role="status" className="mt-3 text-sm">{downloaded ? '当前完整题库已下载，可离线使用。' : '当前完整题库尚未下载。'}</p>
-              <div className="mt-4 flex flex-wrap gap-3">
-                <Button disabled={!manifest || busy} onClick={() => void downloadBank()}>下载当前题库</Button>
-                <Button variant="secondary" disabled={busy} onClick={() => void clearUnusedCache()}>清理未使用缓存</Button>
-              </div>
-            </Card>
+            <OfflineBankDownload />
           </div>
           <div hidden={activeSection.id !== 'data'} className="space-y-4">
             <Card title="备份与恢复">

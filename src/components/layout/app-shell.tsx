@@ -13,7 +13,6 @@ const publicNavigation = [
   ['/', '首页'],
   ['/bank', '题库'],
   ['/practice', '章节练习'],
-  ['/notices', '考试通知'],
 ] as const
 
 const learningNavigation = [
@@ -136,9 +135,9 @@ export function AppShell({ updatePrompt }: { updatePrompt?: ReactNode }) {
           </nav>
           <div className="col-start-2 row-start-1 min-w-0 justify-self-end lg:col-start-3">
             {signedIn ? (
-              <NavLink to="/settings" aria-label={displayName ? `${displayName}，账号设置` : '账号设置'} className={({ isActive }) => `${navItemStyle({ isActive })} site-account-button max-w-36 gap-2 px-2 sm:max-w-44 sm:px-3`}>
+              <NavLink to="/settings" aria-label={displayName ? `${displayName}，个人中心` : undefined} className={({ isActive }) => `${navItemStyle({ isActive })} site-account-button gap-2 px-2 sm:px-3`}>
                 <AccountAvatar avatar={avatar} />
-                <span className="truncate">{displayName ?? '账号设置'}</span>
+                <span>个人中心</span>
               </NavLink>
             ) : (
               <Button variant="secondary" className="site-account-button" aria-haspopup="dialog" onClick={() => setAccountOpen(true)}>登录</Button>

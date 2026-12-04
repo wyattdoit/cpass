@@ -2,7 +2,8 @@ import { canonicalJson } from '@/domain/canonical.ts'
 import { ContentHashSchema, isSafeBankFileName } from '@/domain/content.ts'
 import type { Bank, Manifest } from '@/domain/content.ts'
 
-import { bankUrl, manifestUrl, parseBank, parseManifest } from './release.ts'
+import { absoluteUrl, BROWSED_MANIFEST_CACHE, cachedResponse, QUESTION_CACHE } from './cache.ts'
+import { archivedManifestUrl, bankUrl, manifestUrl, parseBank, parseManifest, validateManifest } from './release.ts'
 
 export interface QuestionRepositoryOptions {
   baseUrl?: string
@@ -11,15 +12,6 @@ export interface QuestionRepositoryOptions {
 
 function trimTrailingSlash(value: string): string {
   return value.replace(/\/+$/, '')
-}
-
-function absoluteUrl(value: string): string {
-  return new URL(value, globalThis.location?.href ?? 'http://localhost/').href
-}
-
-async function cachedResponse(url: string): Promise<Response | null> {
-  if (typeof globalThis.caches === 'undefined') return null
-  return (await globalThis.caches.match(absoluteUrl(url))) ?? null
 }
 
 async function responseJson(response: Response): Promise<unknown> {
@@ -80,14 +72,46 @@ export class QuestionRepository {
 
   private async fetchManifest(): Promise<Manifest> {
     const url = manifestUrl(this.baseUrl)
+    if (globalThis.navigator?.onLine === false) {
+      const downloaded = await this.getDownloadedManifest()
+      if (downloaded) return downloaded
+    }
     try {
       const response = await this.fetcher(url, { cache: 'no-cache' })
-      return parseManifest(await responseJson(response))
+      const manifest = parseManifest(await responseJson(response.clone()))
+      try {
+        const cache = await globalThis.caches?.open(BROWSED_MANIFEST_CACHE)
+        await cache?.put(absoluteUrl(url), response)
+      } catch {
+        // Reading a live manifest still works when the browser blocks caching.
+      }
+      return manifest
     } catch (networkError) {
-      const cached = await cachedResponse(url)
+      const downloaded = await this.getDownloadedManifest()
+      if (downloaded) return downloaded
+      const cached = await cachedResponse(url, BROWSED_MANIFEST_CACHE)
       if (!cached) throw networkError
       return parseManifest(await responseJson(cached))
     }
+  }
+
+  async getDownloadedManifest(): Promise<Manifest | undefined> {
+    const cache = await globalThis.caches?.open(QUESTION_CACHE).catch(() => undefined)
+    if (!cache) return undefined
+    const currentUrl = absoluteUrl(manifestUrl(this.baseUrl))
+    const releasesUrl = absoluteUrl(`${this.baseUrl}/releases/`)
+    // Older versions could remove the current manifest while retaining the downloaded archive.
+    const archives = (await cache.keys()).toReversed().map(({ url }) => url)
+      .filter((url) => url.startsWith(releasesUrl) && url.endsWith('/manifest.json'))
+    for (const url of [currentUrl, ...archives]) {
+      const response = await cache.match(url)
+      const manifest = validateManifest(await response?.json().catch(() => undefined))
+      if (!manifest.ok) continue
+      const { release, files } = manifest.value
+      const bank = await cache.match(absoluteUrl(releaseBankUrl(release, files.bank, this.baseUrl)))
+      if (bank) return manifest.value
+    }
+    return undefined
   }
 
   async loadBank(manifest?: Manifest): Promise<Bank> {
@@ -112,7 +136,7 @@ export class QuestionRepository {
 
   private async fetchBank(release: string, fileName: string): Promise<Bank> {
     const url = releaseBankUrl(release, fileName, this.baseUrl)
-    const cached = await cachedResponse(url)
+    const cached = await cachedResponse(url, QUESTION_CACHE) ?? await cachedResponse(url)
     const response = cached ?? await this.fetcher(url, { cache: 'force-cache' })
     const bank = parseBank(await responseJson(response))
     await verifyBankRelease(bank, release)
@@ -125,9 +149,8 @@ export class QuestionRepository {
   }
 
   async loadHistorical(release: string): Promise<{ manifest: Manifest; bank: Bank }> {
-    ContentHashSchema.parse(release)
-    const url = `${this.baseUrl}/releases/${release}/manifest.json`
-    const cached = await cachedResponse(url)
+    const url = archivedManifestUrl(release, this.baseUrl)
+    const cached = await cachedResponse(url, QUESTION_CACHE) ?? await cachedResponse(url)
     const response = cached ?? await this.fetcher(url, { cache: 'force-cache' })
     const manifest = parseManifest(await responseJson(response))
     if (manifest.release !== release) throw new Error('历史题库 manifest 与 release 不一致')

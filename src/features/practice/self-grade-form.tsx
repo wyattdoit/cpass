@@ -6,45 +6,50 @@ import type { SubjectiveQuestion } from '@/domain/content.ts'
 import type { AttemptSelfGradedEvent, AttemptSubmittedEvent, RubricResult } from '@/domain/events.ts'
 import { useLearning } from '@/features/learning/learning-context.ts'
 
+import type { DraftAiGrade } from './draft-ai-feedback.tsx'
+
 interface SelfGradeFormProps {
   attempt: AttemptSubmittedEvent
   question: SubjectiveQuestion
   existing: AttemptSelfGradedEvent | null
+  draftGrade?: DraftAiGrade | undefined
 }
 
 function normalizeAnswer(text: string): string {
   return text.normalize('NFC').replace(/\s+/g, ' ').trim()
 }
 
-export function SelfGradeForm({ attempt, question, existing }: SelfGradeFormProps) {
+export function SelfGradeForm({ attempt, question, existing, draftGrade }: SelfGradeFormProps) {
   const { requestAiGrade, submitSelfGrade } = useLearning()
   const formId = useId()
-  const [scores, setScores] = useState<Record<string, number>>(() => Object.fromEntries(question.rubric.map((item) => [
-    item.id,
-    existing?.payload.rubric_results.find((result) => result.rubric_id === item.id)?.score ?? 0,
-  ])))
+  const [scores, setScores] = useState<Record<string, number>>({})
   const [message, setMessage] = useState<{ kind: 'success' | 'error'; text: string } | null>(null)
   const [saving, setSaving] = useState(false)
   const [grading, setGrading] = useState(false)
   const [gradingError, setGradingError] = useState<string | null>(null)
-  const [suggestions, setSuggestions] = useState<Record<string, AiRubricResult> | null>(null)
+  const [newSuggestions, setNewSuggestions] = useState<AiRubricResult[] | null>(null)
+  const aiPending = draftGrade?.status === 'grading'
+  const results = newSuggestions ?? (draftGrade?.status === 'ready' ? draftGrade.results : null)
+  const suggestions = new Map(results?.map((item) => [item.rubric_id, item]))
+  const savedScores = new Map(existing?.payload.rubric_results.map(({ rubric_id, score }) => [rubric_id, score]))
+  const scoreFor = (id: string) => scores[id] ?? savedScores.get(id) ?? suggestions.get(id)?.score ?? 0
   const busy = grading || saving
-  const total = question.rubric.reduce((sum, item) => sum + (scores[item.id] ?? 0), 0)
+  const total = question.rubric.reduce((sum, item) => sum + scoreFor(item.id), 0)
   const answer = attempt.payload.answer
   const answerText = answer && 'text' in answer ? answer.text : ''
-  const canSuggestFullScore = !existing && !suggestions && answerText
+  const canSuggestFullScore = !existing && !results && !aiPending && answerText
     && normalizeAnswer(answerText) === normalizeAnswer(question.reference_answer)
     && question.rubric.reduce((sum, item) => sum + item.score, 0) === question.max_score
 
   const gradeWithAi = async () => {
-    if (!requestAiGrade || !answerText.trim() || busy) return
+    if (!requestAiGrade || !answerText.trim() || busy || aiPending) return
     setGrading(true)
     setGradingError(null)
     setMessage(null)
     try {
       const results = await requestAiGrade(question, answerText)
       setScores(Object.fromEntries(results.map(({ rubric_id, score }) => [rubric_id, score])))
-      setSuggestions(Object.fromEntries(results.map((result) => [result.rubric_id, result])))
+      setNewSuggestions(results)
     } catch (cause) {
       setGradingError(cause instanceof Error ? cause.message : '暂时无法完成 AI 批改。')
     } finally {
@@ -55,7 +60,8 @@ export function SelfGradeForm({ attempt, question, existing }: SelfGradeFormProp
   const submit = async () => {
     setMessage(null)
     setSaving(true)
-    const results: RubricResult[] = question.rubric.map((item) => ({ rubric_id: item.id, score: scores[item.id] ?? 0 }))
+    const results: RubricResult[] = question.rubric.map((item) => ({ rubric_id: item.id, score: scoreFor(item.id) }))
+    setScores(Object.fromEntries(results.map(({ rubric_id, score }) => [rubric_id, score])))
     try {
       await submitSelfGrade(attempt, results)
       setMessage({ kind: 'success', text: '自评已保存' })
@@ -70,16 +76,16 @@ export function SelfGradeForm({ attempt, question, existing }: SelfGradeFormProp
     <div className="glass-well grid gap-3 rounded-xl p-4">
       <h4 className="font-bold text-violet-950">{existing ? '修正主观题自评' : '主观题自评'}</h4>
       {question.source.kind === 'practice_material' && <p className="text-sm text-slate-600">按参考答案核对每个小问。下方分值用于练习自评。</p>}
-      {requestAiGrade && answerText.trim() && !suggestions && (
+      {requestAiGrade && answerText.trim() && !results && (
         <div className="flex flex-wrap items-center gap-3">
-          <Button variant="secondary" aria-busy={grading} disabled={busy} onClick={() => void gradeWithAi()}>
-            {grading ? 'AI 批改中…' : 'AI 批改'}
+          <Button variant="secondary" aria-busy={grading || aiPending} disabled={busy || aiPending} onClick={() => void gradeWithAi()}>
+            {grading || aiPending ? 'AI 批改中…' : 'AI 批改'}
           </Button>
           <p className="text-sm text-slate-600">点击后会将题目和本次作答发送给 DeepSeek。</p>
         </div>
       )}
       <p aria-live="polite" className="text-sm text-slate-700 empty:hidden">
-        {suggestions && '已填入 AI 建议分。核对或修改后，点击「保存自评」。'}
+        {results && '下方展示 AI 建议分。核对或修改后，点击「保存自评」。'}
       </p>
       {gradingError && <p role="alert" className="text-sm text-red-700">{gradingError}</p>}
       {canSuggestFullScore && (
@@ -91,7 +97,7 @@ export function SelfGradeForm({ attempt, question, existing }: SelfGradeFormProp
         </div>
       )}
       {question.rubric.map((item, index) => {
-        const suggestion = suggestions?.[item.id]
+        const suggestion = suggestions.get(item.id)
         const reasonId = `${formId}-reason-${index}`
         return (
           <div key={item.id} className="grid gap-1 text-sm">
@@ -103,7 +109,7 @@ export function SelfGradeForm({ attempt, question, existing }: SelfGradeFormProp
                 max={item.score}
                 step={1}
                 disabled={grading}
-                value={scores[item.id] ?? 0}
+                value={scoreFor(item.id)}
                 aria-describedby={suggestion ? reasonId : undefined}
                 onChange={(event) => {
                   const value = Math.max(0, Math.min(item.score, Math.floor(Number(event.target.value))))

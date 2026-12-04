@@ -44,6 +44,10 @@ export function manifestUrl(baseUrl = DEFAULT_CONTENT_BASE): string {
   return `${trimTrailingSlash(baseUrl)}/manifest.json`
 }
 
+export function archivedManifestUrl(release: string, baseUrl = DEFAULT_CONTENT_BASE): string {
+  return `${trimTrailingSlash(baseUrl)}/releases/${ContentHashSchema.parse(release)}/manifest.json`
+}
+
 export function bankUrl(manifest: Manifest, baseUrl = DEFAULT_CONTENT_BASE): string {
   if (!ContentHashSchema.safeParse(manifest.release).success) {
     throw new Error('非法 release 标识，拒绝生成题库地址')

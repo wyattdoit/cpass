@@ -72,29 +72,40 @@ test('公开页面、答题确认框和逐题结果通过 WCAG AA 自动检查',
   expect(completedResults.violations).toEqual([])
 })
 
-test('首页背景静止，减少动态效果时禁用通知箭头过渡', async ({ page }) => {
+test('首页背景静止，减少动态效果时禁用科目箭头过渡', async ({ page }) => {
   await page.goto('/')
   expect(await page.locator('.app-canvas').evaluate((element) => getComputedStyle(element, '::before').animationName)).toBe('none')
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  const arrow = page.getByRole('region', { name: '2027 年 CPA 考试报名' }).locator('[aria-hidden="true"]')
+  const arrow = page.getByRole('region', { name: '公开题库一览' }).getByRole('link', { name: /^税法/ }).locator('[aria-hidden="true"]')
   const duration = await arrow.evaluate((element) => Number.parseFloat(getComputedStyle(element).transitionDuration))
   expect(duration).toBeLessThan(0.001)
 })
 
-test('题库下载到缓存后可离线刷新', async ({ page, context }) => {
+test('访客显式下载题库后可断网打开并开始练习', async ({ page, context }) => {
   await page.goto('/#/bank')
   await expect(page.getByText('关于会计工作责任，下列表述中错误的是', { exact: false }).first()).toBeVisible()
-  await page.evaluate(async () => { await navigator.serviceWorker.ready })
-  await page.reload()
-  await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller))
-  await expect(page.getByRole('heading', { name: '题库', exact: true })).toBeVisible()
+  await page.getByRole('button', { name: '下载当前题库' }).click()
+  await expect(page.getByText('题库下载完成，可离线使用。')).toBeVisible()
+  const savedFiles = await page.evaluate(async () => {
+    await caches.delete('cpa-question-runtime-v1')
+    await caches.delete('cpa-question-manifest-v1')
+    const files = await (await caches.open('cpa-question-releases-v1')).keys()
+    return files.map(({ url }) => new URL(url).pathname)
+  })
+  expect(savedFiles).toEqual(expect.arrayContaining([
+    expect.stringMatching(/\/content\/manifest\.json$/),
+    expect.stringMatching(/\/content\/releases\/[a-f0-9]{64}\/bank\.json$/),
+  ]))
+
   await context.setOffline(true)
-  await page.goto('/#/')
-  await expect(page.getByRole('region', { name: '公开题库一览' }).getByRole('link', { name: /税法.*章.*题/ })).toBeVisible()
-  await page.goto('/#/notices')
-  await expect(page.getByRole('heading', { name: '考试日程' })).toBeVisible()
-  await page.goto('/#/bank')
-  await page.reload()
-  await expect(page.getByRole('heading', { name: '题库', exact: true })).toBeVisible()
-  await expect(page.getByText('关于会计工作责任，下列表述中错误的是', { exact: false }).first()).toBeVisible()
+  const offlinePage = await context.newPage()
+  await offlinePage.goto('/#/')
+  await expect(offlinePage.getByRole('region', { name: '公开题库一览' }).getByRole('link', { name: /税法.*章.*题/ })).toBeVisible()
+  await offlinePage.goto('/#/notices')
+  await expect(offlinePage.getByRole('heading', { name: '考试日程' })).toBeVisible()
+  await offlinePage.goto('/#/bank')
+  await expect(offlinePage.getByText('关于会计工作责任，下列表述中错误的是', { exact: false }).first()).toBeVisible()
+  await expect(offlinePage.getByText('当前题库已下载，可离线使用。')).toBeVisible()
+  await offlinePage.getByRole('button', { name: '开始 10 题练习' }).click()
+  await expect(offlinePage.getByRole('heading', { name: /练习 · 第 1 \/ 10 题/ })).toBeVisible()
 })

@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react'
+
 import { Badge } from '@/components/ui/Badge.tsx'
 import { Button } from '@/components/ui/Button.tsx'
 import { cn } from '@/components/ui/cn'
@@ -16,17 +18,28 @@ interface QuestionCardProps {
   onToggleFavorite(): void
   terms?: readonly Term[]
   shortcuts?: boolean
+  showSubjectiveEditor?: boolean
+  answerActions?: ReactNode
 }
 
-export function QuestionCard({ record, answer, onChange, disabled = false, favorite, onToggleFavorite, terms = [], shortcuts = false }: QuestionCardProps) {
+export function SubjectiveMarkdown({ children }: { children: string }) {
+  return (
+    <MarkdownContent className="text-base leading-8 text-slate-800 [&_li+li]:mt-2 [&_ol]:list-decimal [&_ol]:pl-6 [&_p]:mb-3 [&_p]:whitespace-pre-line [&_ul]:list-disc [&_ul]:pl-6 [&>:last-child]:mb-0">
+      {children}
+    </MarkdownContent>
+  )
+}
+
+export function QuestionCard({ record, answer, onChange, disabled = false, favorite, onToggleFavorite, terms = [], shortcuts = false, showSubjectiveEditor = true, answerActions }: QuestionCardProps) {
   const { question } = record
   const selected = answer && 'selected_option' in answer ? answer.selected_option : null
   const selectedMany = answer && 'selected_options' in answer ? answer.selected_options : []
   const text = answer && 'text' in answer ? answer.text : ''
+  const subjective = question.type === 'subjective'
   const shortOptions = question.type !== 'subjective' && question.options.every((option) => option.text.length <= 24)
 
   return (
-    <article className={cn('glass-panel glass-panel-reading grid min-w-0', shortcuts ? 'gap-2 rounded-2xl p-3 sm:gap-3 sm:p-4' : 'gap-5 rounded-3xl p-4 sm:p-6')}>
+    <article className={cn('glass-panel glass-panel-reading grid min-w-0', shortcuts && !subjective ? 'gap-2 rounded-2xl p-3 sm:gap-3 sm:p-4' : 'gap-5 rounded-3xl p-4 sm:p-6')}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap gap-2">
           <Badge variant="info">{QUESTION_TYPE_LABELS[question.type]}</Badge>
@@ -43,7 +56,12 @@ export function QuestionCard({ record, answer, onChange, disabled = false, favor
           {question.source.page && <> · PDF 第 {question.source.page} 页</>}
         </p>
       )}
-      <MarkdownContent className={shortcuts ? 'text-base leading-6' : 'text-lg leading-8'}>{question.stem}</MarkdownContent>
+      {subjective ? (
+        <section aria-labelledby={`stem-${question.id}`} className="grid gap-2 border-t border-slate-200 pt-4">
+          <p id={`stem-${question.id}`} className="font-bold text-violet-950">题目与作答要求</p>
+          <SubjectiveMarkdown>{question.stem}</SubjectiveMarkdown>
+        </section>
+      ) : <MarkdownContent className={shortcuts ? 'text-base leading-6' : 'text-lg leading-8'}>{question.stem}</MarkdownContent>}
       {question.type !== 'subjective' && (
         <fieldset className={cn('grid min-w-0', shortcuts ? 'gap-2 sm:grid-cols-2' : 'gap-3', shortcuts && shortOptions && 'min-[360px]:grid-cols-2')} disabled={disabled}>
           <legend className="mb-1 text-sm font-semibold text-slate-700">{question.type === 'single_choice' ? '选择一个答案' : '选择所有正确答案'}</legend>
@@ -70,12 +88,16 @@ export function QuestionCard({ record, answer, onChange, disabled = false, favor
           })}
         </fieldset>
       )}
-      {question.type === 'subjective' && (
-        <div className="grid gap-2">
-          <label htmlFor={`answer-${question.id}`} className="text-sm font-semibold text-slate-700">作答内容（最多 5000 字）</label>
+      {subjective && showSubjectiveEditor && (
+        <div className="glass-well grid min-w-0 gap-3 rounded-xl p-3 sm:p-4">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+            <label htmlFor={`answer-${question.id}`} className="font-bold text-violet-950">作答内容</label>
+            <span id={`answer-count-${question.id}`} className="text-sm tabular-nums text-slate-600">{Array.from(text).length} / 5000 字</span>
+          </div>
           <textarea
             id={`answer-${question.id}`}
-            className="glass-input min-h-48 w-full rounded-xl border p-3 text-base"
+            aria-describedby={`answer-count-${question.id}`}
+            className="glass-input min-h-56 w-full resize-y rounded-xl border p-3 text-base leading-7 sm:p-4"
             value={text}
             disabled={disabled}
             onChange={(event) => {
@@ -83,7 +105,7 @@ export function QuestionCard({ record, answer, onChange, disabled = false, favor
               onChange(value ? { text: value } : { text: '' })
             }}
           />
-          <span className="text-sm text-slate-500">{Array.from(text).length} / 5000 字</span>
+          {answerActions}
         </div>
       )}
       {terms.length > 0 && (

@@ -1,8 +1,9 @@
-import { render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 
 import type { SessionService } from '@/data/local/session-service.ts'
+import type { RequestAiGrade } from '@/data/supabase/subjective-grading-api.ts'
 import type { SessionCheckpointedEvent } from '@/domain/events.ts'
 import { LearningContext } from '@/features/learning/learning-context.ts'
 import { sessionDefinitions } from '@/features/learning/question-utils.ts'
@@ -11,17 +12,21 @@ import { createLearningValue, emptyProjection, testBank } from './page-test-util
 
 const sessionId = '10000000-0000-4000-8000-000000000099'
 
-function renderSession(includeMultiple = false) {
+beforeEach(() => sessionStorage.clear())
+
+function renderSession(includeMultiple = false, requestAiGrade?: RequestAiGrade) {
   const record = testBank.questions[0]
   const multiple = testBank.questions.find(({ question }) => question.type === 'multiple_choice')
-  if (!record || !multiple) throw new Error('missing question fixture')
+  const subjective = testBank.questions.find(({ question }) => question.type === 'subjective')
+  if (!record || !multiple || !subjective) throw new Error('missing question fixture')
+  const records = requestAiGrade ? [subjective, record] : includeMultiple ? [record, multiple] : [record]
   const checkpoint: SessionCheckpointedEvent['payload'] = {
     bank_release: testBank.release,
     subject_id: 'accounting',
     mode: 'practice',
     exam_id: null,
     config_version: null,
-    questions: sessionDefinitions(includeMultiple ? [record, multiple] : [record]).map((question) => ({
+    questions: sessionDefinitions(records).map((question) => ({
       question_id: question.question_id,
       version: question.version,
       content_hash: question.content_hash,
@@ -38,6 +43,7 @@ function renderSession(includeMultiple = false) {
   } as unknown as SessionService
   const value = createLearningValue({
     sessions,
+    requestAiGrade,
     projection: {
       ...emptyProjection,
       sessions: {
@@ -61,6 +67,7 @@ function renderSession(includeMultiple = false) {
       </LearningContext.Provider>
     </MemoryRouter>,
   )
+  return { sessions, subjective: subjective.question }
 }
 
 describe('练习即时反馈', () => {
@@ -136,4 +143,47 @@ it('答错后切到不同题型时只显示当前题', async () => {
   expect(screen.getAllByRole('article')).toHaveLength(1)
   expect(screen.queryByRole('radio')).not.toBeInTheDocument()
   expect(screen.getAllByRole('checkbox').length).toBeGreaterThan(0)
+})
+
+it('可批改主观题草稿并在切题后查看；改答案时隐藏旧建议', async () => {
+  const user = userEvent.setup()
+  const requestAiGrade = vi.fn<RequestAiGrade>().mockImplementation(async (question) => question.rubric.map(({ id }) => ({
+    rubric_id: id, score: 0, reason: '需要补充计算步骤。',
+  })))
+  const { subjective } = renderSession(false, requestAiGrade)
+  const answer = await screen.findByRole('textbox', { name: /作答内容/ })
+  expect(screen.getByRole('button', { name: 'AI 批改' })).toBeDisabled()
+  await user.type(answer, '我的答案')
+  await user.click(screen.getByRole('button', { name: 'AI 批改' }))
+  expect(await screen.findAllByText('需要补充计算步骤。')).not.toHaveLength(0)
+  expect(requestAiGrade).toHaveBeenCalledExactlyOnceWith(subjective, '我的答案')
+  expect(screen.queryByText('参考答案')).not.toBeInTheDocument()
+
+  await user.click(screen.getByRole('button', { name: '下一题' }))
+  await user.click(screen.getByRole('button', { name: '上一题' }))
+  expect(screen.getAllByText('需要补充计算步骤。')).not.toHaveLength(0)
+  await user.type(screen.getByRole('textbox', { name: /作答内容/ }), '和计算步骤')
+  expect(screen.queryByText('需要补充计算步骤。')).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'AI 批改' })).toBeEnabled()
+})
+
+it('逐题倒计时在切题时暂停，归零后仍能答题', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'performance'] })
+  try {
+    await act(async () => { renderSession(true) })
+    expect(screen.getByRole('timer')).toHaveTextContent('00:02:00')
+    await act(async () => vi.advanceTimersByTime(1000))
+    expect(screen.getByRole('timer')).toHaveTextContent('00:01:59')
+    act(() => screen.getByRole('button', { name: '下一题' }).click())
+    expect(screen.getByRole('timer')).toHaveTextContent('00:03:00')
+    await act(async () => vi.advanceTimersByTime(5000))
+    act(() => screen.getByRole('button', { name: '上一题' }).click())
+    expect(screen.getByRole('timer')).toHaveTextContent('00:01:59')
+    await act(async () => vi.advanceTimersByTime(119_000))
+    expect(screen.getByRole('timer')).toHaveTextContent('00:00:00')
+    expect(screen.getByRole('radio', { name: '102 万元' })).toBeEnabled()
+    expect(screen.getByText('建议用时已到，可继续作答。')).toBeVisible()
+  } finally {
+    vi.useRealTimers()
+  }
 })

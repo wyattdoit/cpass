@@ -1,9 +1,8 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 
 import { Badge } from '@/components/ui/Badge.tsx'
 import { Button } from '@/components/ui/Button.tsx'
-import { Card } from '@/components/ui/Card.tsx'
 import { Empty } from '@/components/ui/Empty.tsx'
 import { Input } from '@/components/ui/Input.tsx'
 import { Loading } from '@/components/ui/Loading.tsx'
@@ -11,6 +10,8 @@ import { MarkdownContent } from '@/components/markdown/markdown-content.tsx'
 import type { Question, QuestionType, SubjectId } from '@/domain/content.ts'
 import { MAX_SESSION_QUESTIONS, SUBJECT_IDS } from '@/domain/primitives.ts'
 import { useLearning } from '@/features/learning/learning-context.ts'
+import { OfflineBankDownload } from '@/features/learning/offline-bank-download.tsx'
+import { QuestionCollectionHeader, QuestionFilterCard } from '@/features/learning/question-collection-layout.tsx'
 import { useCurrentBank } from '@/features/learning/use-current-bank.ts'
 import { QUESTION_TYPE_LABELS, sessionDefinitions, shuffled } from '@/features/learning/question-utils.ts'
 
@@ -50,16 +51,6 @@ export function BankPage() {
   const [random, setRandom] = useState(false)
   const [page, setPage] = useState(1)
   const [selected, setSelected] = useState<Set<string>>(new Set())
-  const [filtersOpen, setFiltersOpen] = useState(false)
-  const [desktopFilters, setDesktopFilters] = useState(() => window.matchMedia('(min-width: 768px)').matches)
-  const filtersVisible = desktopFilters || filtersOpen
-
-  useEffect(() => {
-    const query = window.matchMedia('(min-width: 768px)')
-    const update = () => setDesktopFilters(query.matches)
-    query.addEventListener('change', update)
-    return () => query.removeEventListener('change', update)
-  }, [])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -166,26 +157,32 @@ export function BankPage() {
 
   return (
     <div className="grid gap-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-3xl font-bold text-violet-950">题库</h1>
-          <p className="mt-2 text-slate-600">按章节、题型、年份、掌握状态或中英文术语筛选。勾选题目后可按选定范围组卷。</p>
-        </div>
-        <Button asChild variant="secondary"><Link to={subject === 'all' ? '/practice' : `/practice?subject=${subject}`}>章节练习</Link></Button>
-      </div>
-      <Card title="筛选与组卷">
-        <div className="mb-4 flex items-center justify-between gap-3 md:hidden">
-          <span className="hidden text-sm text-slate-600 sm:inline">当前结果 {records.length} 题</span>
-          <Button
-            variant="secondary"
-            aria-expanded={filtersOpen}
-            aria-controls="bank-filter-fields"
-            onClick={() => setFiltersOpen((open) => !open)}
-          >
-            {filtersOpen ? '收起筛选' : '展开筛选'}
-          </Button>
-        </div>
-        <div id="bank-filter-fields" hidden={!filtersVisible} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <QuestionCollectionHeader
+        title="题库"
+        description="按章节、题型、年份、掌握状态或中英文术语筛选。勾选题目后可按选定范围组卷。"
+        actions={(
+          <>
+            <Button asChild variant="secondary"><Link to={subject === 'all' ? '/practice' : `/practice?subject=${subject}`}>章节练习</Link></Button>
+            <OfflineBankDownload compact />
+          </>
+        )}
+      />
+      <QuestionFilterCard
+        fieldsId="bank-filter-fields"
+        resultCount={records.length}
+        actions={(
+          <>
+            <div className="mt-5 flex flex-wrap items-center gap-3">
+              <Button aria-busy={busy} disabled={busy || dataLoading || (records.length === 0 && selected.size === 0)} onClick={() => void start()}>{busy ? '正在创建…' : selected.size > 0 ? `练习已选 ${selected.size} 题` : `开始 ${Math.min(records.length, questionCount)} 题练习`}</Button>
+              <Button variant="secondary" disabled={records.length === 0} onClick={() => setSelected(new Set(records.slice(0, MAX_SESSION_QUESTIONS).map((record) => record.question.id)))}>{records.length > MAX_SESSION_QUESTIONS ? `选择前 ${MAX_SESSION_QUESTIONS} 题` : '选择当前筛选结果'}</Button>
+              <Button variant="ghost" disabled={selected.size === 0} onClick={() => setSelected(new Set())}>清空选择</Button>
+              <Button variant="ghost" onClick={resetFilters}>重置筛选</Button>
+              <span className="hidden text-sm text-slate-600 md:inline">当前结果 {records.length} 题</span>
+            </div>
+            {error && <p role="alert" className="mt-3 text-red-700">{error}</p>}
+          </>
+        )}
+      >
           <label className="grid gap-2 text-sm font-semibold">科目
             <select className="glass-input min-h-11 rounded-xl border px-3" value={subject} onChange={(event) => { setSubject(event.target.value as SubjectId | 'all'); setChapter('all'); setPage(1) }}>
               <option value="all">全部科目</option>
@@ -230,16 +227,7 @@ export function BankPage() {
           <Input id="bank-count" label="题目数量" type="number" min={1} max={MAX_SESSION_QUESTIONS} value={count} onChange={(event) => setCount(Number(event.target.value))} />
           <label className="flex min-h-11 items-end gap-2 pb-2 text-sm font-semibold"><input type="checkbox" className="size-5" checked={random} onChange={(event) => setRandom(event.target.checked)} />随机顺序</label>
           <div className="sm:col-span-2 lg:col-span-4"><Input id="bank-keyword" label="关键词或中英文术语" value={keyword} onChange={(event) => { setKeyword(event.target.value); setPage(1) }} placeholder="例如：固定资产、Fixed Assets" /></div>
-        </div>
-        <div className="mt-5 flex flex-wrap items-center gap-3">
-          <Button aria-busy={busy} disabled={busy || dataLoading || (records.length === 0 && selected.size === 0)} onClick={() => void start()}>{busy ? '正在创建…' : selected.size > 0 ? `练习已选 ${selected.size} 题` : `开始 ${Math.min(records.length, questionCount)} 题练习`}</Button>
-          <Button variant="secondary" disabled={records.length === 0} onClick={() => setSelected(new Set(records.slice(0, MAX_SESSION_QUESTIONS).map((record) => record.question.id)))}>{records.length > MAX_SESSION_QUESTIONS ? "选择前 " + MAX_SESSION_QUESTIONS + " 题" : "选择当前筛选结果"}</Button>
-          <Button variant="ghost" disabled={selected.size === 0} onClick={() => setSelected(new Set())}>清空选择</Button>
-          <Button variant="ghost" onClick={resetFilters}>重置筛选</Button>
-          <span className="hidden text-sm text-slate-600 sm:inline">当前结果 {records.length} 题</span>
-        </div>
-        {error && <p role="alert" className="mt-3 text-red-700">{error}</p>}
-      </Card>
+      </QuestionFilterCard>
       <h2 id="bank-results" tabIndex={-1} className="sr-only">题目列表</h2>
       {records.length === 0 ? <Empty title="没有匹配题目" description="请减少筛选条件或更换关键词。" /> : pageRecords.map((record) => {
         const question = record.question

@@ -34,7 +34,7 @@ function PersonalWorkspace() {
   if (status !== 'authenticated' && pathname !== '/review') {
     return (
       <div className="mx-auto max-w-lg py-8">
-        <h1 className="mb-4 text-3xl font-bold text-violet-950">我的学习</h1>
+        <h1 className="mb-4 text-3xl font-bold text-violet-950">{pathname === '/settings' ? '个人中心' : '我的学习'}</h1>
         <Card><AccountPanel /></Card>
       </div>
     )
