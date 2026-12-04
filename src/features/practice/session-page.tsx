@@ -321,7 +321,7 @@ export function SessionPage() {
       <SessionShortcuts onKeyDown={handleShortcut} />
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
         <div>
-          <h1 ref={headingRef} tabIndex={-1} className="text-xl font-bold text-violet-950">{isExam ? '模拟考试' : '练习'} · 第 {index + 1} / {records.length} 题</h1>
+          <h1 ref={headingRef} tabIndex={-1} className="session-heading text-xl font-bold text-violet-950">{isExam ? '模拟考试' : '练习'} · 第 {index + 1} / {records.length} 题</h1>
           <p role="status" className="text-sm text-slate-600">{pendingChoice ? '已暂选，提交后保存' : saveLabels[saveState]}</p>
         </div>
         {isExam && <p role="timer" className="rounded-xl bg-violet-100 px-4 py-2 font-mono text-xl font-bold text-violet-950">剩余 {countdown(timer.remainingMs)}</p>}

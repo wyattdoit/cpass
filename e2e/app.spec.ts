@@ -194,6 +194,10 @@ test('章节练习按章节、来源和题型随机组卷', async ({ page }) => 
   await expect(page).toHaveURL(/#\/session\//)
   await expect(page.getByRole('heading', { name: '练习 · 第 1 / 20 题' })).toBeVisible()
   await expect(page.getByRole('radio').first()).toBeVisible()
+  await page.keyboard.press('ArrowRight')
+  const heading = page.getByRole('heading', { name: '练习 · 第 2 / 20 题' })
+  await expect(heading).toBeFocused()
+  await expect(heading).toHaveCSS('outline-style', 'none')
 })
 
 test('旧模拟考试地址跳转到题库，题库可按来源和年份筛选', async ({ page }) => {
