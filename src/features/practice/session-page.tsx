@@ -9,7 +9,7 @@ import { Progress } from '@/components/ui/Progress.tsx'
 import { MarkdownContent } from '@/components/markdown/markdown-content.tsx'
 import { CHECKPOINT_DEBOUNCE_MS } from '@/data/local/session-service.ts'
 import { gradeAttempt } from '@/domain/grading.ts'
-import type { Bank, Question, Term } from '@/domain/content.ts'
+import type { Bank, Question } from '@/domain/content.ts'
 import type { AttemptAnswer } from '@/domain/events.ts'
 import { useLearning } from '@/features/learning/learning-context.ts'
 import { correctAnswerText, isAnswered, recordsForSession, sessionDefinitions, toggleMultipleChoice } from '@/features/learning/question-utils.ts'
@@ -79,7 +79,7 @@ export function SessionPage() {
   useEffect(() => { draftsRef.current = drafts }, [drafts])
   useEffect(() => { finalizedRef.current = Boolean(finalPayload) || finishing }, [finalPayload, finishing])
 
-  const bankRelease = checkpoint?.bank_release
+  const bankRelease = finalPayload?.bank_release ?? checkpoint?.bank_release
   useEffect(() => {
     if (!bankRelease) return
     let active = true
@@ -231,8 +231,6 @@ export function SessionPage() {
   const immediateFeedback = !isExam && question.type === 'single_choice'
   const pendingChoice = pendingChoices[question.id]
   const answer = pendingChoice ? { selected_option: pendingChoice } : drafts[question.id] ?? null
-  const subject = bank.subjects.find((item) => item.id === question.subject_id)
-  const terms: Term[] = subject?.terms.filter((term) => question.term_ids.includes(term.id)) ?? []
   const exam = checkpoint?.exam_id ? bank.exams.find((item) => item.exam_id === checkpoint.exam_id) : null
   const canReturn = checkpoint?.mode === 'practice' || exam?.allow_return !== false
   const answeredCount = records.filter((item) => isAnswered(drafts[item.question.id])).length
@@ -386,20 +384,18 @@ export function SessionPage() {
         )}
         <span><kbd className="font-semibold">{canReturn ? '← / →' : '→'}</kbd> {canReturn ? '切题' : '下一题'}</span>
       </p>
-      <div className={`grid items-start gap-2 sm:gap-3 ${result !== undefined ? 'lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]' : ''}`}>
+      <div key={question.id} className={`grid items-start gap-2 sm:gap-3 ${result !== undefined ? 'lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]' : ''}`}>
         <QuestionCard
-          key={question.id}
           record={record}
           answer={answer}
           onChange={changeAnswer}
           disabled={finishing || result !== undefined}
           favorite={projection?.favorites[question.id] ?? false}
           onToggleFavorite={() => { void toggleFavorite(record) }}
-          terms={terms}
           shortcuts
         />
         {result !== undefined && (
-          <details key={question.id} open className="glass-panel min-w-0 rounded-2xl p-2 sm:p-4">
+          <details open className="glass-panel min-w-0 rounded-2xl p-2 sm:p-4">
             <summary className="cursor-pointer font-bold text-violet-950">
               答案与解析
               <span role="status" className={`ml-2 inline-block rounded-lg px-2 py-1 text-xs ${result ? 'bg-emerald-50 text-emerald-900' : 'bg-red-50 text-red-900'}`}>

@@ -44,7 +44,7 @@ test('手机题库可展开筛选、重置条件并管理选择', async ({ page 
   await expect(page.getByRole('button', { name: '清空选择' })).toBeDisabled()
 })
 
-test('公开页面和答题确认框通过 WCAG AA 自动检查', async ({ page }) => {
+test('公开页面、答题确认框和逐题结果通过 WCAG AA 自动检查', async ({ page }) => {
   for (const route of ['/#/', '/#/bank', '/#/practice', '/#/exam', '/#/notices']) {
     await page.goto(route)
     await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toBeVisible()
@@ -59,6 +59,17 @@ test('公开页面和答题确认框通过 WCAG AA 自动检查', async ({ page 
   await page.getByRole('button', { name: '完成练习' }).click()
   const dialogResults = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
   expect(dialogResults.violations).toEqual([])
+  await page.getByRole('dialog', { name: '完成练习' }).getByRole('button', { name: '确认提交' }).click()
+  await expect(page.getByRole('region', { name: '成绩总览' })).toContainText('未作答 10')
+  const results = page.getByRole('region', { name: '逐题结果' })
+  await expect(results.getByRole('listitem')).toHaveCount(10)
+  await expect(results.locator('details[open]')).toHaveCount(0)
+  await page.setViewportSize({ width: 360, height: 800 })
+  await results.locator('summary').nth(1).click()
+  await expect(results.getByRole('heading', { name: '答案与解析' })).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  const completedResults = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
+  expect(completedResults.violations).toEqual([])
 })
 
 test('首页背景静止，减少动态效果时禁用通知箭头过渡', async ({ page }) => {

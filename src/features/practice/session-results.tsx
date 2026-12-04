@@ -1,14 +1,16 @@
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 
 import { Badge } from '@/components/ui/Badge.tsx'
 import { Button } from '@/components/ui/Button.tsx'
 import { Card } from '@/components/ui/Card.tsx'
 import { MarkdownContent } from '@/components/markdown/markdown-content.tsx'
-import type { Bank, QuestionVersionRecord, Term } from '@/domain/content.ts'
+import type { Bank } from '@/domain/content.ts'
 import type { AttemptSubmittedEvent, SessionFinalizedEvent, StudyEvent } from '@/domain/events.ts'
+import { gradeAttempt } from '@/domain/grading.ts'
 import type { Projection } from '@/domain/projection.ts'
 import { useLearning } from '@/features/learning/learning-context.ts'
-import { answerText, correctAnswerText, recordsForSession } from '@/features/learning/question-utils.ts'
+import { answerText, correctAnswerText, formatPercent, QUESTION_TYPE_LABELS, recordsForSession } from '@/features/learning/question-utils.ts'
 
 import { QuestionCard } from './question-card.tsx'
 import { SelfGradeForm } from './self-grade-form.tsx'
@@ -20,70 +22,157 @@ interface SessionResultsProps {
   projection: Projection | null
 }
 
-function termsFor(bank: Bank, record: QuestionVersionRecord): Term[] {
-  const subject = bank.subjects.find((item) => item.id === record.question.subject_id)
-  return subject?.terms.filter((term) => record.question.term_ids.includes(term.id)) ?? []
+const statusLabels = {
+  correct: { text: '回答正确', variant: 'success' },
+  incorrect: { text: '回答错误', variant: 'error' },
+  unanswered: { text: '未作答', variant: 'neutral' },
+  pending: { text: '待自评', variant: 'warning' },
+  assessed: { text: '已自评', variant: 'info' },
+} as const
+
+function resultRows(bank: Bank, final: SessionResultsProps['final'], events: SessionResultsProps['events'], projection: Projection | null) {
+  const attempts = new Map<string, AttemptSubmittedEvent>()
+  for (const event of events) {
+    if (event.event_type === 'attempt.submitted') attempts.set(event.event_id, event)
+  }
+  const records = recordsForSession(bank, final.questions)
+  return final.questions.map(({ answer: saved }, index) => {
+    const record = records[index]!
+    const { question } = record
+    const answer = saved.status === 'answered' ? saved.answer : null
+    const attempt = saved.status === 'answered' ? attempts.get(saved.attempt_id) : undefined
+    const grade = attempt ? projection?.latestSelfGrades[attempt.event_id] ?? null : null
+    const objective = answer && question.type !== 'subjective'
+      ? gradeAttempt({ question_type: question.type, max_score: question.max_score, answer }, { answer: question.answer })
+      : null
+    let status: keyof typeof statusLabels = 'unanswered'
+    if (objective) status = objective.correct ? 'correct' : 'incorrect'
+    else if (answer) status = grade ? 'assessed' : 'pending'
+    return { record, answer, attempt, grade, status, score: objective?.score ?? grade?.payload.self_score ?? 0 }
+  })
 }
 
-export function SessionResults({ bank, final, events, projection }: SessionResultsProps) {
-  const { toggleFavorite } = useLearning()
-  const records = recordsForSession(bank, final.questions)
-  const exam = final.exam_id ? bank.exams.find((item) => item.exam_id === final.exam_id) : null
-  const attempts = final.questions.flatMap((question) => {
-    const savedAnswer = question.answer
-    if (savedAnswer.status !== 'answered') return []
-    const attempt = events.find((event): event is AttemptSubmittedEvent => event.event_type === 'attempt.submitted' && event.event_id === savedAnswer.attempt_id)
-    return attempt ? [{ question, attempt }] : []
-  })
-  const objectiveScore = attempts.reduce((sum, item) => sum + (item.attempt.payload.correct === null ? 0 : item.attempt.payload.score), 0)
-  const selfScore = attempts.reduce((sum, item) => sum + (projection?.latestSelfGrades[item.attempt.event_id]?.payload.self_score ?? 0), 0)
-  const pending = attempts.filter((item) => item.attempt.payload.question_type === 'subjective' && !projection?.latestSelfGrades[item.attempt.event_id]).length
-  const total = final.questions.reduce((sum, question) => sum + (records.find((record) => record.question.id === question.question_id)?.question.max_score ?? 0), 0)
+function ResultQuestion({ row, index, bank, favorite, initiallyOpen, onToggleFavorite }: {
+  row: ReturnType<typeof resultRows>[number]
+  index: number
+  bank: Bank
+  favorite: boolean
+  initiallyOpen: boolean
+  onToggleFavorite(): void
+}) {
+  const [opened, setOpened] = useState(initiallyOpen)
+  const { record, answer, attempt, grade, score, status } = row
+  const { question } = record
+  const label = statusLabels[status]
 
   return (
-    <div className="grid gap-6">
-      <Card title={final.mode === 'exam' ? '考试成绩与解析' : '练习结果与解析'}>
-        <div className="flex flex-wrap gap-2">
-          <Badge variant="info">客观得分 {objectiveScore}</Badge>
-          <Badge variant="info">主观自评 {selfScore}</Badge>
-          <Badge variant={pending > 0 ? 'warning' : 'success'}>待自评 {pending}</Badge>
-          <Badge>总分 {objectiveScore + selfScore} / {total}</Badge>
-          {exam && pending === 0 && <Badge variant={objectiveScore + selfScore >= exam.pass_score ? 'success' : 'error'}>{objectiveScore + selfScore >= exam.pass_score ? '达到合格分' : '未达到合格分'}</Badge>}
-        </div>
-        <p className="mt-3 text-sm text-slate-600">交卷原因：{final.final_reason === 'manual' ? '手动交卷' : '时间到期'}。空白题按 0 分处理，不生成作答记录。</p>
-        <Button asChild variant="secondary" className="mt-4"><Link to="/review">查看个人错题集</Link></Button>
-      </Card>
-      {records.map((record, index) => {
-        const saved = final.questions[index]
-        const answer = saved?.answer.status === 'answered' ? saved.answer.answer : null
-        const attempt = attempts.find((item) => item.question.question_id === record.question.id)?.attempt ?? null
-        const grade = attempt ? projection?.latestSelfGrades[attempt.event_id] ?? null : null
-        return (
-          <section key={record.question.id} className="grid gap-4" aria-label={`第 ${index + 1} 题解析`}>
-            <h2 className="text-xl font-bold">第 {index + 1} 题</h2>
+    <li className="glass-well min-w-0 rounded-xl">
+      <details className="group" open={initiallyOpen} onToggle={(event) => {
+        if (event.currentTarget.open) setOpened(true)
+      }}>
+        <summary className="flex min-h-12 cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-1 rounded-xl px-4 py-2 [&::-webkit-details-marker]:hidden">
+          <span aria-hidden="true" className="text-violet-900 group-open:rotate-90">›</span>
+          <span className="font-semibold text-violet-950">第 {index + 1} 题</span>
+          <span className="text-sm text-slate-700">{QUESTION_TYPE_LABELS[question.type]}</span>
+          <Badge variant={label.variant}>{label.text}</Badge>
+          {status !== 'pending' && <span className="ml-auto text-sm tabular-nums text-slate-700">{score} / {question.max_score} 分</span>}
+        </summary>
+        {opened && (
+          <div className="grid gap-4 px-2 pb-2 sm:px-4 sm:pb-4">
             <QuestionCard
               record={record}
               answer={answer}
               onChange={() => undefined}
               disabled
-              favorite={projection?.favorites[record.question.id] ?? false}
-              onToggleFavorite={() => { void toggleFavorite(record) }}
-              terms={termsFor(bank, record)}
-              feedback={attempt?.payload.correct ?? undefined}
+              favorite={favorite}
+              onToggleFavorite={onToggleFavorite}
+              terms={bank.subjects.find(({ id }) => id === question.subject_id)?.terms.filter(({ id }) => question.term_ids.includes(id)) ?? []}
             />
             <Card title="答案与解析">
-              <p className="font-semibold">你的答案：</p>
-              <p className="mt-1 whitespace-pre-wrap text-slate-700">{answerText(answer, record.question)}</p>
-              <p className="mt-4 font-semibold">参考答案：</p>
-              <MarkdownContent className="mt-1">{correctAnswerText(record.question)}</MarkdownContent>
-              {record.question.type !== 'subjective' && <MarkdownContent className="mt-4">{record.question.analysis}</MarkdownContent>}
-              {record.question.source.answer_page && <p className="mt-2 text-sm text-slate-600">来源 PDF 第 {record.question.source.answer_page} 页</p>}
+              <p className="font-semibold">你的答案</p>
+              <p className="mt-1 whitespace-pre-wrap break-words text-slate-700">{answerText(answer, question)}</p>
+              <p className="mt-4 font-semibold">参考答案</p>
+              <MarkdownContent className="mt-1">{correctAnswerText(question)}</MarkdownContent>
+              {question.type !== 'subjective' && <MarkdownContent className="mt-4">{question.analysis}</MarkdownContent>}
+              {question.source.answer_page && <p className="mt-2 text-sm text-slate-600">来源 PDF 第 {question.source.answer_page} 页</p>}
               {grade && <p className="mt-4 font-semibold text-violet-900">自评得分：{grade.payload.self_score} / {grade.payload.max_score}</p>}
             </Card>
-            {attempt && record.question.type === 'subjective' && <SelfGradeForm attempt={attempt} question={record.question} existing={grade} />}
-          </section>
-        )
-      })}
+            {question.type === 'subjective' && answer && (attempt
+              ? <SelfGradeForm attempt={attempt} question={question} existing={grade} />
+              : <p className="px-2 pb-2 text-sm text-slate-700">作答记录同步后可自评。</p>)}
+          </div>
+        )}
+      </details>
+    </li>
+  )
+}
+
+export function SessionResults({ bank, final, events, projection }: SessionResultsProps) {
+  const { toggleFavorite } = useLearning()
+  const headingRef = useRef<HTMLHeadingElement>(null)
+  useEffect(() => { headingRef.current?.focus() }, [])
+
+  const rows = resultRows(bank, final, events, projection)
+  const exam = final.exam_id ? bank.exams.find((item) => item.exam_id === final.exam_id) : null
+  const counts = { correct: 0, incorrect: 0, unanswered: 0, pending: 0, assessed: 0 }
+  let total = 0
+  let score = 0
+  for (const row of rows) {
+    counts[row.status] += 1
+    total += row.record.question.max_score
+    score += row.score
+  }
+  const gradedObjective = counts.correct + counts.incorrect
+  const accuracy = gradedObjective > 0 ? counts.correct / gradedObjective : null
+  const passed = exam && score >= exam.pass_score
+
+  return (
+    <div className="grid gap-6">
+      <h1 ref={headingRef} tabIndex={-1} className="session-heading text-2xl font-bold text-violet-950">
+        {final.mode === 'exam' ? '考试成绩与解析' : '练习结果与解析'}
+      </h1>
+      <Card aria-labelledby="session-overview" className="grid gap-4">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <h2 id="session-overview" className="font-bold text-violet-950">成绩总览</h2>
+            <div className="mt-2 flex flex-wrap items-baseline gap-x-2 text-violet-950">
+              <span className="text-sm font-semibold">{counts.pending > 0 ? '当前得分' : '总分'}</span>
+              <strong className="text-4xl leading-none tabular-nums">{score}</strong>
+              <span className="tabular-nums">/ {total} 分</span>
+            </div>
+          </div>
+          <Button asChild variant="secondary"><Link to="/review">查看个人错题集</Link></Button>
+        </div>
+        <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate-700">
+          <span>已作答 {rows.length - counts.unanswered} / {rows.length}</span>
+          {accuracy !== null && <span>已答客观题正确率 {formatPercent(accuracy)}</span>}
+          {final.final_reason === 'timeout' && <span>时间到期自动交卷</span>}
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <Badge variant="success">正确 {counts.correct}</Badge>
+          <Badge variant="error">错误 {counts.incorrect}</Badge>
+          <Badge>未作答 {counts.unanswered}</Badge>
+          {counts.pending > 0 && <Badge variant="warning">待自评 {counts.pending}</Badge>}
+          {counts.assessed > 0 && <Badge variant="info">已自评 {counts.assessed}</Badge>}
+          {exam && counts.pending === 0 && <Badge variant={passed ? 'success' : 'error'}>{passed ? '达到合格分' : '未达到合格分'}</Badge>}
+        </div>
+      </Card>
+      <Card aria-labelledby="session-question-results">
+        <h2 id="session-question-results" className="mb-3 text-lg font-bold text-violet-950">逐题结果</h2>
+        <ol className="grid gap-2">
+          {rows.map((row, index) => (
+            <ResultQuestion
+              key={row.record.question.id}
+              row={row}
+              index={index}
+              bank={bank}
+              favorite={projection?.favorites[row.record.question.id] ?? false}
+              initiallyOpen={rows.length === 1}
+              onToggleFavorite={() => { void toggleFavorite(row.record) }}
+            />
+          ))}
+        </ol>
+      </Card>
     </div>
   )
 }

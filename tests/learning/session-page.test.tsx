@@ -123,3 +123,17 @@ it('多选可用数字和鼠标增减选项，回车提交后锁定', async () =
   expect(second).toBeDisabled()
   expect(screen.getByText('答案与解析')).toBeInTheDocument()
 })
+
+it('答错后切到不同题型时只显示当前题', async () => {
+  const user = userEvent.setup()
+  renderSession(true)
+  await user.click(await screen.findByRole('radio', { name: '100 万元' }))
+  expect(screen.getByText('回答错误', { exact: true })).toBeVisible()
+
+  await user.click(screen.getByRole('button', { name: '下一题' }))
+
+  expect(screen.getByRole('heading', { name: '练习 · 第 2 / 2 题' })).toBeVisible()
+  expect(screen.getAllByRole('article')).toHaveLength(1)
+  expect(screen.queryByRole('radio')).not.toBeInTheDocument()
+  expect(screen.getAllByRole('checkbox').length).toBeGreaterThan(0)
+})

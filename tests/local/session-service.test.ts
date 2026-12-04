@@ -28,6 +28,15 @@ const release = 'b'.repeat(64)
 
 describe('session service', () => {
 
+  it('starts new practice sessions in question type order, preserving the order within each type', async () => {
+    const sessions = new SessionService(await openStore())
+    const questions = [question(1), question(3), question(0), question(2)]
+    const created = await sessions.createSession({ mode: 'practice', bank_release: release, subject_id: 'accounting', questions })
+
+    expect(created.payload.questions.map(({ question_id }) => question_id)).toEqual([id(3), id(2), id(0), id(1)])
+    expect(questions.map(({ question_id }) => question_id)).toEqual([id(1), id(3), id(0), id(2)])
+  })
+
   it('grades the actual objective answer instead of trusting a static result', async () => {
     const store = await openStore()
     const sessions = new SessionService(store)

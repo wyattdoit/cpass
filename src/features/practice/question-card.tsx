@@ -15,11 +15,10 @@ interface QuestionCardProps {
   favorite: boolean
   onToggleFavorite(): void
   terms?: readonly Term[]
-  feedback?: boolean | null | undefined
   shortcuts?: boolean
 }
 
-export function QuestionCard({ record, answer, onChange, disabled = false, favorite, onToggleFavorite, terms = [], feedback, shortcuts = false }: QuestionCardProps) {
+export function QuestionCard({ record, answer, onChange, disabled = false, favorite, onToggleFavorite, terms = [], shortcuts = false }: QuestionCardProps) {
   const { question } = record
   const selected = answer && 'selected_option' in answer ? answer.selected_option : null
   const selectedMany = answer && 'selected_options' in answer ? answer.selected_options : []
@@ -86,11 +85,6 @@ export function QuestionCard({ record, answer, onChange, disabled = false, favor
           />
           <span className="text-sm text-slate-500">{Array.from(text).length} / 5000 字</span>
         </div>
-      )}
-      {feedback !== undefined && (
-        <p role="status" className={cn('rounded-xl font-semibold', shortcuts ? 'px-3 py-2 text-sm' : 'p-3', feedback ? 'bg-emerald-50 text-emerald-900' : 'bg-red-50 text-red-900')}>
-          {feedback ? '回答正确' : '回答错误'}
-        </p>
       )}
       {terms.length > 0 && (
         <div className="flex flex-wrap gap-2" aria-label="相关术语">
