@@ -4,7 +4,7 @@ import { shuffled } from '@/features/learning/question-utils.ts'
 export interface PracticeFilters {
   subjectId: SubjectId
   chapterId: string
-  tags: readonly string[]
+  sources: readonly string[]
   types: readonly QuestionType[]
 }
 
@@ -12,7 +12,7 @@ export function filterPracticeQuestions(records: readonly QuestionVersionRecord[
   return records.filter(({ question }) => (
     question.subject_id === filters.subjectId
     && (filters.chapterId === 'all' || question.chapter_id === filters.chapterId)
-    && (filters.tags.length === 0 || question.tags.some((tag) => filters.tags.includes(tag)))
+    && (filters.sources.length === 0 || filters.sources.includes(question.source.label))
     && filters.types.includes(question.type)
   ))
 }

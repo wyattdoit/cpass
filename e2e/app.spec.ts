@@ -181,18 +181,18 @@ test('截图中的练习题可用键盘作答，桌面和手机首屏可见解�
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
 })
 
-test('章节练习按章节、标签和题型随机组卷', async ({ page }) => {
+test('章节练习按章节、来源和题型随机组卷', async ({ page }) => {
   await page.goto('/#/practice?subject=taxation')
   await expect(page.getByRole('heading', { name: '章节练习' })).toBeVisible()
   await page.getByLabel('章节').selectOption({ label: '第 12 章 · 第十二章 国际税收税务管理实务' })
-  await page.getByLabel('随机抽题数量').selectOption('3')
-  await page.getByRole('checkbox', { name: '单项选择题', exact: true }).check()
+  await page.getByLabel('随机抽题数量').selectOption('20')
+  await page.getByRole('checkbox', { name: '斯尔·只做好题（税法）', exact: true }).check()
   await page.getByRole('checkbox', { name: '多选题', exact: true }).uncheck()
   await page.getByRole('checkbox', { name: '主观题', exact: true }).uncheck()
-  await expect(page.getByRole('region', { name: '本次随机抽取 · 3 题' })).toBeVisible()
+  await expect(page.getByRole('region', { name: '本次随机抽取 · 20 题' })).toBeVisible()
   await page.getByRole('button', { name: '开始随机练习' }).click()
   await expect(page).toHaveURL(/#\/session\//)
-  await expect(page.getByRole('heading', { name: '练习 · 第 1 / 3 题' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '练习 · 第 1 / 20 题' })).toBeVisible()
   await expect(page.getByRole('radio').first()).toBeVisible()
 })
 

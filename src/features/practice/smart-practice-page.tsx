@@ -25,20 +25,20 @@ export function SmartPracticePage() {
   const [search, setSearch] = useSearchParams()
   const subject = SUBJECT_IDS.find((id) => id === search.get('subject')) ?? bank?.subjects[0]?.id
   const [chapter, setChapter] = useState('all')
-  const [tags, setTags] = useState<string[]>([])
+  const [sources, setSources] = useState<string[]>([])
   const [types, setTypes] = useState<QuestionType[]>([...QUESTION_TYPES])
-  const [count, setCount] = useState(5)
+  const [count, setCount] = useState(20)
   const [starting, setStarting] = useState(false)
   const [startError, setStartError] = useState<string>()
 
   const chapters = useMemo(() => bank?.chapters.filter((item) => item.subject_id === subject).toSorted((a, b) => a.order - b.order) ?? [], [bank, subject])
   const chapterPool = useMemo(() => subject ? filterPracticeQuestions(bank?.questions ?? [], {
-    subjectId: subject, chapterId: chapter, tags: [], types: QUESTION_TYPES,
+    subjectId: subject, chapterId: chapter, sources: [], types: QUESTION_TYPES,
   }) : [], [bank, chapter, subject])
-  const availableTags = useMemo(() => [...new Set(chapterPool.flatMap(({ question }) => question.tags))].sort((a, b) => a.localeCompare(b, 'zh-CN')), [chapterPool])
+  const availableSources = useMemo(() => [...new Set(chapterPool.map(({ question }) => question.source.label))].sort((a, b) => a.localeCompare(b, 'zh-CN')), [chapterPool])
   const filteredRecords = useMemo(() => subject ? filterPracticeQuestions(bank?.questions ?? [], {
-    subjectId: subject, chapterId: chapter, tags, types,
-  }) : [], [bank, chapter, subject, tags, types])
+    subjectId: subject, chapterId: chapter, sources, types,
+  }) : [], [bank, chapter, subject, sources, types])
 
   if (loading) return <Loading label="正在加载并校验题库" />
   if (loadError) return <Empty title="题库加载失败" description={loadError} />
@@ -48,19 +48,19 @@ export function SmartPracticePage() {
 
   function changeSubject(value: string) {
     setChapter('all')
-    setTags([])
+    setSources([])
     setStartError(undefined)
     setSearch({ subject: value }, { replace: true })
   }
 
   function changeChapter(value: string) {
     setChapter(value)
-    setTags([])
+    setSources([])
     setStartError(undefined)
   }
 
-  function toggleTag(value: string) {
-    setTags((current) => current.includes(value) ? current.filter((tag) => tag !== value) : [...current, value])
+  function toggleSource(value: string) {
+    setSources((current) => current.includes(value) ? current.filter((source) => source !== value) : [...current, value])
     setStartError(undefined)
   }
 
@@ -88,7 +88,7 @@ export function SmartPracticePage() {
     <div className="mx-auto grid max-w-3xl gap-6">
       <header>
         <h1 className="text-3xl font-bold tracking-tight text-violet-950">章节练习</h1>
-        <p className="mt-2 max-w-xl leading-7 text-slate-600">先选科目和章节，再按标签与题型筛选。系统会从符合条件的题目中随机抽题，单选、多选和主观题可自由组合。</p>
+        <p className="mt-2 max-w-xl leading-7 text-slate-600">先选科目和章节，再按来源与题型筛选。系统会从符合条件的题目中随机抽题，单选、多选和主观题可自由组合。</p>
       </header>
       <Card aria-labelledby="practice-settings-title">
         <h2 id="practice-settings-title" className="mb-3 text-lg font-bold text-violet-950">设置本次练习</h2>
@@ -106,7 +106,7 @@ export function SmartPracticePage() {
           </label>
           <label className="grid gap-2 text-sm font-semibold text-slate-800">随机抽题数量
             <select className="glass-input min-h-11 rounded-xl border px-3" value={count} disabled={starting} onChange={(event) => setCount(Number(event.target.value))}>
-              {[1, 3, 5, 10, 20].map((size) => <option key={size} value={size}>{size} 题</option>)}
+              {[20, 50, 100, 200].map((size) => <option key={size} value={size}>{size} 题</option>)}
             </select>
           </label>
         </div>
@@ -121,16 +121,16 @@ export function SmartPracticePage() {
           </div>
         </fieldset>
         <fieldset className="mt-6" disabled={starting}>
-          <legend className="text-sm font-semibold text-slate-800">标签（可多选，匹配任一标签）</legend>
-          {availableTags.length > 0 ? (
+          <legend className="text-sm font-semibold text-slate-800">来源（可多选，匹配任一来源）</legend>
+          {availableSources.length > 0 ? (
             <div className="mt-3 flex max-h-44 flex-wrap gap-2 overflow-y-auto pr-1">
-              {availableTags.map((tag) => (
-                <label key={tag} className="flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white/70 px-3 text-sm text-slate-700 has-checked:border-violet-500 has-checked:bg-violet-50 has-checked:text-violet-950">
-                  <input type="checkbox" checked={tags.includes(tag)} onChange={() => toggleTag(tag)} />{tag}
+              {availableSources.map((source) => (
+                <label key={source} className="flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white/70 px-3 text-sm text-slate-700 has-checked:border-violet-500 has-checked:bg-violet-50 has-checked:text-violet-950">
+                  <input type="checkbox" checked={sources.includes(source)} onChange={() => toggleSource(source)} />{source}
                 </label>
               ))}
             </div>
-          ) : <p className="mt-3 text-sm text-slate-600">当前章节暂无标签。</p>}
+          ) : <p className="mt-3 text-sm text-slate-600">当前章节暂无来源。</p>}
         </fieldset>
         {dataLoading ? <p role="status" className="mt-4 text-sm text-slate-600">正在准备工作区…</p> : (
           <section aria-labelledby="practice-preview-title" className="glass-well mt-6 rounded-xl p-4" aria-live="polite">
@@ -145,7 +145,7 @@ export function SmartPracticePage() {
               ))}
             </dl>
             {types.length === 0 && <p className="mt-3 text-sm text-slate-600">请至少选择一种题型。</p>}
-            {types.length > 0 && total === 0 && <p className="mt-3 text-sm text-slate-600">没有符合当前条件的题目，请调整章节、标签或题型。</p>}
+            {types.length > 0 && total === 0 && <p className="mt-3 text-sm text-slate-600">没有符合当前条件的题目，请调整章节、来源或题型。</p>}
           </section>
         )}
         {(startError || (!sessions && workspaceError)) && <p role="alert" className="mt-4 text-sm text-red-700">{startError ?? workspaceError}</p>}

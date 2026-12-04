@@ -15,38 +15,38 @@ function recordOfType(type: QuestionType): QuestionVersionRecord {
 const [firstChapter, secondChapter] = bank.chapters.filter((chapter) => chapter.subject_id === 'accounting')
 if (!firstChapter || !secondChapter) throw new Error('missing chapter fixtures')
 
-function practiceRecord(type: QuestionType, chapterId: string, tags: string[]): QuestionVersionRecord {
+function practiceRecord(type: QuestionType, chapterId: string, sourceLabel: string): QuestionVersionRecord {
   const record = recordOfType(type)
   return {
     ...record,
-    question: { ...record.question, subject_id: 'accounting', chapter_id: chapterId, tags },
+    question: { ...record.question, subject_id: 'accounting', chapter_id: chapterId, source: { ...record.question.source, label: sourceLabel } },
   }
 }
 
 const records = [
-  practiceRecord('single_choice', firstChapter.id, ['基础']),
-  practiceRecord('multiple_choice', firstChapter.id, ['重点', '新增']),
-  practiceRecord('subjective', firstChapter.id, ['新增']),
-  practiceRecord('single_choice', secondChapter.id, ['新增']),
+  practiceRecord('single_choice', firstChapter.id, '东奥'),
+  practiceRecord('multiple_choice', firstChapter.id, '斯尔'),
+  practiceRecord('subjective', firstChapter.id, '斯尔'),
+  practiceRecord('single_choice', secondChapter.id, '斯尔'),
 ]
 
 describe('章节练习选题', () => {
-  it('按科目、章节、任一标签和所选题型筛选', () => {
+  it('按科目、章节、任一来源和所选题型筛选', () => {
     const selected = filterPracticeQuestions(records, {
       subjectId: 'accounting',
       chapterId: firstChapter.id,
-      tags: ['新增'],
+      sources: ['斯尔'],
       types: ['single_choice', 'multiple_choice'],
     })
 
     expect(selected.map(({ question }) => question.type)).toEqual(['multiple_choice'])
   })
 
-  it('全部章节、无标签和全部题型不会额外排除题目', () => {
+  it('全部章节、全部来源和全部题型不会额外排除题目', () => {
     const selected = filterPracticeQuestions(records, {
       subjectId: 'accounting',
       chapterId: 'all',
-      tags: [],
+      sources: [],
       types: QUESTION_TYPES,
     })
 

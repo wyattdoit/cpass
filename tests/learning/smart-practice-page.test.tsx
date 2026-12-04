@@ -28,15 +28,15 @@ function renderPractice() {
   const chapters = bank.chapters.filter((chapter) => chapter.subject_id === 'accounting')
   const [firstChapter, secondChapter] = chapters
   if (!firstChapter || !secondChapter) throw new Error('missing chapter fixtures')
-  const makeRecord = (type: QuestionType, chapterId: string, tags: string[]) => {
+  const makeRecord = (type: QuestionType, chapterId: string, sourceLabel: string) => {
     const record = recordOfType(type)
-    return { ...record, question: { ...record.question, subject_id: 'accounting' as const, chapter_id: chapterId, tags } }
+    return { ...record, question: { ...record.question, subject_id: 'accounting' as const, chapter_id: chapterId, source: { ...record.question.source, label: sourceLabel } } }
   }
   const records = [
-    makeRecord('single_choice', firstChapter.id, ['基础']),
-    makeRecord('multiple_choice', firstChapter.id, ['重点', '新增']),
-    makeRecord('subjective', firstChapter.id, ['新增']),
-    makeRecord('single_choice', secondChapter.id, ['新增']),
+    makeRecord('single_choice', firstChapter.id, '东奥'),
+    makeRecord('multiple_choice', firstChapter.id, '斯尔'),
+    makeRecord('subjective', firstChapter.id, '斯尔'),
+    makeRecord('single_choice', secondChapter.id, '斯尔'),
   ]
   const repository = new QuestionRepository({ fetcher: vi.fn() as unknown as typeof globalThis.fetch })
   const createSession = vi.fn<LearningContextValue['createSession']>(async () => globalThis.crypto.randomUUID())
@@ -75,7 +75,17 @@ function renderPractice() {
 }
 
 describe('章节练习页面', () => {
-  it('按章节、标签和题型筛选后随机组卷', async () => {
+  it('默认抽取 20 题并提供集中刷题数量选项', () => {
+    renderPractice()
+
+    const count = screen.getByLabelText('随机抽题数量')
+    expect(count).toHaveValue('20')
+    expect(Array.from(count.querySelectorAll('option')).map((option) => option.textContent)).toEqual([
+      '20 题', '50 题', '100 题', '200 题',
+    ])
+  })
+
+  it('按章节、来源和题型筛选后随机组卷', async () => {
     const user = userEvent.setup()
     const { createSession, firstChapter, records } = renderPractice()
 
@@ -86,7 +96,7 @@ describe('章节练习页面', () => {
     expect(screen.getByRole('checkbox', { name: '主观题' })).toBeChecked()
 
     await user.selectOptions(screen.getByLabelText('章节'), firstChapter.id)
-    await user.click(screen.getByRole('checkbox', { name: '新增' }))
+    await user.click(screen.getByRole('checkbox', { name: '斯尔' }))
     await user.click(screen.getByRole('checkbox', { name: '主观题' }))
 
     expect(screen.getByText('本次随机抽取 · 1 题')).toBeInTheDocument()
@@ -99,14 +109,14 @@ describe('章节练习页面', () => {
     expect(await screen.findByText('会话已创建')).toBeInTheDocument()
   })
 
-  it('切换章节时清理失效标签，至少保留一种题型才能开始', async () => {
+  it('切换章节时清理失效来源，至少保留一种题型才能开始', async () => {
     const user = userEvent.setup()
     const { firstChapter, secondChapter } = renderPractice()
 
     await user.selectOptions(screen.getByLabelText('章节'), firstChapter.id)
-    await user.click(screen.getByRole('checkbox', { name: '基础' }))
+    await user.click(screen.getByRole('checkbox', { name: '东奥' }))
     await user.selectOptions(screen.getByLabelText('章节'), secondChapter.id)
-    expect(screen.queryByRole('checkbox', { name: '基础' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('checkbox', { name: '东奥' })).not.toBeInTheDocument()
 
     for (const label of ['单选题', '多选题', '主观题']) {
       await user.click(screen.getByRole('checkbox', { name: label }))
