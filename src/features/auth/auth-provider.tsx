@@ -4,6 +4,7 @@ import type { ReactNode } from 'react'
 import { useAppConfig } from '@/app/config.ts'
 import { SupabaseEventApi } from '@/data/supabase/event-api.ts'
 import type { EventGateway } from '@/data/supabase/event-api.ts'
+import type { RequestAiGrade } from '@/data/supabase/subjective-grading-api.ts'
 import { SyncEngine } from '@/data/sync/sync-engine.ts'
 import type { SyncEngineOptions } from '@/data/sync/sync-engine.ts'
 
@@ -30,7 +31,7 @@ export interface AuthProviderProps {
 export function AuthProvider({ children, gateway: suppliedGateway, eventGateway: suppliedEventGateway, createSyncEngine }: AuthProviderProps) {
   const { supabaseUrl, supabasePublishableKey } = useAppConfig()
   const configured = Boolean(supabaseUrl && supabasePublishableKey)
-  const [cloud, setCloud] = useState<{ gateway: AuthGateway; events: EventGateway } | null>(null)
+  const [cloud, setCloud] = useState<{ gateway: AuthGateway; events: EventGateway; requestAiGrade: RequestAiGrade } | null>(null)
   const [cloudError, setCloudError] = useState<string | null>(null)
   const [loadAttempt, setLoadAttempt] = useState(0)
   const gateway = suppliedGateway ?? cloud?.gateway
@@ -47,7 +48,14 @@ export function AuthProvider({ children, gateway: suppliedGateway, eventGateway:
     ]).then(([clientModule, authModule]) => {
       if (!active) return
       const client = clientModule.createSupabaseBrowserClient({ url: supabaseUrl, publishableKey: supabasePublishableKey })
-      if (client) setCloud({ gateway: new authModule.SupabaseAuthGateway(client), events: new SupabaseEventApi(client) })
+      if (client) setCloud({
+        gateway: new authModule.SupabaseAuthGateway(client),
+        events: new SupabaseEventApi(client),
+        requestAiGrade: async (question, answer) => {
+          const { requestSubjectiveGrade } = await import('@/data/supabase/subjective-grading-api.ts')
+          return requestSubjectiveGrade(client, question, answer)
+        },
+      })
     }).catch((cause: unknown) => {
       if (!active) return
       console.error('加载云端登录失败', cause)
@@ -118,6 +126,7 @@ export function AuthProvider({ children, gateway: suppliedGateway, eventGateway:
     ...state,
     store,
     sync,
+    requestAiGrade: state.status === 'authenticated' && !state.offline ? cloud?.requestAiGrade : undefined,
     avatar: avatarSelection?.userId === userId ? avatarSelection.avatar : savedAvatar,
     selectAvatar: (avatar) => {
       if (!userId) return

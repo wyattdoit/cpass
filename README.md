@@ -44,6 +44,16 @@ VITE_SUPABASE_PUBLISHABLE_KEY=
 
 `secret`、`service_role`、数据库密码、访问令牌以及 OAuth Client Secret 均不得写入任何 `VITE_` 变量、前端源码或本仓库的示例环境文件。
 
+## 主观题 AI 批改
+
+**管理员配置。** 打开本站使用的 Supabase 项目，进入 **Edge Functions → Secrets**。新增 `DEEPSEEK_API_KEY`，将已有的 DeepSeek Platform Key 粘贴到值里并保存。Key 由 `grade-subjective` 服务端函数读取。配置入口见 [Supabase 官方文档](https://supabase.com/docs/guides/functions/secrets)。
+
+**部署。** 将本功能发布到 `main` 后，现有 GitHub Actions 会先更新 Supabase 数据库，再部署 `grade-subjective`，最后发布网页。首次发布完成后，用登录账号提交一道主观题跑一次批改，检查逐项建议分和理由能否显示。
+
+**学员操作。** 联网登录后，在练习成绩页展开已作答的主观题，或者从「错题集 → 待自评」打开题目。点击「AI 批改」，核对建议分和理由，按需改分后点「保存自评」。学员无需配置自己的 Key。达到额度或服务暂时不可用时，可以手动自评。
+
+网站共用管理员的 DeepSeek 额度。按北京时间计算，每个账号每天最多发起 100 次，全站每天最多发起 200 次。服务端开始向 DeepSeek 发请求前预扣一次额度。点击后会发送题目、参考答案、评分点和本次作答。
+
 ## 常用命令
 
 | 命令 | 用途 |
@@ -117,7 +127,7 @@ PWA 使用确认后更新的注册方式，应用壳由 Workbox 预缓存。Supa
 2. 创建 **production environment**，配置 `SUPABASE_ACCESS_TOKEN` 和 `SUPABASE_PROJECT_REF` 两个 Secrets；建议开启 required reviewers。破坏性迁移另需 `MIGRATION_BACKUP_APPROVED=yes` 和备份证明。
 3. **Settings → Pages → Build and deployment → Source** 选择 **GitHub Actions**。
 
-之后，PR 只运行验证；推送 `main` 会依次执行验证、Supabase 迁移和 Pages 发布。任何验证、最新 SHA 检查或迁移失败都会阻止发布。
+之后，PR 运行验证。推送 `main` 会依次执行验证、Supabase 迁移、批改函数部署和 Pages 发布。前面的步骤失败会阻止 Pages 发布。
 
 ## 测试约定
 

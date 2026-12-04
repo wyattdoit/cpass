@@ -7,6 +7,7 @@ import type { LocalEventStore } from '@/data/local/event-store.ts'
 import type { CreateSessionInput, SessionService } from '@/data/local/session-service.ts'
 import type { QuestionDownloads } from '@/data/questions/downloads.ts'
 import type { QuestionRepository } from '@/data/questions/repository.ts'
+import type { RequestAiGrade } from '@/data/supabase/subjective-grading-api.ts'
 
 export interface LearningContextValue {
   store: LocalEventStore | null
@@ -27,6 +28,7 @@ export interface LearningContextValue {
   createSession(input: CreateSessionInput): Promise<string>
   toggleFavorite(record: QuestionVersionRecord): Promise<void>
   submitSelfGrade(attempt: AttemptSubmittedEvent, results: readonly RubricResult[]): Promise<void>
+  requestAiGrade?: RequestAiGrade | undefined
   savePlan(plan: Plan): Promise<void>
 }
 

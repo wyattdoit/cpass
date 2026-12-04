@@ -36,7 +36,7 @@ export function Workspace() {
   if (auth.status !== 'authenticated') return <GuestWorkspace />
 
   return (
-    <LearningProvider key={auth.userId} store={auth.store}>
+    <LearningProvider key={auth.userId} store={auth.store} requestAiGrade={auth.requestAiGrade}>
       <Outlet />
     </LearningProvider>
   )

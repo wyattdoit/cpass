@@ -1,6 +1,7 @@
 import { createContext, useContext } from 'react'
 
 import type { LocalEventStore } from '@/data/local/event-store.ts'
+import type { RequestAiGrade } from '@/data/supabase/subjective-grading-api.ts'
 import type { SyncEngine } from '@/data/sync/sync-engine.ts'
 
 import type { AuthSnapshot } from './auth-controller.ts'
@@ -10,6 +11,7 @@ export interface AuthContextValue extends AuthSnapshot {
   store: LocalEventStore | null
   sync: SyncEngine | null
   avatar: AvatarId
+  requestAiGrade?: RequestAiGrade | undefined
   selectAvatar(avatar: AvatarId): void
   saveDisplayName(value: string): Promise<void>
   login(): Promise<void>

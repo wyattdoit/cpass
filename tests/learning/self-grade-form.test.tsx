@@ -36,4 +36,42 @@ describe('主观题自评', () => {
     await user.click(screen.getByRole('button', { name: /保存自评/ }))
     expect(await screen.findByRole('status')).toHaveTextContent('自评已保存')
   })
+
+  it('填入 AI 建议分和理由，由用户修改后保存', async () => {
+    const user = userEvent.setup()
+    const submitSelfGrade = vi.fn()
+    const requestAiGrade = vi.fn().mockResolvedValue(question.rubric.map(({ id, score }, index) => ({
+      rubric_id: id,
+      score: index === 0 ? score : 0,
+      reason: `评分理由 ${index + 1}`,
+    })))
+    const value = createLearningValue({ submitSelfGrade, requestAiGrade })
+    render(<LearningContext.Provider value={value}><SelfGradeForm attempt={attempt} question={question} existing={null} /></LearningContext.Provider>)
+
+    await user.click(screen.getByRole('button', { name: 'AI 批改' }))
+    expect(await screen.findByText(/评分理由 1/)).toBeVisible()
+    expect(requestAiGrade).toHaveBeenCalledOnce()
+    expect(requestAiGrade).toHaveBeenCalledWith(question, '测试答案')
+    expect(submitSelfGrade).not.toHaveBeenCalled()
+    const [firstScore] = screen.getAllByRole('spinbutton')
+    expect(firstScore).toHaveValue(question.rubric[0]?.score)
+    expect(firstScore).toHaveAccessibleDescription(/评分理由 1/)
+    await user.clear(firstScore!)
+    await user.click(screen.getByRole('button', { name: `保存自评（0 / ${question.max_score} 分）` }))
+    expect(submitSelfGrade).toHaveBeenCalledWith(attempt, question.rubric.map(({ id }) => ({ rubric_id: id, score: 0 })))
+  })
+
+  it('批改失败时保留用户已经填写的分数', async () => {
+    const user = userEvent.setup()
+    const requestAiGrade = vi.fn().mockRejectedValue(new Error('今日 AI 批改次数已用完'))
+    const value = createLearningValue({ requestAiGrade })
+    render(<LearningContext.Provider value={value}><SelfGradeForm attempt={attempt} question={question} existing={null} /></LearningContext.Provider>)
+    const [firstScore] = screen.getAllByRole('spinbutton')
+    await user.clear(firstScore!)
+    await user.type(firstScore!, '1')
+    await user.click(screen.getByRole('button', { name: 'AI 批改' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('今日 AI 批改次数已用完')
+    expect(firstScore).toHaveValue(1)
+    expect(screen.getByRole('button', { name: /保存自评/ })).toBeEnabled()
+  })
 })
