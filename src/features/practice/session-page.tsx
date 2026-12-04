@@ -261,11 +261,37 @@ export function SessionPage() {
         </div>
       )}
       <Progress value={answeredCount} max={records.length} label={`已作答 ${answeredCount} / ${records.length}`} />
+      {canReturn && (
+        <nav aria-label="答题卡" className="flex flex-wrap gap-2">
+          {records.map((item, itemIndex) => {
+            const result = feedback[item.question.id]
+            const answered = isAnswered(drafts[item.question.id])
+            const status = result === true ? '回答正确' : result === false ? '回答错误' : answered ? '已作答' : '未作答'
+            const color = result === true
+              ? 'border-emerald-500 bg-emerald-50 text-emerald-900'
+              : result === false
+                ? 'border-red-500 bg-red-50 text-red-900'
+                : answered ? 'border-slate-400 bg-slate-100 text-slate-800' : 'border-slate-300 bg-white'
+            return (
+              <button
+                key={item.question.id}
+                type="button"
+                aria-label={`转到第 ${itemIndex + 1} 题，${status}`}
+                aria-current={itemIndex === index ? 'step' : undefined}
+                onClick={() => setPosition(itemIndex)}
+                className={`min-h-11 min-w-11 rounded-lg border px-2 ${color} ${itemIndex === index ? 'ring-2 ring-violet-700 ring-offset-2' : ''}`}
+              >
+                {itemIndex + 1}
+              </button>
+            )
+          })}
+        </nav>
+      )}
       <QuestionCard
         record={record}
         answer={answer}
         onChange={changeAnswer}
-        disabled={Boolean(result !== undefined && !immediateFeedback)}
+        disabled={result !== undefined}
         favorite={projection?.favorites[question.id] ?? false}
         onToggleFavorite={() => { void toggleFavorite(record) }}
         terms={terms}
@@ -298,32 +324,6 @@ export function SessionPage() {
           <Button variant={isExam ? 'danger' : 'primary'} onClick={() => void finalize('manual')}>确认提交</Button>
         </div>
       </Dialog>
-      {canReturn && (
-        <nav aria-label="答题卡" className="flex flex-wrap gap-2">
-          {records.map((item, itemIndex) => {
-            const result = feedback[item.question.id]
-            const answered = isAnswered(drafts[item.question.id])
-            const status = result === true ? '回答正确' : result === false ? '回答错误' : answered ? '已作答' : '未作答'
-            const color = result === true
-              ? 'border-emerald-500 bg-emerald-50 text-emerald-900'
-              : result === false
-                ? 'border-red-500 bg-red-50 text-red-900'
-                : answered ? 'border-slate-400 bg-slate-100 text-slate-800' : 'border-slate-300 bg-white'
-            return (
-              <button
-                key={item.question.id}
-                type="button"
-                aria-label={`转到第 ${itemIndex + 1} 题，${status}`}
-                aria-current={itemIndex === index ? 'step' : undefined}
-                onClick={() => setPosition(itemIndex)}
-                className={`min-h-11 min-w-11 rounded-lg border px-2 ${color} ${itemIndex === index ? 'ring-2 ring-violet-700 ring-offset-2' : ''}`}
-              >
-                {itemIndex + 1}
-              </button>
-            )
-          })}
-        </nav>
-      )}
     </div>
   )
 }

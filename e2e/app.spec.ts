@@ -133,11 +133,20 @@ test('访客练习计时包含小数毫秒时仍可保存、恢复和交卷', as
 
 test('访客答错后自动进入个人错题集并显示展开解析', async ({ page }) => {
   await startAccountingQuestion(page)
-  await page.getByRole('radio', { name: /单位负责人应对本单位会计工作/ }).check()
+  const wrongAnswer = page.getByRole('radio', { name: /单位负责人应对本单位会计工作/ })
+  const correctAnswer = page.getByRole('radio', { name: '出纳人员可以兼任会计软件管理工作', exact: true })
+  await wrongAnswer.check()
 
   await expect(page.getByText('回答错误', { exact: true })).toBeVisible()
   await expect(page.locator('details').filter({ hasText: '答案与解析' })).toHaveAttribute('open', '')
-  await expect(page.getByRole('button', { name: '转到第 1 题，回答错误' })).toHaveClass(/bg-red-50/)
+  await expect(correctAnswer).toBeDisabled()
+  await expect(page.getByRole('status').filter({ hasText: '进度已保存' })).toBeVisible()
+  await page.reload()
+  await expect(wrongAnswer).toBeChecked()
+  await expect(correctAnswer).toBeDisabled()
+  const answerSheet = page.getByRole('navigation', { name: '答题卡' })
+  await expect(answerSheet.locator('xpath=preceding-sibling::*[1]')).toContainText('已作答 1 / 1')
+  await expect(answerSheet.getByRole('button', { name: '转到第 1 题，回答错误' })).toHaveClass(/bg-red-50/)
   await page.getByRole('button', { name: '完成练习' }).click()
   await page.getByRole('dialog', { name: '完成练习' }).getByRole('button', { name: '确认提交' }).click()
   await page.getByRole('link', { name: '查看个人错题集' }).click()
