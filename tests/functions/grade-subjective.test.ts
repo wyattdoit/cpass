@@ -20,6 +20,13 @@ const suggestion = {
   ],
 }
 
+const modelSuggestion = {
+  rubric_results: [
+    { ...suggestion.rubric_results[0]!, evidence: [] },
+    { ...suggestion.rubric_results[1]!, evidence: ['40 元'] },
+  ],
+}
+
 function gradingRequest(body: unknown = submission, authorization = 'Bearer valid-user-token') {
   return new Request('https://project.supabase.co/functions/v1/grade-subjective', {
     method: 'POST',
@@ -36,7 +43,7 @@ function dependencies() {
   return {
     authenticate: vi.fn<(token: string) => Promise<string | null>>().mockResolvedValue('user-id'),
     consumeQuota: vi.fn<(userId: string) => Promise<boolean>>().mockResolvedValue(true),
-    fetch: vi.fn<typeof fetch>().mockImplementation(async () => modelResponse(suggestion)),
+    fetch: vi.fn<typeof fetch>().mockImplementation(async () => modelResponse(modelSuggestion)),
     apiKey: 'mock-key',
   }
 }
@@ -82,6 +89,26 @@ describe('主观题批改接口', () => {
     expect((await gradeSubjective(gradingRequest(), deps)).status).toBe(401)
     expect(deps.consumeQuota).not.toHaveBeenCalled()
     expect(deps.fetch).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    { name: '未提供引用', evidence: [] },
+    { name: '把参考答案当作作答', evidence: ['100 − 60', '40 元'] },
+  ])('不给缺少作答原文依据的项目加分（$name）', async ({ evidence }) => {
+    const deps = dependencies()
+    deps.fetch.mockImplementation(async () => modelResponse({
+      rubric_results: [
+        { rubric_id: 'formula', score: 1, reason: '写出了完整算式', evidence },
+        modelSuggestion.rubric_results[1],
+      ],
+    }))
+
+    const response = await gradeSubjective(gradingRequest(), deps)
+    expect(response.status).toBe(200)
+    await expect(response.json()).resolves.toEqual({ rubric_results: [
+      { rubric_id: 'formula', score: 0, reason: expect.stringContaining('作答原文') },
+      suggestion.rubric_results[1],
+    ] })
   })
 
   it('Key 未配置或额度已用完时不请求模型', async () => {
