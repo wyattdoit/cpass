@@ -11,16 +11,17 @@ import { createLearningValue, emptyProjection, testBank } from './page-test-util
 
 const sessionId = '10000000-0000-4000-8000-000000000099'
 
-function renderSession() {
+function renderSession(includeMultiple = false) {
   const record = testBank.questions[0]
-  if (!record) throw new Error('missing question fixture')
+  const multiple = testBank.questions.find(({ question }) => question.type === 'multiple_choice')
+  if (!record || !multiple) throw new Error('missing question fixture')
   const checkpoint: SessionCheckpointedEvent['payload'] = {
     bank_release: testBank.release,
     subject_id: 'accounting',
     mode: 'practice',
     exam_id: null,
     config_version: null,
-    questions: sessionDefinitions([record]).map((question) => ({
+    questions: sessionDefinitions(includeMultiple ? [record, multiple] : [record]).map((question) => ({
       question_id: question.question_id,
       version: question.version,
       content_hash: question.content_hash,
@@ -79,4 +80,46 @@ describe('练习即时反馈', () => {
     const questionNumber = screen.getByRole('button', { name: `转到第 1 题，${label}` })
     expect(questionNumber).toHaveClass(color)
   })
+})
+
+it('数字键可暂选和取消单选，切题保留暂选，回车提交后锁定', async () => {
+  const user = userEvent.setup()
+  renderSession(true)
+  const first = await screen.findByRole('radio', { name: '100 万元' })
+
+  await user.keyboard('{ArrowLeft}1')
+  expect(first).toBeChecked()
+  expect(screen.queryByText('答案与解析')).not.toBeInTheDocument()
+  await user.keyboard('1')
+  expect(first).not.toBeChecked()
+  await user.keyboard('12{ArrowRight}')
+  expect(screen.getByRole('heading', { name: '练习 · 第 2 / 2 题' })).toBeInTheDocument()
+  await user.keyboard('{ArrowRight}{ArrowLeft}')
+  const second = screen.getByRole('radio', { name: '102 万元' })
+  expect(second).toBeChecked()
+  await user.keyboard('{Enter}2')
+  expect(second).toBeChecked()
+  expect(second).toBeDisabled()
+  expect(screen.getByText('回答正确', { exact: true })).toBeInTheDocument()
+})
+
+it('多选可用数字和鼠标增减选项，回车提交后锁定', async () => {
+  const user = userEvent.setup()
+  renderSession(true)
+  await screen.findByRole('radio', { name: '102 万元' })
+  await user.keyboard('{ArrowRight}')
+  const [first, second] = screen.getAllByRole('checkbox')
+  if (!first || !second) throw new Error('missing options')
+
+  await user.keyboard('1')
+  await user.click(second)
+  expect(first).toBeChecked()
+  expect(second).toBeChecked()
+  await user.keyboard('1')
+  expect(first).not.toBeChecked()
+  expect(second).toBeChecked()
+  await user.keyboard('{Enter}2')
+  expect(second).toBeChecked()
+  expect(second).toBeDisabled()
+  expect(screen.getByText('答案与解析')).toBeInTheDocument()
 })

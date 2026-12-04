@@ -156,6 +156,31 @@ test('访客答错后自动进入个人错题集并显示展开解析', async ({
   await expect(page.getByText(accountingStem)).toBeVisible()
 })
 
+test('截图中的练习题可用键盘作答，桌面和手机首屏可见解析', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await page.goto('/#/bank')
+  await page.getByLabel('关键词或中英文术语').fill('为消除或显著减少会计错配')
+  await page.getByRole('button', { name: '开始 1 题练习' }).click()
+
+  const option = page.getByRole('radio', { name: '谨慎性', exact: true })
+  await expect(option).toHaveAttribute('aria-keyshortcuts', '2')
+  await page.keyboard.press('2')
+  await expect(option).toBeChecked()
+  await page.keyboard.press('2')
+  await expect(option).not.toBeChecked()
+  await page.keyboard.press('2')
+  await page.keyboard.press('Enter')
+  await expect(option).toBeDisabled()
+  const analysis = page.locator('details').filter({ hasText: '答案与解析' })
+  await expect(analysis).toBeInViewport({ ratio: 1 })
+  await expect(page.getByRole('radio', { name: '可靠性', exact: true })).toBeInViewport()
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(analysis).toBeInViewport({ ratio: 1 })
+  expect(await page.evaluate(() => window.scrollY)).toBe(0)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
+})
+
 test('智能练习在访客答错后把错题排在新题之前', async ({ page }) => {
   await startAccountingQuestion(page)
   await page.getByRole('radio', { name: /单位负责人应对本单位会计工作/ }).check()

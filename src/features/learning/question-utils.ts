@@ -81,6 +81,12 @@ export function isAnswered(answer: AttemptAnswer | { text: '' } | null | undefin
   return answer.text.trim().length > 0
 }
 
+export function toggleMultipleChoice(answer: AttemptAnswer | { text: '' } | null, optionId: string): AttemptAnswer | null {
+  const selected = answer && 'selected_options' in answer ? answer.selected_options : []
+  const next = selected.includes(optionId) ? selected.filter((id) => id !== optionId) : [...selected, optionId]
+  return next.length > 0 ? { selected_options: next } : null
+}
+
 export function answerText(answer: AttemptAnswer | { text: '' } | null | undefined, question: Question): string {
   if (!answer) return '未作答'
   if ('text' in answer) return answer.text || '未作答'

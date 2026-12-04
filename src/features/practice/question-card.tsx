@@ -1,10 +1,11 @@
 import { Badge } from '@/components/ui/Badge.tsx'
 import { Button } from '@/components/ui/Button.tsx'
+import { cn } from '@/components/ui/cn'
 import { MarkdownContent } from '@/components/markdown/markdown-content.tsx'
 import type { QuestionVersionRecord, Term } from '@/domain/content.ts'
 import type { AttemptAnswer } from '@/domain/events.ts'
 
-import { QUESTION_TYPE_LABELS } from '@/features/learning/question-utils.ts'
+import { QUESTION_TYPE_LABELS, toggleMultipleChoice } from '@/features/learning/question-utils.ts'
 
 interface QuestionCardProps {
   record: QuestionVersionRecord
@@ -15,16 +16,18 @@ interface QuestionCardProps {
   onToggleFavorite(): void
   terms?: readonly Term[]
   feedback?: boolean | null | undefined
+  shortcuts?: boolean
 }
 
-export function QuestionCard({ record, answer, onChange, disabled = false, favorite, onToggleFavorite, terms = [], feedback }: QuestionCardProps) {
+export function QuestionCard({ record, answer, onChange, disabled = false, favorite, onToggleFavorite, terms = [], feedback, shortcuts = false }: QuestionCardProps) {
   const { question } = record
   const selected = answer && 'selected_option' in answer ? answer.selected_option : null
   const selectedMany = answer && 'selected_options' in answer ? answer.selected_options : []
   const text = answer && 'text' in answer ? answer.text : ''
+  const shortOptions = question.type !== 'subjective' && question.options.every((option) => option.text.length <= 24)
 
   return (
-    <article className="glass-panel glass-panel-reading grid gap-5 rounded-3xl p-4 sm:p-6">
+    <article className={cn('glass-panel glass-panel-reading grid min-w-0', shortcuts ? 'gap-2 rounded-2xl p-3 sm:gap-3 sm:p-4' : 'gap-5 rounded-3xl p-4 sm:p-6')}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap gap-2">
           <Badge variant="info">{QUESTION_TYPE_LABELS[question.type]}</Badge>
@@ -41,27 +44,27 @@ export function QuestionCard({ record, answer, onChange, disabled = false, favor
           {question.source.page && <> · PDF 第 {question.source.page} 页</>}
         </p>
       )}
-      <MarkdownContent className="text-lg leading-8">{question.stem}</MarkdownContent>
+      <MarkdownContent className={shortcuts ? 'text-base leading-6' : 'text-lg leading-8'}>{question.stem}</MarkdownContent>
       {question.type !== 'subjective' && (
-        <fieldset className="grid gap-3" disabled={disabled}>
-          <legend className="mb-2 text-sm font-semibold text-slate-700">{question.type === 'single_choice' ? '选择一个答案' : '选择所有正确答案'}</legend>
-          {question.options.map((option) => {
+        <fieldset className={cn('grid min-w-0', shortcuts ? 'gap-2 sm:grid-cols-2' : 'gap-3', shortcuts && shortOptions && 'min-[360px]:grid-cols-2')} disabled={disabled}>
+          <legend className="mb-1 text-sm font-semibold text-slate-700">{question.type === 'single_choice' ? '选择一个答案' : '选择所有正确答案'}</legend>
+          {question.options.map((option, index) => {
             const checked = question.type === 'single_choice' ? selected === option.id : selectedMany.includes(option.id)
+            const shortcut = shortcuts && index < 4 ? String(index + 1) : undefined
             return (
-              <label key={option.id} className="glass-answer flex min-h-11 cursor-pointer items-start gap-3 rounded-xl border p-3">
+              <label key={option.id} className={cn('glass-answer flex min-h-11 min-w-0 cursor-pointer rounded-xl border', shortcuts ? 'items-baseline gap-2 px-3 py-2' : 'items-start gap-3 p-3')}>
                 <input
-                  className="mt-1 size-5"
+                  className={cn('shrink-0', shortcuts ? 'relative top-0.5 size-4' : 'mt-1 size-5')}
                   type={question.type === 'single_choice' ? 'radio' : 'checkbox'}
                   name={question.type === 'single_choice' ? `answer-${question.id}` : undefined}
                   checked={checked}
+                  aria-keyshortcuts={disabled ? undefined : shortcut}
                   onChange={() => {
                     if (question.type === 'single_choice') onChange({ selected_option: option.id })
-                    else {
-                      const next = checked ? selectedMany.filter((id) => id !== option.id) : [...selectedMany, option.id]
-                      onChange(next.length > 0 ? { selected_options: next } : null)
-                    }
+                    else onChange(toggleMultipleChoice(answer, option.id))
                   }}
                 />
+                {shortcut && <kbd aria-hidden="true" className="shrink-0 rounded bg-violet-100 px-1 text-xs font-semibold text-violet-950">{shortcut}</kbd>}
                 <MarkdownContent>{option.text}</MarkdownContent>
               </label>
             )
@@ -85,7 +88,7 @@ export function QuestionCard({ record, answer, onChange, disabled = false, favor
         </div>
       )}
       {feedback !== undefined && (
-        <p role="status" className={`rounded-xl p-3 font-semibold ${feedback ? 'bg-emerald-50 text-emerald-900' : 'bg-red-50 text-red-900'}`}>
+        <p role="status" className={cn('rounded-xl font-semibold', shortcuts ? 'px-3 py-2 text-sm' : 'p-3', feedback ? 'bg-emerald-50 text-emerald-900' : 'bg-red-50 text-red-900')}>
           {feedback ? '回答正确' : '回答错误'}
         </p>
       )}
