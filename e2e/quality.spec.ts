@@ -36,9 +36,9 @@ test('手机题库可展开筛选、重置条件并管理选择', async ({ page 
   await page.getByRole('button', { name: '重置筛选' }).click()
   await expect(page.getByLabel('难度')).toHaveValue('all')
   await expect(page.getByLabel('关键词或中英文术语')).toHaveValue('')
-  await expect(page.getByRole('button', { name: '开始 3 题练习' })).toBeEnabled()
+  await expect(page.getByRole('button', { name: '开始 10 题练习' })).toBeEnabled()
 
-  await page.getByRole('checkbox', { name: /选择题目：企业购入/ }).check()
+  await page.getByRole('checkbox', { name: /选择题目：关于会计工作责任/ }).check()
   await expect(page.getByRole('button', { name: '练习已选 1 题' })).toBeVisible()
   await page.getByRole('button', { name: '清空选择' }).click()
   await expect(page.getByRole('button', { name: '清空选择' })).toBeDisabled()
@@ -53,7 +53,7 @@ test('公开页面和答题确认框通过 WCAG AA 自动检查', async ({ page 
   }
 
   await page.goto('/#/bank')
-  await page.getByRole('button', { name: '开始 3 题练习' }).click()
+  await page.getByRole('button', { name: '开始 10 题练习' }).click()
   const sessionResults = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
   expect(sessionResults.violations).toEqual([])
   await page.getByRole('button', { name: '完成练习' }).click()
@@ -72,7 +72,7 @@ test('首页背景静止，减少动态效果时禁用通知箭头过渡', async
 
 test('题库下载到缓存后可离线刷新', async ({ page, context }) => {
   await page.goto('/#/bank')
-  await expect(page.getByText('企业购入一台不需要安装的生产设备', { exact: false }).first()).toBeVisible()
+  await expect(page.getByText('关于会计工作责任，下列表述中错误的是', { exact: false }).first()).toBeVisible()
   await page.evaluate(async () => { await navigator.serviceWorker.ready })
   await page.reload()
   await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller))
@@ -85,5 +85,5 @@ test('题库下载到缓存后可离线刷新', async ({ page, context }) => {
   await page.goto('/#/bank')
   await page.reload()
   await expect(page.getByRole('heading', { name: '题库', exact: true })).toBeVisible()
-  await expect(page.getByText('企业购入一台不需要安装的生产设备', { exact: false }).first()).toBeVisible()
+  await expect(page.getByText('关于会计工作责任，下列表述中错误的是', { exact: false }).first()).toBeVisible()
 })

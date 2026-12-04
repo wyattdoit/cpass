@@ -2,11 +2,8 @@
   "id": "auditing",
   "name": "审计",
   "english_name": "Auditing",
-  "description": "覆盖审计证据、内部控制与实质性程序的原创示例内容。",
-  "chapter_ids": [
-    "e1faea8d-ba88-4570-805b-fbb268ca9ea9",
-    "b9335238-e89e-404c-86e8-6ca0c44747da"
-  ],
+  "description": "审计题库待补充。",
+  "chapter_ids": [],
   "terms": [
     {
       "id": "fea35e0d-8144-4e29-a2b6-6cb379fee47c",

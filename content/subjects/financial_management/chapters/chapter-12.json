@@ -1,0 +1,193 @@
+{
+  "id": "1de49cae-2728-5eba-9a5b-f9aa23cd11b8",
+  "subject_id": "financial_management",
+  "title": "第十二章 成本管理会计的基础概念和基本理论",
+  "order": 12,
+  "description": "成本管理会计的基础概念和基本理论",
+  "questions": [
+    {
+      "id": "1c05b015-5391-5b51-913d-d50be937d23e",
+      "version": 1,
+      "subject_id": "financial_management",
+      "chapter_id": "1de49cae-2728-5eba-9a5b-f9aa23cd11b8",
+      "difficulty": 2,
+      "tags": [
+        "单项选择题",
+        "做新变"
+      ],
+      "stem": "成本按照计入成本对象的方式，可以分为（    ）。",
+      "term_ids": [],
+      "source": {
+        "kind": "practice_material",
+        "label": "斯尔·只做好题（财务成本管理）",
+        "question_number": "12.1",
+        "page": "115",
+        "answer_page": "147",
+        "year": 2026
+      },
+      "assets": [],
+      "type": "single_choice",
+      "options": [
+        {
+          "id": "A",
+          "text": "直接成本与间接成本"
+        },
+        {
+          "id": "B",
+          "text": "制造成本与非制造成本"
+        },
+        {
+          "id": "C",
+          "text": "相关成本与非相关成本"
+        },
+        {
+          "id": "D",
+          "text": "变动成本与固定成本"
+        }
+      ],
+      "answer": "A",
+      "analysis": "本题考查成本的分类。成本按照计入成本对象的方式分为直接成本和间接成本。直接成本是与成本对象直接相关的、可以用经济合理的方式直接追溯到成本对象的成本。间接成本是指与多个成本对象相关联，不能用一种经济合理的方式直接追溯到某一特定成本对象，而需要采用一定的分配方法在相关成本对象之间进行分配的成本，选项A当选。",
+      "max_score": 1
+    },
+    {
+      "id": "569f5c7d-0b14-5719-b9fc-be4458d68573",
+      "version": 1,
+      "subject_id": "financial_management",
+      "chapter_id": "1de49cae-2728-5eba-9a5b-f9aa23cd11b8",
+      "difficulty": 2,
+      "tags": [
+        "单项选择题",
+        "做新变"
+      ],
+      "stem": "下列关于ESG 理念对成本管理会计影响的表述中，错误的是（    ）。",
+      "term_ids": [],
+      "source": {
+        "kind": "practice_material",
+        "label": "斯尔·只做好题（财务成本管理）",
+        "question_number": "12.2",
+        "page": "115",
+        "answer_page": "147",
+        "year": 2026
+      },
+      "assets": [],
+      "type": "single_choice",
+      "options": [
+        {
+          "id": "A",
+          "text": "成本管理会计评估体系采用“财务绩效+ESG 绩效”双重评估体系"
+        },
+        {
+          "id": "B",
+          "text": "成本核算范围仅包括财务成本"
+        },
+        {
+          "id": "C",
+          "text": "员工福祉、社区投入、供应链劳工权益保障等支出被纳入成本管理范畴"
+        },
+        {
+          "id": "D",
+          "text": "企业需建立精细化的环境成本追踪机制，精准计量碳排放、能耗、污染物处理等相关成本"
+        }
+      ],
+      "answer": "B",
+      "analysis": "本题考查ESG理念对成本管理会计的影响。传统成本会计聚焦于生产经营过程中的直接成本与间接成本，而ESG理念的融入推动了成本核算向全生命周期延伸，将环境合规成本、碳减排投入、社会责任支出等以往被忽视的非财务成本纳入核算体系扩充了成本核算的边界。所以，成本核算范围应包括非财务成本，选项B当选。",
+      "max_score": 1
+    },
+    {
+      "id": "497ad278-51fa-5ce0-b673-3b3615643579",
+      "version": 1,
+      "subject_id": "financial_management",
+      "chapter_id": "1de49cae-2728-5eba-9a5b-f9aa23cd11b8",
+      "difficulty": 3,
+      "tags": [
+        "多项选择题",
+        "做新变"
+      ],
+      "stem": "下列成本项目中，应计入制造费用的有（    ）。",
+      "term_ids": [],
+      "source": {
+        "kind": "practice_material",
+        "label": "斯尔·只做好题（财务成本管理）",
+        "question_number": "12.3",
+        "page": "115",
+        "answer_page": "147",
+        "year": 2026
+      },
+      "assets": [],
+      "type": "multiple_choice",
+      "options": [
+        {
+          "id": "A",
+          "text": "直接用于生产并构成产品实体的辅助材料"
+        },
+        {
+          "id": "B",
+          "text": "车间管理人员的福利费"
+        },
+        {
+          "id": "C",
+          "text": "生产设备的折旧费用"
+        },
+        {
+          "id": "D",
+          "text": "行政管理人员的工资"
+        }
+      ],
+      "answer": [
+        "B",
+        "C"
+      ],
+      "analysis": "本题考查成本的分类。车间管理人员的福利费和生产设备的折旧费，都属于生产单位为组织和管理生产而发生的间接费用，应计入制造费用，选项BC当选。直接用于生产并构成产品实体的辅助材料属于直接材料成本，选项A不当选。行政管理人员的工资属于管理费用，选项D不当选。",
+      "max_score": 2
+    },
+    {
+      "id": "710464fa-c611-5680-baf5-75430d704c70",
+      "version": 1,
+      "subject_id": "financial_management",
+      "chapter_id": "1de49cae-2728-5eba-9a5b-f9aa23cd11b8",
+      "difficulty": 3,
+      "tags": [
+        "多项选择题",
+        "做新变"
+      ],
+      "stem": "基于价值链与产品成本理论，企业在产品定价时，需要考虑的产品成本包括（    ）。",
+      "term_ids": [],
+      "source": {
+        "kind": "practice_material",
+        "label": "斯尔·只做好题（财务成本管理）",
+        "question_number": "12.4",
+        "page": "115",
+        "answer_page": "147",
+        "year": 2026
+      },
+      "assets": [],
+      "type": "multiple_choice",
+      "options": [
+        {
+          "id": "A",
+          "text": "研究与开发成本"
+        },
+        {
+          "id": "B",
+          "text": "营销成本"
+        },
+        {
+          "id": "C",
+          "text": "生产成本"
+        },
+        {
+          "id": "D",
+          "text": "客户服务成本"
+        }
+      ],
+      "answer": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "analysis": "本题考查价值链与产品成本。价值链包括研究与开发、设计、生产、营销、配送、客户服务，它们共同为顾客创造价值。在产品定价或者产品组合调整决策中，产品成本通常需要包括整个价值链的成本，选项ABCD当选。",
+      "max_score": 2
+    }
+  ]
+}

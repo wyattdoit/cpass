@@ -16,7 +16,7 @@ function hasMathDelimiters(source: string): boolean {
 
 export const MarkdownContent = memo(function MarkdownContent({ children, className = '' }: { children: string; className?: string }) {
   return (
-    <div className={`prose prose-slate max-w-none break-words ${className}`}>
+    <div className={`prose prose-slate min-w-0 max-w-none overflow-x-auto break-words [&_table]:mb-3 [&_table]:border-collapse [&_td]:border [&_td]:border-slate-200 [&_td]:px-2 [&_td]:py-1 [&_th]:border [&_th]:border-slate-200 [&_th]:bg-slate-50 [&_th]:px-2 [&_th]:py-1 ${className}`}>
       {hasMathDelimiters(children) ? (
         <Suspense fallback={<span className="whitespace-pre-wrap">{children}</span>}>
           <MathMarkdown>{children}</MathMarkdown>

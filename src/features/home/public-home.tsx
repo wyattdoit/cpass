@@ -10,7 +10,7 @@ import { SUBJECT_LABELS } from '@/features/learning/question-utils.ts'
 
 const subjects = Object.entries(SUBJECT_LABELS) as [SubjectId, string][]
 
-type HomeSummary = Pick<Manifest, 'totals' | 'subjects' | 'exams'>
+type HomeSummary = Pick<Manifest, 'totals' | 'subjects'>
 
 let summaryRequest: Promise<HomeSummary> | undefined
 
@@ -46,7 +46,6 @@ export function PublicHome() {
     ['科目', manifest.totals.subjects],
     ['章节', manifest.totals.chapters],
     ['练习题', manifest.totals.questions],
-    ['模拟卷', manifest.totals.exams],
   ] as const : []
 
   return (
@@ -56,7 +55,7 @@ export function PublicHome() {
           <p className="text-sm font-semibold text-violet-800">注册会计师考试 · 专业阶段</p>
           <h1 id="home-title" className="mt-3 text-4xl font-bold tracking-tight text-violet-950 sm:text-5xl lg:text-6xl">CPA PASS</h1>
           <p className="mt-4 max-w-md leading-7 text-slate-700 sm:text-lg">
-            按章节练习，用做题记录组一套复习题，或参加限时模拟考试。登录后，学习记录可跨设备同步。
+            按章节练习，也可以用做题记录组一套复习题。登录后，学习记录可跨设备同步。
           </p>
           <div className="mt-6 flex flex-wrap gap-2">
             <Button asChild><Link to="/practice">智能练习 <span aria-hidden="true">→</span></Link></Button>
@@ -70,10 +69,10 @@ export function PublicHome() {
         <section aria-labelledby="public-subjects-title" className="glass-panel min-w-0 rounded-2xl p-4 sm:p-6">
           <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
             <h2 id="public-subjects-title" className="text-xl font-bold tracking-tight text-violet-950">公开题库一览</h2>
-            <p className="text-sm text-slate-600">原创示例 · 访客可练</p>
+            <p className="text-sm text-slate-600">访客可练</p>
           </div>
           {manifest ? (
-            <dl className="mt-4 grid grid-cols-4 divide-x divide-violet-100 rounded-xl border border-violet-100 bg-white/55 py-2 text-center">
+            <dl className="mt-4 grid grid-cols-3 divide-x divide-violet-100 rounded-xl border border-violet-100 bg-white/55 py-2 text-center">
               {totals.map(([label, value]) => (
                 <div key={label} className="flex flex-col-reverse gap-1 px-1">
                   <dt className="text-xs text-slate-600">{label}</dt>
@@ -128,20 +127,6 @@ export function PublicHome() {
         </Link>
       </section>
 
-      {!!manifest?.exams.length && (
-        <section aria-labelledby="public-exams-title" className="glass-panel rounded-2xl p-4 sm:p-6">
-          <h2 id="public-exams-title" className="text-xl font-bold text-violet-950">模拟考试</h2>
-          <ul role="list" className="mt-3 divide-y divide-violet-100">
-            {manifest.exams.slice(0, 3).map((exam) => (
-              <li key={exam.exam_id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-3">
-                <p className="font-semibold text-slate-800">{exam.title}</p>
-                <p className="text-sm tabular-nums text-slate-600">{exam.question_count} 题 · {exam.duration_minutes} 分钟 · 满分 {exam.total_score} 分</p>
-              </li>
-            ))}
-          </ul>
-          <Button asChild variant="secondary" className="mt-2"><Link to="/exam">进入模拟考试</Link></Button>
-        </section>
-      )}
     </div>
   )
 }

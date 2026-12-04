@@ -1,6 +1,6 @@
 import { lazy, Suspense } from 'react'
 import type { ReactNode } from 'react'
-import { Link, Outlet, Route, Routes, useLocation } from 'react-router-dom'
+import { Link, Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom'
 
 import { AppShell } from '@/components/layout/app-shell.tsx'
 import { PwaUpdatePrompt } from '@/components/pwa-update.tsx'
@@ -16,7 +16,6 @@ const Workspace = lazy(async () => ({ default: (await import('@/features/learnin
 const NoticesPage = lazy(async () => ({ default: (await import('@/features/notices/notices-page.tsx')).NoticesPage }))
 const DashboardPage = lazy(async () => ({ default: (await import('@/features/home/dashboard-page.tsx')).DashboardPage }))
 const BankPage = lazy(async () => ({ default: (await import('@/features/bank/bank-page.tsx')).BankPage }))
-const ExamPage = lazy(async () => ({ default: (await import('@/features/exam/exam-page.tsx')).ExamPage }))
 const SessionPage = lazy(async () => ({ default: (await import('@/features/practice/session-page.tsx')).SessionPage }))
 const SmartPracticePage = lazy(async () => ({ default: (await import('@/features/practice/smart-practice-page.tsx')).SmartPracticePage }))
 const ReviewPage = lazy(async () => ({ default: (await import('@/features/review/review-page.tsx')).ReviewPage }))
@@ -64,7 +63,7 @@ export function App() {
         <Route path="notices" element={page(<NoticesPage />)} />
         <Route element={page(<Workspace />)}>
           <Route path="bank" element={page(<BankPage />)} />
-          <Route path="exam" element={page(<ExamPage />)} />
+          <Route path="exam" element={<Navigate replace to="/bank" />} />
           <Route path="practice" element={page(<SmartPracticePage />)} />
           <Route path="session/:sessionId" element={page(<SessionPage />)} />
           <Route element={<PersonalWorkspace />}>

@@ -13,7 +13,6 @@ const publicNavigation = [
   ['/', '首页'],
   ['/bank', '题库'],
   ['/practice', '智能练习'],
-  ['/exam', '模拟考试'],
   ['/notices', '考试通知'],
 ] as const
 

@@ -20,10 +20,13 @@ export const TermSchema = z
 
 export const SourceSchema = z
   .object({
-    kind: z.literal('original_example'),
+    kind: z.enum(['original_example', 'practice_material']),
     label: z.string().min(1),
     year: z.number().int().positive().optional(),
     page: z.string().optional(),
+    answer_page: z.string().optional(),
+    question_number: z.string().optional(),
+    exam_year: z.number().int().positive().optional(),
   })
   .strict()
 
@@ -118,7 +121,7 @@ export const SubjectFileSchema = z
     name: z.string().min(1),
     english_name: z.string().min(1),
     description: z.string().min(1),
-    chapter_ids: z.array(UuidSchema).min(1),
+    chapter_ids: z.array(UuidSchema),
     terms: z.array(TermSchema).min(1),
   })
   .strict()
@@ -467,7 +470,7 @@ export function validateContentBundle(bundle: ContentBundle): ContentIssue[] {
       }
     }
 
-    if (singleCount < 1 || multipleCount < 1 || subjectiveCount < 1) {
+    if (subjectChapters.length > 0 && (singleCount < 1 || multipleCount < 1 || subjectiveCount < 1)) {
       issues.push({
         code: 'missing_question_type',
         message: `科目 ${subject.id} 必须至少包含单选、多选和主观题各一题，当前为单选 ${singleCount}、多选 ${multipleCount}、主观 ${subjectiveCount}`,
@@ -475,14 +478,10 @@ export function validateContentBundle(bundle: ContentBundle): ContentIssue[] {
     }
   }
 
-  const chapterSubjects = new Set(chapters.map((chapter) => chapter.subject_id))
   for (const chapter of chapters) {
     if (!subjectIds.has(chapter.subject_id)) {
       issues.push({ code: 'unknown_subject_reference', message: `章节 ${chapter.id} 引用了未定义科目 ${chapter.subject_id}` })
     }
-  }
-  if (chapterSubjects.size !== subjectIds.size) {
-    issues.push({ code: 'missing_subject_chapter', message: '每个科目都必须至少包含一个章节' })
   }
 
   const examIds = new Set(bundle.exams.map((exam) => exam.exam_id))

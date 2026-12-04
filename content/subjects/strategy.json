@@ -2,11 +2,8 @@
   "id": "strategy",
   "name": "公司战略与风险管理",
   "english_name": "Corporate Strategy and Risk Management",
-  "description": "覆盖 SWOT、五力模型与风险管理的原创示例内容。",
-  "chapter_ids": [
-    "12ddc72a-c991-40d5-bf1e-1b57ade3ecf6",
-    "2389dcac-1329-478c-a807-4a7fe5e7afe0"
-  ],
+  "description": "公司战略与风险管理题库待补充。",
+  "chapter_ids": [],
   "terms": [
     {
       "id": "180ed1ef-1d1a-4258-ac48-fef09cdcc7ee",

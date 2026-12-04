@@ -1,0 +1,1788 @@
+{
+  "id": "ddc9aa15-dc98-5f2e-bcf0-6bb63867b14b",
+  "subject_id": "taxation",
+  "title": "第一章 税法总论",
+  "order": 1,
+  "description": "税法总论",
+  "questions": [
+    {
+      "id": "6dda79ee-be0b-598c-b157-1c8987cd61a6",
+      "version": 1,
+      "subject_id": "taxation",
+      "chapter_id": "ddc9aa15-dc98-5f2e-bcf0-6bb63867b14b",
+      "difficulty": 2,
+      "tags": [
+        "单项选择题"
+      ],
+      "stem": "税收的本质是社会再生产过程中的一种（    ）环节。",
+      "term_ids": [],
+      "source": {
+        "kind": "practice_material",
+        "label": "斯尔·只做好题（税法）",
+        "question_number": "1.1",
+        "page": "7",
+        "answer_page": "7",
+        "year": 2026
+      },
+      "assets": [],
+      "type": "single_choice",
+      "options": [
+        {
+          "id": "A",
+          "text": "生产"
+        },
+        {
+          "id": "B",
+          "text": "交换"
+        },
+        {
+          "id": "C",
+          "text": "分配"
+        },
+        {
+          "id": "D",
+          "text": "消费"
+        }
+      ],
+      "answer": "C",
+      "analysis": "本题考查税收概念。选项C当选，在社会再生产过程中，分配是连接生产与消费的必要环节，在市场经济条件下，分配主要是对社会产品价值的分割。税收解决的是分配问题，是国家参与社会产品价值分配的法定形式，处于社会再生产的分配环节，因而从本质上它体现的是一种分配关系。",
+      "max_score": 1
+    },
+    {
+      "id": "438b08c0-1fda-597d-a0f0-282f0bdb96ad",
+      "version": 1,
+      "subject_id": "taxation",
+      "chapter_id": "ddc9aa15-dc98-5f2e-bcf0-6bb63867b14b",
+      "difficulty": 2,
+      "tags": [
+        "单项选择题"
+      ],
+      "stem": "下列权力中，作为国家征税依据的是（    ）。",
+      "term_ids": [],
+      "source": {
+        "kind": "practice_material",
+        "label": "斯尔·只做好题（税法）",
+        "question_number": "1.2",
+        "page": "7",
+        "answer_page": "8",
+        "year": 2026
+      },
+      "assets": [],
+      "type": "single_choice",
+      "options": [
+        {
+          "id": "A",
+          "text": "管理权力"
+        },
+        {
+          "id": "B",
+          "text": "财产权力"
+        },
+        {
+          "id": "C",
+          "text": "政治权力"
+        },
+        {
+          "id": "D",
+          "text": "社会权力"
+        }
+      ],
+      "answer": "C",
+      "analysis": "本题考查国家征税依据。选项C当选，国家征税的依据是政治权力。\n\n提示：关于税收概念还可以从以下几方面掌握：（1）国家征税目的是满足社会公众需要；（2）税收本质是一种分配关系；（3）税收特点是无偿性、强制性和固定性。",
+      "max_score": 1
+    },
+    {
+      "id": "70ca9190-5b19-54a8-956c-1468a75730eb",
+      "version": 1,
+      "subject_id": "taxation",
+      "chapter_id": "ddc9aa15-dc98-5f2e-bcf0-6bb63867b14b",
+      "difficulty": 2,
+      "tags": [
+        "单项选择题"
+      ],
+      "stem": "税收分配关系和税收法律关系的复杂性决定了税法的（    ）特点。",
+      "term_ids": [],
+      "source": {
+        "kind": "practice_material",
+        "label": "斯尔·只做好题（税法）",
+        "question_number": "1.3",
+        "page": "7",
+        "answer_page": "8",
+        "year": 2026
+      },
+      "assets": [],
+      "type": "single_choice",
+      "options": [
+        {
+          "id": "A",
+          "text": "义务性"
+        },
+        {
+          "id": "B",
+          "text": "无偿性"
+        },
+        {
+          "id": "C",
+          "text": "强制性"
+        },
+        {
+          "id": "D",
+          "text": "综合性"
+        }
+      ],
+      "answer": "D",
+      "analysis": "本题考查税法的特点。选项D当选，税法的综合性特点是由税收制度所调整的税收分配关系和税收法律关系的复杂性所决定的。",
+      "max_score": 1
+    },
+    {
+      "id": "4bfd2539-4940-57f5-8f49-e5992f3861c3",
+      "version": 1,
+      "subject_id": "taxation",
+      "chapter_id": "ddc9aa15-dc98-5f2e-bcf0-6bb63867b14b",
+      "difficulty": 2,
+      "tags": [
+        "单项选择题"
+      ],
+      "stem": "下列关于税收和税法的表述中，正确的是（    ）。",
+      "term_ids": [],
+      "source": {
+        "kind": "practice_material",
+        "label": "斯尔·只做好题（税法）",
+        "question_number": "1.4",
+        "page": "7",
+        "answer_page": "8",
+        "year": 2026
+      },
+      "assets": [],
+      "type": "single_choice",
+      "options": [
+        {
+          "id": "A",
+          "text": "税收是调整国家与纳税人之间在征纳税方面的权利及义务关系的法律规范的总称"
+        },
+        {
+          "id": "B",
+          "text": "税法体现为法律这一规范形式，是税收制度的核心内容"
+        },
+        {
+          "id": "C",
+          "text": "税法调整的对象是征税形成的分配关系"
+        },
+        {
+          "id": "D",
+          "text": "制定税法的目的是满足社会公共需求"
+        }
+      ],
+      "answer": "B",
+      "analysis": "本题考查税收与税法的概念辨析。选项A不当选，税法是调整国家与纳税人之间在征纳税方面的权利及义务关系的法律规范的总称，而并非税收。选项C不当选，税收调整的对象是征税形成的分配关系。选项D不当选，税法构建了国家及纳税人依法征税、依法纳税的行为准则体系，制定税法的目的是保障国家利益和纳税人的合法权益，维护正常的税收秩序，保证国家的财政收入。",
+      "max_score": 1
+    },
+    {
+      "id": "07a75567-1415-50e0-b5c2-1b1b5b3955e2",
+      "version": 1,
+      "subject_id": "taxation",
+      "chapter_id": "ddc9aa15-dc98-5f2e-bcf0-6bb63867b14b",
+      "difficulty": 2,
+      "tags": [
+        "单项选择题"
+      ],
+      "stem": "下列关于税收法律关系的表述中，正确的是（    ）。",
+      "term_ids": [],
+      "source": {
+        "kind": "practice_material",
+        "label": "斯尔·只做好题（税法）",
+        "question_number": "1.5",
+        "page": "7",
+        "answer_page": "8",
+        "year": 2026
+      },
+      "assets": [],
+      "type": "single_choice",
+      "options": [
+        {
+          "id": "A",
+          "text": "税收法律关系的客体是纳税方，包括法人、自然人和其他组织"
+        },
+        {
+          "id": "B",
+          "text": "税收法律关系主体中的征税方，包括国家各级税务机关和海关"
+        },
+        {
+          "id": "C",
+          "text": "税收法律关系的保护仅存在于税法之中"
+        },
+        {
+          "id": "D",
+          "text": "税收法律事实是税收法律关系产生、变更与消灭的前提条件"
+        }
+      ],
+      "answer": "B",
+      "analysis": "本题考查税收法律关系。选项A不当选，税收法律关系的客体是征税对象。选项C不当选，税收法律关系的保护不仅存在于税法之中，在行政法、刑法中也有对税收法律关系的保护。选项D不当选，税法是引起税收法律关系的前提条件；税收法律事实是税收法律关系产生、变更与消灭的原因。",
+      "max_score": 1
+    },
+    {
+      "id": "2e6b8aed-47c4-57e7-80dc-6c80d39ebae6",
+      "version": 1,
+      "subject_id": "taxation",
+      "chapter_id": "ddc9aa15-dc98-5f2e-bcf0-6bb63867b14b",
+      "difficulty": 2,
+      "tags": [
+        "单项选择题"
+      ],
+      "stem": "下列各项税法原则中，属于税法基本原则核心的是（    ）。",
+      "term_ids": [],
+      "source": {
+        "kind": "practice_material",
+        "label": "斯尔·只做好题（税法）",
+        "question_number": "1.6",
+        "page": "7",
+        "answer_page": "8",
+        "year": 2026
+      },
+      "assets": [],
+      "type": "single_choice",
+      "options": [
+        {
+          "id": "A",
+          "text": "税收公平原则"
+        },
+        {
+          "id": "B",
+          "text": "税收效率原则"
+        },
+        {
+          "id": "C",
+          "text": "实质课税原则"
+        },
+        {
+          "id": "D",
+          "text": "税收法定原则"
+        }
+      ],
+      "answer": "D",
+      "analysis": "本题考查税法基本原则的核心。选项D当选，四项税法基本原则分别为：税收法定原则、税收公平原则、税收效率原则、实质课税原则。其中，税收法定原则是税法基本原则中的核心。",
+      "max_score": 1
+    },
+    {
+      "id": "f4393e56-4f9e-503f-ad35-f9410c1b950d",
+      "version": 1,
+      "subject_id": "taxation",
+      "chapter_id": "ddc9aa15-dc98-5f2e-bcf0-6bb63867b14b",
+      "difficulty": 2,
+      "tags": [
+        "单项选择题"
+      ],
+      "stem": "一部新法实施后，对新法实施之前人们的行为不适用新法，而只能沿用旧法，体现的税法适用原则是（    ）。",
+      "term_ids": [],
+      "source": {
+        "kind": "practice_material",
+        "label": "斯尔·只做好题（税法）",
+        "question_number": "1.7",
+        "page": "7",
+        "answer_page": "8",
+        "year": 2026
+      },
+      "assets": [],
+      "type": "single_choice",
+      "options": [
+        {
+          "id": "A",
+          "text": "法律不溯及既往原则"
+        },
+        {
+          "id": "B",
+          "text": "实体从旧、程序从新原则"
+        },
+        {
+          "id": "C",
+          "text": "法律优位原则"
+        },
+        {
+          "id": "D",
+          "text": "程序优于实体原则"
+        }
+      ],
+      "answer": "A",
+      "analysis": "选项A当选，法律不溯及既往原则的基本含义是一部新法实施后，对新法实施之前人们的行为不适用新法，而只能沿用旧法。",
+      "max_score": 1
+    },
+    {
+      "id": "9def0493-86b1-5976-b9a6-3c6dbc196a02",
+      "version": 1,
+      "subject_id": "taxation",
+      "chapter_id": "ddc9aa15-dc98-5f2e-bcf0-6bb63867b14b",
+      "difficulty": 2,
+      "tags": [
+        "单项选择题"
+      ],
+      "stem": "比例税率具有计算简单、不妨碍商品流转额扩大等优点，符合（    ）。",
+      "term_ids": [],
+      "source": {
+        "kind": "practice_material",
+        "label": "斯尔·只做好题（税法）",
+        "question_number": "1.8",
+        "page": "7",
+        "answer_page": "8",
+        "year": 2026
+      },
+      "assets": [],
+      "type": "single_choice",
+      "options": [
+        {
+          "id": "A",
+          "text": "税收公平原则"
+        },
+        {
+          "id": "B",
+          "text": "税收效率原则"
+        },
+        {
+          "id": "C",
+          "text": "实质课税原则"
+        },
+        {
+          "id": "D",
+          "text": "程序优于实体原则"
+        }
+      ],
+      "answer": "B",
+      "analysis": "本题考查税法基本原则。选项B当选，比例税率具有计算简单、税负透明度高、有利于保证财政收入、有利于纳税人公平竞争、不妨碍商品流转额或非商品营业额扩大等优点，符合税收效率原则。但比例税率不能针对不同的收入水平的纳税人实施不同的税收负担，在调节纳税人的收入水平方面难以体现税收的公平原则。",
+      "max_score": 1
+    },
+    {
+      "id": "60a207e6-f5b7-520b-8576-1019968471fc",
+      "version": 1,
+      "subject_id": "taxation",
+      "chapter_id": "ddc9aa15-dc98-5f2e-bcf0-6bb63867b14b",
+      "difficulty": 2,
+      "tags": [
+        "单项选择题"
+      ],
+      "stem": "税务稽查局2025 年10 月对辖区内一家企业进行纳税检查时，发现2022 年该企业对某一关联方的销售价格明显偏低且无正当理由，于是按照2022 年的市场价格进行了调整，并要求该企业按照2025 年现行的征管程序补缴税款及滞纳金。该检查人员的这一做法遵循的税法基本原则是（    ）。",
+      "term_ids": [],
+      "source": {
+        "kind": "practice_material",
+        "label": "斯尔·只做好题（税法）",
+        "question_number": "1.9",
+        "page": "8",
+        "answer_page": "8",
+        "year": 2026
+      },
+      "assets": [],
+      "type": "single_choice",
+      "options": [
+        {
+          "id": "A",
+          "text": "实体从旧、程序从新原则"
+        },
+        {
+          "id": "B",
+          "text": "法律不溯及既往原则"
+        },
+        {
+          "id": "C",
+          "text": "实质课税原则"
+        },
+        {
+          "id": "D",
+          "text": "新法优于旧法原则"
+        }
+      ],
+      "answer": "C",
+      "analysis": "本题考查税法基本原则和适用原则的区分及各项原则的内涵。选项C当选，销售价格明显偏低且无正当理由的，税务机关有权核定，体现了税法基本原则中的实质课税原则。选项A不当选，该检查人员的做法体现了实体从旧、程序从新的原则，但此原则属于税法适用原则，并非题目所问。选项BD不当选，题干均未体现这两项原则。",
+      "max_score": 1
+    },
+    {
+      "id": "bf9c8f7d-5a74-54aa-a308-d27bdca1b838",
+      "version": 1,
+      "subject_id": "taxation",
+      "chapter_id": "ddc9aa15-dc98-5f2e-bcf0-6bb63867b14b",
+      "difficulty": 2,
+      "tags": [
+        "单项选择题"
+      ],
+      "stem": "下列关于税法原则的表述中，正确的是（    ）。",
+      "term_ids": [],
+      "source": {
+        "kind": "practice_material",
+        "label": "斯尔·只做好题（税法）",
+        "question_number": "1.10",
+        "page": "8",
+        "answer_page": "9",
+        "year": 2026
+      },
+      "assets": [],
+      "type": "single_choice",
+      "options": [
+        {
+          "id": "A",
+          "text": "完成对现行的税收条例修改上升为法律或废止的改革任务，这体现了实质课税原则"
+        },
+        {
+          "id": "B",
+          "text": "纳税人通过转移定价或其他方式减少计税依据的，税务机关有权进行调整，这体现了税收公平原则"
+        },
+        {
+          "id": "C",
+          "text": "税务机关在开展税务稽查的时候应当按照相关法律法规规定的程序进行，这体现了税收法定原则"
+        },
+        {
+          "id": "D",
+          "text": "税收效率原则包含时间效率和行政效率两方面的含义"
+        }
+      ],
+      "answer": "C",
+      "analysis": "本题考查税法基本原则的应用。选项C当选，税收法定原则包括税收要件法定和税收程序法定。税务机关在开展税务稽查的时候应当按照相关法律法规规定的程序进行，体现了税收法定原则中的税收程序法定。选项A不当选，完成对现行的税收条例修改上升为法律或废止的改革任务，体现了税收法定原则。选项B不当选，税务机关对纳税人通过转移定价等方式减少计税依据的调整，是按照纳税人真实负担能力来决定纳税人的税负，这体现了实质课税原则。选项D不当选，税收效率原则包含经济效率和行政效率。",
+      "max_score": 1
+    },
+    {
+      "id": "6b19ddbf-317c-5559-bf61-57fe279f2016",
+      "version": 1,
+      "subject_id": "taxation",
+      "chapter_id": "ddc9aa15-dc98-5f2e-bcf0-6bb63867b14b",
+      "difficulty": 2,
+      "tags": [
+        "单项选择题"
+      ],
+      "stem": "下列税种中，适用幅度比例税率的是（    ）。",
+      "term_ids": [],
+      "source": {
+        "kind": "practice_material",
+        "label": "斯尔·只做好题（税法）",
+        "question_number": "1.11",
+        "page": "8",
+        "answer_page": "9",
+        "year": 2026
+      },
+      "assets": [],
+      "type": "single_choice",
+      "options": [
+        {
+          "id": "A",
+          "text": "个人所得税"
+        },
+        {
+          "id": "B",
+          "text": "车船税"
+        },
+        {
+          "id": "C",
+          "text": "契税"
+        },
+        {
+          "id": "D",
+          "text": "房产税"
+        }
+      ],
+      "answer": "C",
+      "analysis": "本题考查税率。选项C当选，契税适用3%～5%的幅度比例税率。选项A不当选，个人所得税中，对综合所得、经营所得适用超额累进税率，对其他所得适用比例税率。选项B不当选，车船税实行定额税率。选项D不当选，房产税不适用幅度比例税率，从价计征时，适用税率为1.2%；从租计征时，适用税率为12%。",
+      "max_score": 1
+    },
+    {
+      "id": "c180b2cf-bdfd-596a-89bb-63210e4d00a9",
+      "version": 1,
+      "subject_id": "taxation",
+      "chapter_id": "ddc9aa15-dc98-5f2e-bcf0-6bb63867b14b",
+      "difficulty": 2,
+      "tags": [
+        "单项选择题"
+      ],
+      "stem": "下列关于纳税义务人的说法中，正确的是（    ）。",
+      "term_ids": [],
+      "source": {
+        "kind": "practice_material",
+        "label": "斯尔·只做好题（税法）",
+        "question_number": "1.12",
+        "page": "8",
+        "answer_page": "9",
+        "year": 2026
+      },
+      "assets": [],
+      "type": "single_choice",
+      "options": [
+        {
+          "id": "A",
+          "text": "外籍人、无国籍人不是我国的纳税义务人"
+        },
+        {
+          "id": "B",
+          "text": "代扣代缴义务人和代收代缴义务人同纳税人一样负有直接纳税义务"
+        },
+        {
+          "id": "C",
+          "text": "纳税人是税款的实际承担者"
+        },
+        {
+          "id": "D",
+          "text": "纳税义务人分为自然人和法人，我国的法人又分为营利法人、非营利法人和特别法人"
+        }
+      ],
+      "answer": "D",
+      "analysis": "本题考查纳税义务人的判定。选项A不当选，对纳税方的确定，在我国采用的是属地兼属人原则，纳税义务人包括在华的外国企业、组织、外籍人、无国籍人以及在华虽然没有机构、场所但有来源于中国境内所得的外国企业或组织。选项B不当选，代收代缴义务人和代扣代缴义务人并不是纳税人，不负有直接缴纳税款的义务。选项C不当选，纳税人不一定是税款的实际承担者，即纳税人不一定就是负税人。当纳税人所缴的税款是由自己负担时，纳税人与负税人是一致的，如个人所得税，企业所得税等；当纳税人通过一定的途径将税款转嫁给他人负担时，纳税人就不是负税人，如增值税。",
+      "max_score": 1
+    },
+    {
+      "id": "a79399c8-bfbd-53b9-b25e-2183336dfc5c",
+      "version": 1,
+      "subject_id": "taxation",
+      "chapter_id": "ddc9aa15-dc98-5f2e-bcf0-6bb63867b14b",
+      "difficulty": 2,
+      "tags": [
+        "单项选择题"
+      ],
+      "stem": "反映具体征税范围，代表征税广度，对征税对象质的界定的税法要素是（    ）。",
+      "term_ids": [],
+      "source": {
+        "kind": "practice_material",
+        "label": "斯尔·只做好题（税法）",
+        "question_number": "1.13",
+        "page": "8",
+        "answer_page": "9",
+        "year": 2026
+      },
+      "assets": [],
+      "type": "single_choice",
+      "options": [
+        {
+          "id": "A",
+          "text": "计税依据"
+        },
+        {
+          "id": "B",
+          "text": "税率"
+        },
+        {
+          "id": "C",
+          "text": "税目"
+        },
+        {
+          "id": "D",
+          "text": "减税免税"
+        }
+      ],
+      "answer": "C",
+      "analysis": "本题考查税法要素。选项C当选，税目是在税法中对征税对象分类规定的具体的征税项目，反映具体的征税范围，代表征税的广度，是对征税对象的质的界定。选项A不当选，计税依据解决对征税对象课税的计算问题，是对征税对象的量的规定。选项B不当选，税率是计算税额的尺度，也是衡量税负轻重与否的重要标志。选项D不当选，减税免税是对某些纳税人和征税对象采取减少或免予征税的特殊规定。",
+      "max_score": 1
+    },
+    {
+      "id": "efbb78c8-d9e7-5b91-b5fb-3707075ca570",
+      "version": 1,
+      "subject_id": "taxation",
+      "chapter_id": "ddc9aa15-dc98-5f2e-bcf0-6bb63867b14b",
+      "difficulty": 2,
+      "tags": [
+        "单项选择题"
+      ],
+      "stem": "下列关于税法要素的说法中，正确的是（    ）。",
+      "term_ids": [],
+      "source": {
+        "kind": "practice_material",
+        "label": "斯尔·只做好题（税法）",
+        "question_number": "1.14",
+        "page": "8",
+        "answer_page": "9",
+        "year": 2026
+      },
+      "assets": [],
+      "type": "single_choice",
+      "options": [
+        {
+          "id": "A",
+          "text": "纳税义务人是直接负有纳税义务的单位和个人"
+        },
+        {
+          "id": "B",
+          "text": "税率是区别一种税与另一种税的重要标志"
+        },
+        {
+          "id": "C",
+          "text": "计税依据是对征税对象质的界定"
+        },
+        {
+          "id": "D",
+          "text": "应纳税额是衡量税负轻重与否的重要标志"
+        }
+      ],
+      "answer": "A",
+      "analysis": "本题考查税法要素中各要素的含义。选项B不当选，征税对象是区别一种税与另一种税的重要标志。选项C不当选，计税依据是对征税对象量的界定，而税目是对征税对象质的界定。选项D不当选，税率是衡量税负轻重与否的重要标志。",
+      "max_score": 1
+    },
+    {
+      "id": "87e9d303-f0d7-5cb5-8edf-349ecd81a676",
+      "version": 1,
+      "subject_id": "taxation",
+      "chapter_id": "ddc9aa15-dc98-5f2e-bcf0-6bb63867b14b",
+      "difficulty": 2,
+      "tags": [
+        "单项选择题"
+      ],
+      "stem": "下列税种中，尚未以国家法律形式发布的是（    ）。",
+      "term_ids": [],
+      "source": {
+        "kind": "practice_material",
+        "label": "斯尔·只做好题（税法）",
+        "question_number": "1.15",
+        "page": "8",
+        "answer_page": "9",
+        "year": 2026
+      },
+      "assets": [],
+      "type": "single_choice",
+      "options": [
+        {
+          "id": "A",
+          "text": "企业所得税"
+        },
+        {
+          "id": "B",
+          "text": "城市维护建设税"
+        },
+        {
+          "id": "C",
+          "text": "房产税"
+        },
+        {
+          "id": "D",
+          "text": "契税"
+        }
+      ],
+      "answer": "C",
+      "analysis": "本题考查税收立法中尚未立法的税种。选项C当选，我国现行的18个税种中，有4个未以国家法律形式发布，分别是《消费税暂行条例》《土地增值税暂行条例》《房产税暂行条例》《城镇土地使用税暂行条例》。\n\n提示：《中华人民共和国增值税法》已由第十四届全国人民代表大会常务委员会第十三次会议于2024年12月25日通过，自2026年1月1日起施行。",
+      "max_score": 1
+    },
+    {
+      "id": "4f74eb5f-b1de-5b33-9e63-59939c994990",
+      "version": 1,
+      "subject_id": "taxation",
+      "chapter_id": "ddc9aa15-dc98-5f2e-bcf0-6bb63867b14b",
+      "difficulty": 2,
+      "tags": [
+        "单项选择题"
+      ],
+      "stem": "下列各项税收法律法规中，属于全国人大及其常委会根据需要授权国务院制定的是（    ）。",
+      "term_ids": [],
+      "source": {
+        "kind": "practice_material",
+        "label": "斯尔·只做好题（税法）",
+        "question_number": "1.16",
+        "page": "8",
+        "answer_page": "9",
+        "year": 2026
+      },
+      "assets": [],
+      "type": "single_choice",
+      "options": [
+        {
+          "id": "A",
+          "text": "《中华人民共和国增值税法》"
+        },
+        {
+          "id": "B",
+          "text": "《中华人民共和国土地增值税暂行条例》"
+        },
+        {
+          "id": "C",
+          "text": "《中华人民共和国企业所得税法实施条例》"
+        },
+        {
+          "id": "D",
+          "text": "《中华人民共和国关税法》"
+        }
+      ],
+      "answer": "B",
+      "analysis": "本题考查税收立法权以及立法机关的范围和内容。选项B当选，《中华人民共和国土地增值税暂行条例》属于全国人民代表大会及其常务委员会授权国务院制定的税收条例，属于授权立法。选项AD不当选，《中华人民共和国增值税法》《中华人民共和国关税法》属于全国人民代表大会及其常务委员会制定的税收法律。选项C不当选，《中华人民共和国企业所得税法实施条例》属于国务院制定的是税收行政法规。",
+      "max_score": 1
+    },
+    {
+      "id": "b82380d9-2ed1-5172-866a-1a5ae15e33f4",
+      "version": 1,
+      "subject_id": "taxation",
+      "chapter_id": "ddc9aa15-dc98-5f2e-bcf0-6bb63867b14b",
+      "difficulty": 2,
+      "tags": [
+        "单项选择题"
+      ],
+      "stem": "根据法律层次，《中华人民共和国消费税暂行条例实施细则》属于（    ）。",
+      "term_ids": [],
+      "source": {
+        "kind": "practice_material",
+        "label": "斯尔·只做好题（税法）",
+        "question_number": "1.17",
+        "page": "9",
+        "answer_page": "9",
+        "year": 2026
+      },
+      "assets": [],
+      "type": "single_choice",
+      "options": [
+        {
+          "id": "A",
+          "text": "税收部门规章"
+        },
+        {
+          "id": "B",
+          "text": "税收法律"
+        },
+        {
+          "id": "C",
+          "text": "税收规范性文件"
+        },
+        {
+          "id": "D",
+          "text": "税收行政法规"
+        }
+      ],
+      "answer": "A",
+      "analysis": "本题考查我国税收立法机关和立法权划分。选项A当选，《中华人民共和国消费税暂行条例实施细则》属于国务院税收部门规章。",
+      "max_score": 1
+    },
+    {
+      "id": "6cf1269c-89a6-5da4-9089-9f3ff9b6516d",
+      "version": 1,
+      "subject_id": "taxation",
+      "chapter_id": "ddc9aa15-dc98-5f2e-bcf0-6bb63867b14b",
+      "difficulty": 2,
+      "tags": [
+        "单项选择题"
+      ],
+      "stem": "下列关于我国税收立法权的表述中，不符合规定的是（    ）。",
+      "term_ids": [],
+      "source": {
+        "kind": "practice_material",
+        "label": "斯尔·只做好题（税法）",
+        "question_number": "1.18",
+        "page": "9",
+        "answer_page": "10",
+        "year": 2026
+      },
+      "assets": [],
+      "type": "single_choice",
+      "options": [
+        {
+          "id": "A",
+          "text": "税收征收管理制度基本制度的设立属于全国人民代表大会及其委员会"
+        },
+        {
+          "id": "B",
+          "text": "经全国人大及其常委会授权，国务院有制定税法实施细则、增减税目和调整税率的权力"
+        },
+        {
+          "id": "C",
+          "text": "省级人民政府有确定本地区适用税率或税额的权力"
+        },
+        {
+          "id": "D",
+          "text": "税收条例实施细则是国务院制定的"
+        }
+      ],
+      "answer": "D",
+      "analysis": "本题考查税收立法权的相关规定。选项D当选，税收条例实施细则是对条例、暂行条例的解释，由国务院主管部门制定。",
+      "max_score": 1
+    },
+    {
+      "id": "ad0d032d-e4f4-5754-ad18-0c466c4f5d65",
+      "version": 1,
+      "subject_id": "taxation",
+      "chapter_id": "ddc9aa15-dc98-5f2e-bcf0-6bb63867b14b",
+      "difficulty": 2,
+      "tags": [
+        "单项选择题"
+      ],
+      "stem": "下列对于各税收实体法分类的表述中，正确的是（    ）。",
+      "term_ids": [],
+      "source": {
+        "kind": "practice_material",
+        "label": "斯尔·只做好题（税法）",
+        "question_number": "1.19",
+        "page": "9",
+        "answer_page": "10",
+        "year": 2026
+      },
+      "assets": [],
+      "type": "single_choice",
+      "options": [
+        {
+          "id": "A",
+          "text": "个人所得税属于间接税"
+        },
+        {
+          "id": "B",
+          "text": "增值税属于价外税"
+        },
+        {
+          "id": "C",
+          "text": "关税属于直接税"
+        },
+        {
+          "id": "D",
+          "text": "契税属于间接税"
+        }
+      ],
+      "answer": "B",
+      "analysis": "本题考查实体税种的分类。选项B当选，增值税属于价外税，而消费税、关税属于价内税。选项C不当选，间接税包括关税、消费税。选项AD不当选，直接税包括企业所得税、个人所得税、契税。",
+      "max_score": 1
+    },
+    {
+      "id": "2636ebd7-db73-5312-9834-7763c126e914",
+      "version": 1,
+      "subject_id": "taxation",
+      "chapter_id": "ddc9aa15-dc98-5f2e-bcf0-6bb63867b14b",
+      "difficulty": 2,
+      "tags": [
+        "单项选择题"
+      ],
+      "stem": "下列税种中，由海关系统负责征收和管理的是（    ）。",
+      "term_ids": [],
+      "source": {
+        "kind": "practice_material",
+        "label": "斯尔·只做好题（税法）",
+        "question_number": "1.20",
+        "page": "9",
+        "answer_page": "10",
+        "year": 2026
+      },
+      "assets": [],
+      "type": "single_choice",
+      "options": [
+        {
+          "id": "A",
+          "text": "车辆购置税"
+        },
+        {
+          "id": "B",
+          "text": "船舶吨税"
+        },
+        {
+          "id": "C",
+          "text": "车船税"
+        },
+        {
+          "id": "D",
+          "text": "资源税"
+        }
+      ],
+      "answer": "B",
+      "analysis": "本题考查征收管理范围划分。选项B当选，海关系统负责征收和管理的税种有：关税、船舶吨税，同时负责代征进口环节的增值税和消费税。选项ACD不当选，国家税务总局系统负责征收和管理的税种有：增值税、消费税、车辆购置税、企业所得税、个人所得税、资源税、城镇土地使用税、耕地占用税、土地增值税、房产税、车船税、印花税、契税、城市维护建设税、环境保护税和烟叶税。",
+      "max_score": 1
+    },
+    {
+      "id": "db78437d-3de6-5f75-8c4e-8f1a3133fd45",
+      "version": 1,
+      "subject_id": "taxation",
+      "chapter_id": "ddc9aa15-dc98-5f2e-bcf0-6bb63867b14b",
+      "difficulty": 2,
+      "tags": [
+        "单项选择题"
+      ],
+      "stem": "下列税种中，其收入全部作为中央政府固定收入的是（    ）。",
+      "term_ids": [],
+      "source": {
+        "kind": "practice_material",
+        "label": "斯尔·只做好题（税法）",
+        "question_number": "1.21",
+        "page": "9",
+        "answer_page": "10",
+        "year": 2026
+      },
+      "assets": [],
+      "type": "single_choice",
+      "options": [
+        {
+          "id": "A",
+          "text": "耕地占用税"
+        },
+        {
+          "id": "B",
+          "text": "个人所得税"
+        },
+        {
+          "id": "C",
+          "text": "车辆购置税"
+        },
+        {
+          "id": "D",
+          "text": "企业所得税"
+        }
+      ],
+      "answer": "C",
+      "analysis": "本题考查税收收入的划分。选项C当选，中央政府固定收入包括消费税（含进口环节由海关代征的部分）、车辆购置税、关税、船舶吨税、由海关代征的进口环节增值税等增值税等。选项A不当选，耕地占用税属于地方政府固定收入。选项BD不当选，个人所得税和企业所得税为中央与地方政府共享收入。",
+      "max_score": 1
+    },
+    {
+      "id": "64830bec-8f18-5d51-a1da-db43a80dbeb9",
+      "version": 1,
+      "subject_id": "taxation",
+      "chapter_id": "ddc9aa15-dc98-5f2e-bcf0-6bb63867b14b",
+      "difficulty": 2,
+      "tags": [
+        "单项选择题"
+      ],
+      "stem": "下列税收收入中，属于地方政府固定收入的是（    ）。",
+      "term_ids": [],
+      "source": {
+        "kind": "practice_material",
+        "label": "斯尔·只做好题（税法）",
+        "question_number": "1.22",
+        "page": "9",
+        "answer_page": "10",
+        "year": 2026
+      },
+      "assets": [],
+      "type": "single_choice",
+      "options": [
+        {
+          "id": "A",
+          "text": "城市维护建设税"
+        },
+        {
+          "id": "B",
+          "text": "烟叶税"
+        },
+        {
+          "id": "C",
+          "text": "船舶吨税"
+        },
+        {
+          "id": "D",
+          "text": "证券交易印花税"
+        }
+      ],
+      "answer": "B",
+      "analysis": "本题考查税收收入的划分。选项A不当选，城市维护建设税属于中央与地方政府共享收入，其中中国国家铁路集团、各银行总行、各保险公司总公司集中缴纳的部分归中央政府，其余全部归地方政府。选项C不当选，船舶吨税属于中央政府固定收入。选项D不当选，证券交易印花税全部归中央政府，其余印花税全部归地方政府。",
+      "max_score": 1
+    },
+    {
+      "id": "6b3b0ea8-f809-520a-a025-3859504f5ea9",
+      "version": 1,
+      "subject_id": "taxation",
+      "chapter_id": "ddc9aa15-dc98-5f2e-bcf0-6bb63867b14b",
+      "difficulty": 2,
+      "tags": [
+        "单项选择题"
+      ],
+      "stem": "关于海上石油资源税收入的政府分配比例，下列说法正确的是（    ）。",
+      "term_ids": [],
+      "source": {
+        "kind": "practice_material",
+        "label": "斯尔·只做好题（税法）",
+        "question_number": "1.23",
+        "page": "9",
+        "answer_page": "10",
+        "year": 2026
+      },
+      "assets": [],
+      "type": "single_choice",
+      "options": [
+        {
+          "id": "A",
+          "text": "60% 归中央政府，40% 归地方政府"
+        },
+        {
+          "id": "B",
+          "text": "50% 归中央政府，50% 归地方政府"
+        },
+        {
+          "id": "C",
+          "text": "全部归地方政府"
+        },
+        {
+          "id": "D",
+          "text": "全部归中央政府"
+        }
+      ],
+      "answer": "D",
+      "analysis": "本题考查税收收入的划分。选项D当选，资源税属于中央与地方共享税，其中海洋石油企业缴纳的部分归中央政府，其余的全部归地方政府。",
+      "max_score": 1
+    },
+    {
+      "id": "2e1956d8-1352-597d-9687-9e4619a26c2d",
+      "version": 1,
+      "subject_id": "taxation",
+      "chapter_id": "ddc9aa15-dc98-5f2e-bcf0-6bb63867b14b",
+      "difficulty": 2,
+      "tags": [
+        "单项选择题"
+      ],
+      "stem": "下列关于税务行政主体权利和义务的说法中，正确的是（    ）。",
+      "term_ids": [],
+      "source": {
+        "kind": "practice_material",
+        "label": "斯尔·只做好题（税法）",
+        "question_number": "1.24",
+        "page": "9",
+        "answer_page": "10",
+        "year": 2026
+      },
+      "assets": [],
+      "type": "single_choice",
+      "options": [
+        {
+          "id": "A",
+          "text": "税务人员在实施行政处罚时，与纳税人的直接责任人是表兄妹关系的，无须回避"
+        },
+        {
+          "id": "B",
+          "text": "税务机关应当广泛宣传税收法律、行政法规，可以有偿地为纳税人提供纳税咨询服务"
+        },
+        {
+          "id": "C",
+          "text": "税务机关依法征税，纳税人依法履行纳税义务，全面落实纳税人权利，是《中华人民共和国税收征收管理法》的核心问题"
+        },
+        {
+          "id": "D",
+          "text": "地方人民政府在紧急情况下可以作出与行政法规相抵触的减税决定，但事后要向其上一级单位说明情况"
+        }
+      ],
+      "answer": "C",
+      "analysis": "本题考查税务行政主体的权利和义务。选项C当选，税务机关依法征税，纳税人依法履行纳税义务，全面落实纳税人权利，既是《中华人民共和国税收征收管理法》（以下简称《税收征收管理法》）的核心问题，也是真正贯彻实施《税收征收管理法》的立法意图，落实税收法定原则的重要途径。选项A不当选，税务人员在核定应纳税额、调整税收定额、进行税务检查、实施税务行政处罚、办理税务行政复议时，与纳税人、扣缴义务人或者其法定代表人、直接责任人有下列关系之一的，应当回避：（1）夫妻关系；（2）直系血亲关系；（3）三代以内旁系血亲关系；（4）近姻亲关系；（5）可能影响公正执法的其他利益关系。选项B不当选，税务机关应当广泛宣传税收法律、行政法规，普及纳税知识，无偿地为纳税人提供纳税咨询服务。选项D不当选，任何机关、单位和个人不得违反法律、行政法规的规定，擅自作出税收开征、停征以及减税、免税、退税、补税和其他与税收法律、行政法规相抵触的决定。",
+      "max_score": 1
+    },
+    {
+      "id": "827ef64b-c0f5-5be6-b851-963b16120cc9",
+      "version": 1,
+      "subject_id": "taxation",
+      "chapter_id": "ddc9aa15-dc98-5f2e-bcf0-6bb63867b14b",
+      "difficulty": 3,
+      "tags": [
+        "多项选择题"
+      ],
+      "stem": "下列关于税收与税法关系的表述中，正确的有（    ）。",
+      "term_ids": [],
+      "source": {
+        "kind": "practice_material",
+        "label": "斯尔·只做好题（税法）",
+        "question_number": "1.25",
+        "page": "9",
+        "answer_page": "10",
+        "year": 2026
+      },
+      "assets": [],
+      "type": "multiple_choice",
+      "options": [
+        {
+          "id": "A",
+          "text": "税法是经济学概念"
+        },
+        {
+          "id": "B",
+          "text": "税收是税法的主体内容"
+        },
+        {
+          "id": "C",
+          "text": "税收是法学概念"
+        },
+        {
+          "id": "D",
+          "text": "税法是税收的存在形式"
+        }
+      ],
+      "answer": [
+        "B",
+        "D"
+      ],
+      "analysis": "本题考查税收与税法的关系。选项AC不当选，税收是经济学概念，税法是法学概念。",
+      "max_score": 2
+    },
+    {
+      "id": "06ce76e9-9c85-5e9c-b82f-e8b0fc7d7d5e",
+      "version": 1,
+      "subject_id": "taxation",
+      "chapter_id": "ddc9aa15-dc98-5f2e-bcf0-6bb63867b14b",
+      "difficulty": 3,
+      "tags": [
+        "多项选择题"
+      ],
+      "stem": "下列各项，属于税收法律关系主体的有（    ）。",
+      "term_ids": [],
+      "source": {
+        "kind": "practice_material",
+        "label": "斯尔·只做好题（税法）",
+        "question_number": "1.26",
+        "page": "10",
+        "answer_page": "10",
+        "year": 2026
+      },
+      "assets": [],
+      "type": "multiple_choice",
+      "options": [
+        {
+          "id": "A",
+          "text": "在华的无国籍人"
+        },
+        {
+          "id": "B",
+          "text": "在华的外国组织"
+        },
+        {
+          "id": "C",
+          "text": "海关"
+        },
+        {
+          "id": "D",
+          "text": "自然人"
+        }
+      ],
+      "answer": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "analysis": "本题考查税收法律关系的主体。税收法律关系的主体是征纳双方。\n\n（1）征税方：行使征税权的国家行政机关，包括国家各级税务机关和海关（选项C当选）。\n\n（2）纳税方：履行纳税义务的人，包括法人、自然人（选项D当选）和其他组织，在华的外国企业、组织（选项B当选）、外籍人、无国籍人（选项A当选），以及在华虽然没有机构、场所但有来源于中国境内所得的外国企业和组织。",
+      "max_score": 2
+    },
+    {
+      "id": "1b044bdf-72ce-544e-9901-3946eeecd6a5",
+      "version": 1,
+      "subject_id": "taxation",
+      "chapter_id": "ddc9aa15-dc98-5f2e-bcf0-6bb63867b14b",
+      "difficulty": 3,
+      "tags": [
+        "多项选择题"
+      ],
+      "stem": "下列关于税法与其他法律关系的说法中，正确的有（    ）。",
+      "term_ids": [],
+      "source": {
+        "kind": "practice_material",
+        "label": "斯尔·只做好题（税法）",
+        "question_number": "1.27",
+        "page": "10",
+        "answer_page": "11",
+        "year": 2026
+      },
+      "assets": [],
+      "type": "multiple_choice",
+      "options": [
+        {
+          "id": "A",
+          "text": "税法是依据《中华人民共和国宪法》中“中国公民有依照法律纳税的义务”这一原则制定的"
+        },
+        {
+          "id": "B",
+          "text": "违反了税法，就会受到刑事处罚"
+        },
+        {
+          "id": "C",
+          "text": "当税法的某些规范与民法的规范基本相同时，税法一般援引民法条款"
+        },
+        {
+          "id": "D",
+          "text": "行政法大多是授权性法规，而税法则是一种义务性法规"
+        }
+      ],
+      "answer": [
+        "A",
+        "C",
+        "D"
+      ],
+      "analysis": "本题考查税法与其他法律的关系。选项B不当选，违反了税法，并不一定就是刑事犯罪，还要看情节轻重，行为严重到触及刑法时才会受到刑事处罚。",
+      "max_score": 2
+    },
+    {
+      "id": "0c8a329c-ced1-57df-aa0b-72e169346fdb",
+      "version": 1,
+      "subject_id": "taxation",
+      "chapter_id": "ddc9aa15-dc98-5f2e-bcf0-6bb63867b14b",
+      "difficulty": 3,
+      "tags": [
+        "多项选择题"
+      ],
+      "stem": "下列关于税法基本原则的表述中，正确的有（    ）。",
+      "term_ids": [],
+      "source": {
+        "kind": "practice_material",
+        "label": "斯尔·只做好题（税法）",
+        "question_number": "1.28",
+        "page": "10",
+        "answer_page": "11",
+        "year": 2026
+      },
+      "assets": [],
+      "type": "multiple_choice",
+      "options": [
+        {
+          "id": "A",
+          "text": "税收法定原则包括税收要件法定原则和税务合法性原则"
+        },
+        {
+          "id": "B",
+          "text": "税法基本原则是统领所有税收规则的根本准则"
+        },
+        {
+          "id": "C",
+          "text": "税收公平原则禁止对特定纳税人给予歧视性对待"
+        },
+        {
+          "id": "D",
+          "text": "实质课税原则要根据纳税人的真实负担能力决定纳税人的税负，无须考虑相关外观和形式"
+        }
+      ],
+      "answer": [
+        "A",
+        "B",
+        "C"
+      ],
+      "analysis": "本题考查税法基本原则。选项D不当选，实质课税原则是指应根据客观事实确定是否符合课税要件，并根据纳税人的真实负担能力决定纳税人的税负，而不能仅考虑相关外观和形式。",
+      "max_score": 2
+    },
+    {
+      "id": "712985d9-5436-52e9-b627-ca9838ef656c",
+      "version": 1,
+      "subject_id": "taxation",
+      "chapter_id": "ddc9aa15-dc98-5f2e-bcf0-6bb63867b14b",
+      "difficulty": 3,
+      "tags": [
+        "多项选择题"
+      ],
+      "stem": "下列各项中，属于税法适用原则的有（    ）。",
+      "term_ids": [],
+      "source": {
+        "kind": "practice_material",
+        "label": "斯尔·只做好题（税法）",
+        "question_number": "1.29",
+        "page": "10",
+        "answer_page": "11",
+        "year": 2026
+      },
+      "assets": [],
+      "type": "multiple_choice",
+      "options": [
+        {
+          "id": "A",
+          "text": "实体从旧、程序从新原则"
+        },
+        {
+          "id": "B",
+          "text": "法律优位原则"
+        },
+        {
+          "id": "C",
+          "text": "国内法优于国际法原则"
+        },
+        {
+          "id": "D",
+          "text": "特别法优于普通法原则"
+        }
+      ],
+      "answer": [
+        "A",
+        "B",
+        "D"
+      ],
+      "analysis": "本题考查税法适用原则包含的内容。税法适用原则包括：（1）法律优位原则（选项B当选）；（2）法律不溯及既往原则；（3）新法优于旧法原则；（4）特别法优于普通法原则（选项D当选）；（5）实体从旧、程序从新原则（选项A当选）；（6）程序优于实体原则。选项C不当选，一般情况下国际法优于国内法。",
+      "max_score": 2
+    },
+    {
+      "id": "00fb971d-e29a-5061-903f-23937156016e",
+      "version": 1,
+      "subject_id": "taxation",
+      "chapter_id": "ddc9aa15-dc98-5f2e-bcf0-6bb63867b14b",
+      "difficulty": 3,
+      "tags": [
+        "多项选择题"
+      ],
+      "stem": "下列关于税法原则的表述中，正确的有（    ）。",
+      "term_ids": [],
+      "source": {
+        "kind": "practice_material",
+        "label": "斯尔·只做好题（税法）",
+        "question_number": "1.30",
+        "page": "10",
+        "answer_page": "11",
+        "year": 2026
+      },
+      "assets": [],
+      "type": "multiple_choice",
+      "options": [
+        {
+          "id": "A",
+          "text": "实质课税原则要求提高税收行政效率，节约税收征管成本"
+        },
+        {
+          "id": "B",
+          "text": "新法、旧法对同一事项有不同规定时，要以旧法为准"
+        },
+        {
+          "id": "C",
+          "text": "特别法优于普通法原则在某些情况下可以打破法律优位原则的限制"
+        },
+        {
+          "id": "D",
+          "text": "实体税法不具备溯及力，而程序性税法在特定条件下具备一定的溯及力"
+        }
+      ],
+      "answer": [
+        "C",
+        "D"
+      ],
+      "analysis": "本题考查税法原则的具体内容。选项C当选，特别法优于普通法原则可以打破税法效力等级的限制，即居于特别法地位的级别较低的税法，其效力可以高于作为普通法的级别较高的税法。故某些情况下可以打破法律优位原则的限制。选项D当选，实体性的税法规则不具有向前的溯及力，而程序性税法在特定条件下具备一定的溯及力，这体现了税法的实体从旧、程序从新原则。选项A不当选，税收效率原则要求提高税收行政效率，节约税收征管成本。选项B不当选，新法优于旧法原则的含义为新法、旧法对同一事项有不同规定时，新法的效力优于旧法。",
+      "max_score": 2
+    },
+    {
+      "id": "87201d87-149a-5cea-9ec5-729df32c4938",
+      "version": 1,
+      "subject_id": "taxation",
+      "chapter_id": "ddc9aa15-dc98-5f2e-bcf0-6bb63867b14b",
+      "difficulty": 3,
+      "tags": [
+        "多项选择题"
+      ],
+      "stem": "下列税种中，采用差别比例税率征收的有（    ）。",
+      "term_ids": [],
+      "source": {
+        "kind": "practice_material",
+        "label": "斯尔·只做好题（税法）",
+        "question_number": "1.31",
+        "page": "10",
+        "answer_page": "11",
+        "year": 2026
+      },
+      "assets": [],
+      "type": "multiple_choice",
+      "options": [
+        {
+          "id": "A",
+          "text": "契税"
+        },
+        {
+          "id": "B",
+          "text": "关税"
+        },
+        {
+          "id": "C",
+          "text": "城镇土地使用税"
+        },
+        {
+          "id": "D",
+          "text": "城市维护建设税"
+        }
+      ],
+      "answer": [
+        "B",
+        "D"
+      ],
+      "analysis": "本题考查税率的辨析。选项B当选，针对不同产品，关税的税率不同，采用的是产品差别比例税率。选项D当选，针对不同地区，城市维护建设税的税率不同，采用的是地区差别比例税率。选项A不当选，契税采用幅度比例税率征收。选项C不当选，城镇土地使用税采用定额税率征收。",
+      "max_score": 2
+    },
+    {
+      "id": "db11d154-78d4-50cc-abc3-142e65e5b743",
+      "version": 1,
+      "subject_id": "taxation",
+      "chapter_id": "ddc9aa15-dc98-5f2e-bcf0-6bb63867b14b",
+      "difficulty": 3,
+      "tags": [
+        "多项选择题"
+      ],
+      "stem": "下列税率类型中，在我国现行税法体系中采用的有（    ）。",
+      "term_ids": [],
+      "source": {
+        "kind": "practice_material",
+        "label": "斯尔·只做好题（税法）",
+        "question_number": "1.32",
+        "page": "10",
+        "answer_page": "11",
+        "year": 2026
+      },
+      "assets": [],
+      "type": "multiple_choice",
+      "options": [
+        {
+          "id": "A",
+          "text": "定额税率"
+        },
+        {
+          "id": "B",
+          "text": "超额累进税率"
+        },
+        {
+          "id": "C",
+          "text": "全额累进税率"
+        },
+        {
+          "id": "D",
+          "text": "超率累进税率"
+        }
+      ],
+      "answer": [
+        "A",
+        "B",
+        "D"
+      ],
+      "analysis": "本题考查税率的类型。我国现行税法体系中有定额税率（选项A当选，例如城镇土地使用税、车船税）、超额累进税率（选项B当选，例如个人所得税中的综合所得）、超率累进税率（选项D当选，例如土地增值税）。选项C不当选，我国目前没有采用全额累进税率的税种。",
+      "max_score": 2
+    },
+    {
+      "id": "eacf2832-12fc-50be-ac56-02645b111b72",
+      "version": 1,
+      "subject_id": "taxation",
+      "chapter_id": "ddc9aa15-dc98-5f2e-bcf0-6bb63867b14b",
+      "difficulty": 3,
+      "tags": [
+        "多项选择题"
+      ],
+      "stem": "下列关于我国税收立法权划分的表述中，正确的有（    ）。",
+      "term_ids": [],
+      "source": {
+        "kind": "practice_material",
+        "label": "斯尔·只做好题（税法）",
+        "question_number": "1.33",
+        "page": "10",
+        "answer_page": "11",
+        "year": 2026
+      },
+      "assets": [],
+      "type": "multiple_choice",
+      "options": [
+        {
+          "id": "A",
+          "text": "经国务院授权，国务院税务主管部门有解释税收法律的权力"
+        },
+        {
+          "id": "B",
+          "text": "国务院经全国人民代表大会及其常务委员会授权立法所制定的税收条例，具有国家法律的地位和性质"
+        },
+        {
+          "id": "C",
+          "text": "经国务院授权，省级人民政府可以将本地区税法的解释权下放给省级税务主管部门"
+        },
+        {
+          "id": "D",
+          "text": "全国人民代表大会及其常委会拥有全国范围内统一征收的地方税的立法权"
+        }
+      ],
+      "answer": [
+        "B",
+        "D"
+      ],
+      "analysis": "本题考查我国税收立法权的划分。选项B当选，国务院经全国人大及其常委会授权立法所制定的税收条例，具有国家法律的地位和性质。选项D当选，全国人大及其常委会不仅拥有中央税、中央和地方共享税的立法权，还拥有全国范围内统一实行的地方税的立法权。选项A不当选，全国人大及其常委会制定的税收法律的解释权应仅限于国务院层级。选项C不当选，经国务院授权，省级人民政府对本地区税法的解释权、制定税法实施细则、调整税目税率的权力仅限于省级立法机关或经省级立法机关授权同级政府，不能层层下放。",
+      "max_score": 2
+    },
+    {
+      "id": "6f0f4d1d-011c-5fb9-a2c6-ee4cd47f1d7a",
+      "version": 1,
+      "subject_id": "taxation",
+      "chapter_id": "ddc9aa15-dc98-5f2e-bcf0-6bb63867b14b",
+      "difficulty": 3,
+      "tags": [
+        "多项选择题"
+      ],
+      "stem": "税收立法程序是税收立法活动中必须遵循的法定步骤，目前我国税收立法程序经过的主要阶段有（    ）。",
+      "term_ids": [],
+      "source": {
+        "kind": "practice_material",
+        "label": "斯尔·只做好题（税法）",
+        "question_number": "1.34",
+        "page": "11",
+        "answer_page": "11",
+        "year": 2026
+      },
+      "assets": [],
+      "type": "multiple_choice",
+      "options": [
+        {
+          "id": "A",
+          "text": "审议阶段"
+        },
+        {
+          "id": "B",
+          "text": "通过阶段"
+        },
+        {
+          "id": "C",
+          "text": "提议阶段"
+        },
+        {
+          "id": "D",
+          "text": "公布阶段"
+        }
+      ],
+      "answer": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "analysis": "本题考查我国的税收立法程序。目前我国税收立法程序主要包括以下几个阶段：（1）提议阶段（选项C当选）；（2）审议阶段（选项A当选）；（3）通过和公布阶段（选项BD当选）。",
+      "max_score": 2
+    },
+    {
+      "id": "3bee0c6c-6395-57f6-b84f-48bb21389ca0",
+      "version": 1,
+      "subject_id": "taxation",
+      "chapter_id": "ddc9aa15-dc98-5f2e-bcf0-6bb63867b14b",
+      "difficulty": 3,
+      "tags": [
+        "多项选择题"
+      ],
+      "stem": "下列税种中，属于地方政府固定收入的有（    ）。",
+      "term_ids": [],
+      "source": {
+        "kind": "practice_material",
+        "label": "斯尔·只做好题（税法）",
+        "question_number": "1.35",
+        "page": "11",
+        "answer_page": "11",
+        "year": 2026
+      },
+      "assets": [],
+      "type": "multiple_choice",
+      "options": [
+        {
+          "id": "A",
+          "text": "车辆购置税"
+        },
+        {
+          "id": "B",
+          "text": "企业所得税"
+        },
+        {
+          "id": "C",
+          "text": "契税"
+        },
+        {
+          "id": "D",
+          "text": "环境保护税"
+        }
+      ],
+      "answer": [
+        "C",
+        "D"
+      ],
+      "analysis": "本题考查税收收入划分。属于地方政府固定收入的有车船税、房产税、城镇土地使用税、耕地占用税、土地增值税、契税（选项Ｃ当选）、环境保护税（选项Ｄ当选）、烟叶税等。",
+      "max_score": 2
+    },
+    {
+      "id": "48ecdd7e-6ba1-5d59-a5db-97f6f560f553",
+      "version": 1,
+      "subject_id": "taxation",
+      "chapter_id": "ddc9aa15-dc98-5f2e-bcf0-6bb63867b14b",
+      "difficulty": 3,
+      "tags": [
+        "多项选择题"
+      ],
+      "stem": "下列税种中，由海关征收且属于中央政府固定收入的有（    ）。",
+      "term_ids": [],
+      "source": {
+        "kind": "practice_material",
+        "label": "斯尔·只做好题（税法）",
+        "question_number": "1.36",
+        "page": "11",
+        "answer_page": "12",
+        "year": 2026
+      },
+      "assets": [],
+      "type": "multiple_choice",
+      "options": [
+        {
+          "id": "A",
+          "text": "国内消费税"
+        },
+        {
+          "id": "B",
+          "text": "进口增值税"
+        },
+        {
+          "id": "C",
+          "text": "进口消费税"
+        },
+        {
+          "id": "D",
+          "text": "国内增值税"
+        }
+      ],
+      "answer": [
+        "B",
+        "C"
+      ],
+      "analysis": "本题考查税款征收管理权和税收收入的划分。选项BC当选，消费税（包括进口海关代征的部分）、车辆购置税、关税、船舶吨税、海关代征的进口环节增值税、海洋石油企业缴纳的资源税、证券交易印花税全部归中央政府；其中关税、船舶吨税、进口环节的增值税和消费税属于海关征收的税种。选项A不当选，国内消费税属于国家税务机关征收的税种。选项D不当选，国内增值税属于中央地方共享税，中央50%，地方50%。",
+      "max_score": 2
+    },
+    {
+      "id": "5c1c6330-6331-5833-a45c-bdbcadade7fd",
+      "version": 1,
+      "subject_id": "taxation",
+      "chapter_id": "ddc9aa15-dc98-5f2e-bcf0-6bb63867b14b",
+      "difficulty": 3,
+      "tags": [
+        "多项选择题"
+      ],
+      "stem": "根据我国分税制财政管理体制的规定，下列被列入中央政府和地方政府共享收入的税种有（    ）。",
+      "term_ids": [],
+      "source": {
+        "kind": "practice_material",
+        "label": "斯尔·只做好题（税法）",
+        "question_number": "1.37",
+        "page": "11",
+        "answer_page": "12",
+        "year": 2026
+      },
+      "assets": [],
+      "type": "multiple_choice",
+      "options": [
+        {
+          "id": "A",
+          "text": "消费税"
+        },
+        {
+          "id": "B",
+          "text": "关税"
+        },
+        {
+          "id": "C",
+          "text": "资源税"
+        },
+        {
+          "id": "D",
+          "text": "印花税"
+        }
+      ],
+      "answer": [
+        "C",
+        "D"
+      ],
+      "analysis": "本题考查税收收入的划分。属于中央地方政府共享收入的有增值税、企业所得税、个人所得税、资源税（选项C当选）、城市维护建设税、印花税（选项D当选）。选项AB不当选，消费税和关税均属于中央政府固定收入。",
+      "max_score": 2
+    },
+    {
+      "id": "b3e483e0-1941-5466-9181-185624939115",
+      "version": 1,
+      "subject_id": "taxation",
+      "chapter_id": "ddc9aa15-dc98-5f2e-bcf0-6bb63867b14b",
+      "difficulty": 3,
+      "tags": [
+        "多项选择题"
+      ],
+      "stem": "税务行政复议机关在行使行政复议裁决权的过程中，应履行的职责包括（    ）。",
+      "term_ids": [],
+      "source": {
+        "kind": "practice_material",
+        "label": "斯尔·只做好题（税法）",
+        "question_number": "1.38",
+        "page": "11",
+        "answer_page": "12",
+        "year": 2026
+      },
+      "assets": [],
+      "type": "multiple_choice",
+      "options": [
+        {
+          "id": "A",
+          "text": "审查申请行政复议的具体行政行为是否合法与适当"
+        },
+        {
+          "id": "B",
+          "text": "办理或者组织办理行政诉讼案件应诉事项"
+        },
+        {
+          "id": "C",
+          "text": "对被申请人作出的行政行为负有举证责任"
+        },
+        {
+          "id": "D",
+          "text": "受理行政复议申请"
+        }
+      ],
+      "answer": [
+        "A",
+        "B",
+        "D"
+      ],
+      "analysis": "本题考查复议机关在税务行政复议裁决权行使过程中的职责。在税务行政复议裁决权的行使过程中，由各级行政复议机关负责法制工作的机构依法办理行政复议事项，履行下列职责：\n\n（1）受理行政复议申请。（选项D当选）\n\n（2）向有关组织和人员调查取证，查阅文件和资料。\n\n（3）审查申请行政复议的具体行政行为是否合法与适当，起草行政复议决定。（选项A当选）\n\n（4）处理或者转送对《税务行政复议规则》第十五条所列有关规定的审查申请。\n\n（5）对被申请人违反行政复议法及其实施条例和《税务行政复议规则》规定的行为，依照规定的权限和程序向相关部门提出处理建议。\n\n（6）研究行政复议工作中发现的问题，及时向有关机关或部门提出改进建议，重大问题及时向行政复议机关报告。\n\n（7）指导和监督下级税务机关的行政复议工作。\n\n（8）办理或者组织办理行政诉讼案件应诉事项。（选项B当选）\n\n（9）办理行政复议案件的赔偿事项。\n\n（10）办理行政复议、诉讼、赔偿等案件的统计、报告、归档工作和重大行政复议决定备案的事项。选项C不当选，在税务行政复议中，被申请人对其作出的行政行为负有举证责任。",
+      "max_score": 2
+    },
+    {
+      "id": "b65b231e-5216-5183-a105-fe88b88befb1",
+      "version": 1,
+      "subject_id": "taxation",
+      "chapter_id": "ddc9aa15-dc98-5f2e-bcf0-6bb63867b14b",
+      "difficulty": 3,
+      "tags": [
+        "多项选择题"
+      ],
+      "stem": "下列关于税务机关和税务人员义务的表述中，正确的有（    ）。",
+      "term_ids": [],
+      "source": {
+        "kind": "practice_material",
+        "label": "斯尔·只做好题（税法）",
+        "question_number": "1.39",
+        "page": "11",
+        "answer_page": "12",
+        "year": 2026
+      },
+      "assets": [],
+      "type": "multiple_choice",
+      "options": [
+        {
+          "id": "A",
+          "text": "上级税务机关应当对下级税务机关的执法活动进行监督"
+        },
+        {
+          "id": "B",
+          "text": "税务人员不得滥用职权多征税款"
+        },
+        {
+          "id": "C",
+          "text": "税务机关为纳税人提供纳税咨询服务，可以收取适当的费用"
+        },
+        {
+          "id": "D",
+          "text": "税务机关无须给予检举人奖励，但应当保密"
+        }
+      ],
+      "answer": [
+        "A",
+        "B"
+      ],
+      "analysis": "本题考查税务行政主体的义务。选项C不当选，税务机关应当无偿为纳税人提供税务咨询服务。选项D不当选，检举人不愿提供个人信息或者不愿公开检举行为的，税务机关应当予以尊重和保密；检举事项经查证属实，为国家挽回或者减少损失的，按照财政部和国家税务总局的有关规定对实名检举人给予相应奖励。",
+      "max_score": 2
+    },
+    {
+      "id": "1d993f12-4620-5804-b0d0-3121ce183543",
+      "version": 1,
+      "subject_id": "taxation",
+      "chapter_id": "ddc9aa15-dc98-5f2e-bcf0-6bb63867b14b",
+      "difficulty": 3,
+      "tags": [
+        "多项选择题"
+      ],
+      "stem": "我国纳税人依法享有纳税人权利，下列属于纳税人权利的有（    ）。",
+      "term_ids": [],
+      "source": {
+        "kind": "practice_material",
+        "label": "斯尔·只做好题（税法）",
+        "question_number": "1.40",
+        "page": "11",
+        "answer_page": "12",
+        "year": 2026
+      },
+      "assets": [],
+      "type": "multiple_choice",
+      "options": [
+        {
+          "id": "A",
+          "text": "依法申请减税"
+        },
+        {
+          "id": "B",
+          "text": "控告税务人员的违法违纪行为"
+        },
+        {
+          "id": "C",
+          "text": "对税务机关作出的决定享有陈述、申辩权"
+        },
+        {
+          "id": "D",
+          "text": "要求税务机关为纳税人的商业秘密保密"
+        }
+      ],
+      "answer": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "analysis": "本题考查纳税人依法享有的权利。纳税人、扣缴义务人依法享有的权利包括：（1）有权向税务机关了解国家税收法律、行政法规的规定以及与纳税程序有关的情况；\n\n（2）有权要求税务机关为纳税人、扣缴义务人的商业秘密及个人隐私保密（选项D当选）；\n\n（3）纳税人依法享有申请减税、免税、退税的权利（选项A当选）；（4）对税务机关所作出的决定，享有陈述权、申辩权，依法享有申请行政复议、提起行政诉讼、请求国家赔偿等权利（选项C当选）；（5）有权控告和检举税务机关、税务人员的违法违纪行为（选项B当选）。\n\n提示：纳税人、扣缴义务人的商业秘密及个人隐私属于保密范围，但其税收违法行为不属于保密范围。",
+      "max_score": 2
+    }
+  ]
+}

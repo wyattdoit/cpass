@@ -33,6 +33,14 @@ export function QuestionCard({ record, answer, onChange, disabled = false, favor
         </div>
         <Button variant="ghost" onClick={onToggleFavorite} aria-pressed={favorite}>{favorite ? '取消收藏' : '收藏'}</Button>
       </div>
+      {question.source.kind === 'practice_material' && (
+        <p className="text-sm text-slate-600">
+          {question.source.label}
+          {question.source.year && <> · {question.source.year} 版</>}
+          {question.source.question_number && <> · {question.source.question_number}</>}
+          {question.source.page && <> · PDF 第 {question.source.page} 页</>}
+        </p>
+      )}
       <MarkdownContent className="text-lg leading-8">{question.stem}</MarkdownContent>
       {question.type !== 'subjective' && (
         <fieldset className="grid gap-3" disabled={disabled}>

@@ -2,10 +2,28 @@
   "id": "financial_management",
   "name": "财务成本管理",
   "english_name": "Financial Management",
-  "description": "覆盖净现值、资本成本与杠杆分析的原创示例内容。",
+  "description": "财务成本管理章节练习，含选择题和主观题。",
   "chapter_ids": [
-    "198d2cca-2a03-4af3-97a9-89657c3ef8fd",
-    "ef0bfae3-0219-45bf-b02a-550c367bfe2b"
+    "4f8d43cc-8657-5136-b132-27738291babd",
+    "e1cd9e39-ef25-5e79-bd76-524891918826",
+    "175f76ba-a37b-52ea-8cba-83a25c99f8d1",
+    "446e6dab-d326-5d62-b5a9-0753605caa6d",
+    "132514a8-7995-5445-917f-fad619e1a71b",
+    "b424f618-d573-5f0d-b8f1-37b79183be51",
+    "857f7cef-204e-5ba1-9300-73e33994831f",
+    "61449dcd-83f8-5a24-aa76-381641713b24",
+    "4234795f-27c9-51ab-9067-817868eb6e10",
+    "cd33e8cd-85dc-50ec-951a-8f060f7e2590",
+    "b4a0032a-b027-53a8-a323-52ad022f6583",
+    "1de49cae-2728-5eba-9a5b-f9aa23cd11b8",
+    "435026f3-57c8-5744-9cce-32917667b3a4",
+    "2d172556-7de1-5065-8b05-9529ffd6d2d8",
+    "776030ba-45f7-5f4d-a52c-c324fe3749a9",
+    "5932464d-0a8f-5e29-9158-b93043d11d67",
+    "86652d6c-4f75-5aee-93b8-98c1ceae2c6d",
+    "20dbf832-6e81-5296-aaa4-ff4dfa782bca",
+    "addb1597-7040-578f-8a73-b263e276b173",
+    "97a0d8ed-9efa-5a8d-836f-552ae5e94be4"
   ],
   "terms": [
     {

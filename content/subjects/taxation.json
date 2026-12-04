@@ -2,10 +2,22 @@
   "id": "taxation",
   "name": "税法",
   "english_name": "Taxation",
-  "description": "覆盖增值税与企业所得税基础规则的原创示例内容。",
+  "description": "税法章节练习，含选择题和主观题。",
   "chapter_ids": [
-    "971e79a1-d514-44f5-b4fd-8adabba3941a",
-    "2e8bac0e-fd34-4c3a-92b6-957a858a14fd"
+    "ddc9aa15-dc98-5f2e-bcf0-6bb63867b14b",
+    "c7abcc2f-c057-5de5-9c0c-ea4713647c09",
+    "5203a2b3-dad5-5cf3-a794-b340420a027d",
+    "b471ccd0-a0fe-544c-8cdb-0ca0e2bcbfa3",
+    "6f4f1e88-29d0-5d32-a919-44b64d561b19",
+    "87951162-83ea-56ef-9625-c7579199b18f",
+    "6d8e8c8f-d79c-5bc0-9189-7138bfcc2a2b",
+    "490f50ba-02b6-567f-92a0-7fb7163cb5de",
+    "9140ce3c-8632-56ad-b404-817ae63b7d72",
+    "3c522730-c8ff-525d-8d72-4a02cb932aa5",
+    "b0a5acb4-8e2f-5ffc-8ceb-58c871cb9a3f",
+    "1e017d67-7178-5c06-b33f-e5b7cdf2558f",
+    "b307f6bc-f915-5735-b21a-2976bb42ca56",
+    "4cb26a97-df6d-51e1-ba4b-18212f4639df"
   ],
   "terms": [
     {

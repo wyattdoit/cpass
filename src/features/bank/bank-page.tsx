@@ -9,11 +9,12 @@ import { Input } from '@/components/ui/Input.tsx'
 import { Loading } from '@/components/ui/Loading.tsx'
 import { MarkdownContent } from '@/components/markdown/markdown-content.tsx'
 import type { Question, QuestionType, SubjectId } from '@/domain/content.ts'
-import { SUBJECT_IDS } from '@/domain/primitives.ts'
+import { MAX_SESSION_QUESTIONS, SUBJECT_IDS } from '@/domain/primitives.ts'
 import { useLearning } from '@/features/learning/learning-context.ts'
 import { useCurrentBank } from '@/features/learning/use-current-bank.ts'
 import { QUESTION_TYPE_LABELS, sessionDefinitions, shuffled } from '@/features/learning/question-utils.ts'
 
+const PAGE_SIZE = 20
 const STATUSES = ['all', 'unseen', 'incorrect', 'correct', 'pending', 'favorite'] as const
 
 type Status = (typeof STATUSES)[number]
@@ -21,6 +22,7 @@ type Status = (typeof STATUSES)[number]
 function questionYears(question: Question): string[] {
   const years = new Set<string>()
   if (question.source.year !== undefined) years.add(String(question.source.year))
+  if (question.source.exam_year !== undefined) years.add(String(question.source.exam_year))
   for (const tag of question.tags) {
     const year = tag.trim().match(/^([1-9]\d{3})\s*年?$/)?.[1]
     if (year) years.add(year)
@@ -46,6 +48,7 @@ export function BankPage() {
   const [keyword, setKeyword] = useState('')
   const [count, setCount] = useState(10)
   const [random, setRandom] = useState(false)
+  const [page, setPage] = useState(1)
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [filtersOpen, setFiltersOpen] = useState(false)
   const [desktopFilters, setDesktopFilters] = useState(() => window.matchMedia('(min-width: 768px)').matches)
@@ -60,22 +63,32 @@ export function BankPage() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const { yearsByQuestion, availableYears } = useMemo(() => {
+  const { yearsByQuestion, availableYears, sourceLabels, orderedRecords } = useMemo(() => {
     const yearsByQuestion = new Map(bank?.questions.map(({ question }) => [question.id, questionYears(question)]))
     const availableYears = [...new Set([...yearsByQuestion.values()].flat())].sort((a, b) => Number(b) - Number(a))
-    return { yearsByQuestion, availableYears }
+    const sourceLabels = [...new Set(bank?.questions.map(({ question }) => question.source.label))].sort()
+    const chapterOrder = new Map(bank?.chapters.map((chapter) => [chapter.id, chapter.order]))
+    const orderedRecords = bank?.questions.toSorted(({ question: a }, { question: b }) =>
+      SUBJECT_IDS.indexOf(a.subject_id) - SUBJECT_IDS.indexOf(b.subject_id)
+      || (chapterOrder.get(a.chapter_id) ?? 0) - (chapterOrder.get(b.chapter_id) ?? 0)
+      || a.source.label.localeCompare(b.source.label, 'zh-CN')
+      || (a.source.question_number ?? '').localeCompare(b.source.question_number ?? '', 'zh-CN', { numeric: true }),
+    ) ?? []
+    return { yearsByQuestion, availableYears, sourceLabels, orderedRecords }
   }, [bank])
 
   const records = useMemo(() => {
     if (!bank) return []
     const query = keyword.trim().toLocaleLowerCase()
-    return bank.questions.filter((record) => {
+    return orderedRecords.filter((record) => {
       const question = record.question
       const state = projection?.questions[question.id]
       const years = yearsByQuestion.get(question.id) ?? []
       const terms = bank.subjects.find((item) => item.id === question.subject_id)?.terms.filter((term) => question.term_ids.includes(term.id)) ?? []
       const searchable = [
         question.stem,
+        question.source.label,
+        question.source.question_number ?? '',
         ...question.tags,
         ...years.map((value) => `${value}年`),
         ...terms.flatMap((term) => [term.zh, term.en, term.abbr ?? '']),
@@ -84,7 +97,7 @@ export function BankPage() {
         && (chapter === 'all' || question.chapter_id === chapter)
         && (type === 'all' || question.type === type)
         && (difficulty === 'all' || question.difficulty === Number(difficulty))
-        && (source === 'all' || question.source.kind === source)
+        && (source === 'all' || question.source.label === source)
         && (year === 'all' || years.includes(year))
         && (!query || searchable.includes(query))
         && (status === 'all'
@@ -94,17 +107,27 @@ export function BankPage() {
           || (status === 'pending' && state?.status === 'pending_self_grading')
           || (status === 'favorite' && projection?.favorites[question.id]))
     })
-  }, [bank, chapter, difficulty, keyword, projection, source, status, subject, type, year, yearsByQuestion])
+  }, [bank, chapter, difficulty, keyword, orderedRecords, projection, source, status, subject, type, year, yearsByQuestion])
 
   if (loading) return <Loading label="正在加载并校验题库" />
   if (loadError) return <Empty title="题库加载失败" description={loadError} />
   if (!bank) return <Empty title="暂无题库" description="请稍后重试。" />
 
   const chapters = bank.chapters.filter((item) => subject === 'all' || item.subject_id === subject).sort((a, b) => a.order - b.order)
-  const selectedRecords = bank.questions.filter((record) => selected.has(record.question.id))
+  const selectedRecords = orderedRecords.filter((record) => selected.has(record.question.id))
+  const pageCount = Math.max(1, Math.ceil(records.length / PAGE_SIZE))
+  const currentPage = Math.min(page, pageCount)
+  const pageRecords = records.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE)
+  const changePage = (next: number) => {
+    setPage(next)
+    const results = document.getElementById('bank-results')
+    results?.focus()
+  }
+  const questionCount = Math.max(1, Math.min(MAX_SESSION_QUESTIONS, Math.floor(count) || 1))
 
   const resetFilters = () => {
-    setSubject(SUBJECT_IDS.find((id) => id === initialSubject) ?? 'accounting')
+    setSubject(initialSubject === 'all' ? 'all' : SUBJECT_IDS.find((id) => id === initialSubject) ?? 'accounting')
+    setPage(1)
     setChapter('all')
     setType('all')
     setDifficulty('all')
@@ -118,7 +141,7 @@ export function BankPage() {
 
   const start = async () => {
     setError(null)
-    let candidates = selectedRecords.length > 0 ? selectedRecords : records.slice(0, Math.max(1, Math.min(100, count)))
+    let candidates = selectedRecords.length > 0 ? selectedRecords : records.slice(0, questionCount)
     if (candidates.length === 0) {
       setError('没有可练习的题目，请调整筛选条件。')
       return
@@ -164,59 +187,61 @@ export function BankPage() {
         </div>
         <div id="bank-filter-fields" hidden={!filtersVisible} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <label className="grid gap-2 text-sm font-semibold">科目
-            <select className="glass-input min-h-11 rounded-xl border px-3" value={subject} onChange={(event) => { setSubject(event.target.value as SubjectId | 'all'); setChapter('all') }}>
+            <select className="glass-input min-h-11 rounded-xl border px-3" value={subject} onChange={(event) => { setSubject(event.target.value as SubjectId | 'all'); setChapter('all'); setPage(1) }}>
               <option value="all">全部科目</option>
               {bank.subjects.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
             </select>
           </label>
           <label className="grid gap-2 text-sm font-semibold">章节
-            <select className="glass-input min-h-11 rounded-xl border px-3" value={chapter} onChange={(event) => setChapter(event.target.value)}>
+            <select className="glass-input min-h-11 rounded-xl border px-3" value={chapter} onChange={(event) => { setChapter(event.target.value); setPage(1) }}>
               <option value="all">全部章节</option>
               {chapters.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
             </select>
           </label>
           <label className="grid gap-2 text-sm font-semibold">题型
-            <select className="glass-input min-h-11 rounded-xl border px-3" value={type} onChange={(event) => setType(event.target.value as QuestionType | 'all')}>
+            <select className="glass-input min-h-11 rounded-xl border px-3" value={type} onChange={(event) => { setType(event.target.value as QuestionType | 'all'); setPage(1) }}>
               <option value="all">全部题型</option>
               {Object.entries(QUESTION_TYPE_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </select>
           </label>
           <label className="grid gap-2 text-sm font-semibold">难度
-            <select className="glass-input min-h-11 rounded-xl border px-3" value={difficulty} onChange={(event) => setDifficulty(event.target.value)}>
+            <select className="glass-input min-h-11 rounded-xl border px-3" value={difficulty} onChange={(event) => { setDifficulty(event.target.value); setPage(1) }}>
               <option value="all">全部难度</option>
               {[1, 2, 3, 4, 5].map((value) => <option key={value} value={value}>{value} 级</option>)}
             </select>
           </label>
           <label className="grid gap-2 text-sm font-semibold">作答状态
-            <select className="glass-input min-h-11 rounded-xl border px-3" value={status} onChange={(event) => setStatus(event.target.value as Status)}>
+            <select className="glass-input min-h-11 rounded-xl border px-3" value={status} onChange={(event) => { setStatus(event.target.value as Status); setPage(1) }}>
               <option value="all">全部状态</option><option value="unseen">未做</option><option value="incorrect">未掌握/错题</option><option value="correct">已掌握</option><option value="pending">待自评</option><option value="favorite">已收藏</option>
             </select>
           </label>
           <label className="grid gap-2 text-sm font-semibold">来源
-            <select className="glass-input min-h-11 rounded-xl border px-3" value={source} onChange={(event) => setSource(event.target.value)}>
-              <option value="all">全部来源</option><option value="original_example">原创示例</option>
+            <select className="glass-input min-h-11 rounded-xl border px-3" value={source} onChange={(event) => { setSource(event.target.value); setPage(1) }}>
+              <option value="all">全部来源</option>
+              {sourceLabels.map((label) => <option key={label} value={label}>{label}</option>)}
             </select>
           </label>
           <label className="grid gap-2 text-sm font-semibold">年份
-            <select className="glass-input min-h-11 rounded-xl border px-3" value={year} disabled={availableYears.length === 0} onChange={(event) => setYear(event.target.value)}>
+            <select className="glass-input min-h-11 rounded-xl border px-3" value={year} disabled={availableYears.length === 0} onChange={(event) => { setYear(event.target.value); setPage(1) }}>
               <option value="all">{availableYears.length === 0 ? '暂无年份标签' : '全部年份'}</option>
               {availableYears.map((value) => <option key={value} value={value}>{value}年</option>)}
             </select>
           </label>
-          <Input id="bank-count" label="题目数量" type="number" min={1} max={100} value={count} onChange={(event) => setCount(Number(event.target.value))} />
+          <Input id="bank-count" label="题目数量" type="number" min={1} max={MAX_SESSION_QUESTIONS} value={count} onChange={(event) => setCount(Number(event.target.value))} />
           <label className="flex min-h-11 items-end gap-2 pb-2 text-sm font-semibold"><input type="checkbox" className="size-5" checked={random} onChange={(event) => setRandom(event.target.checked)} />随机顺序</label>
-          <div className="sm:col-span-2 lg:col-span-4"><Input id="bank-keyword" label="关键词或中英文术语" value={keyword} onChange={(event) => setKeyword(event.target.value)} placeholder="例如：固定资产、Fixed Assets" /></div>
+          <div className="sm:col-span-2 lg:col-span-4"><Input id="bank-keyword" label="关键词或中英文术语" value={keyword} onChange={(event) => { setKeyword(event.target.value); setPage(1) }} placeholder="例如：固定资产、Fixed Assets" /></div>
         </div>
         <div className="mt-5 flex flex-wrap items-center gap-3">
-          <Button aria-busy={busy} disabled={busy || dataLoading || (records.length === 0 && selected.size === 0)} onClick={() => void start()}>{busy ? '正在创建…' : selected.size > 0 ? `练习已选 ${selected.size} 题` : `开始 ${Math.min(records.length, count)} 题练习`}</Button>
-          <Button variant="secondary" disabled={records.length === 0} onClick={() => setSelected(new Set(records.map((record) => record.question.id)))}>选择当前筛选结果</Button>
+          <Button aria-busy={busy} disabled={busy || dataLoading || (records.length === 0 && selected.size === 0)} onClick={() => void start()}>{busy ? '正在创建…' : selected.size > 0 ? `练习已选 ${selected.size} 题` : `开始 ${Math.min(records.length, questionCount)} 题练习`}</Button>
+          <Button variant="secondary" disabled={records.length === 0} onClick={() => setSelected(new Set(records.slice(0, MAX_SESSION_QUESTIONS).map((record) => record.question.id)))}>{records.length > MAX_SESSION_QUESTIONS ? "选择前 " + MAX_SESSION_QUESTIONS + " 题" : "选择当前筛选结果"}</Button>
           <Button variant="ghost" disabled={selected.size === 0} onClick={() => setSelected(new Set())}>清空选择</Button>
           <Button variant="ghost" onClick={resetFilters}>重置筛选</Button>
           <span className="hidden text-sm text-slate-600 sm:inline">当前结果 {records.length} 题</span>
         </div>
         {error && <p role="alert" className="mt-3 text-red-700">{error}</p>}
       </Card>
-      {records.length === 0 ? <Empty title="没有匹配题目" description="请减少筛选条件或更换关键词。" /> : records.map((record) => {
+      <h2 id="bank-results" tabIndex={-1} className="sr-only">题目列表</h2>
+      {records.length === 0 ? <Empty title="没有匹配题目" description="请减少筛选条件或更换关键词。" /> : pageRecords.map((record) => {
         const question = record.question
         const state = projection?.questions[question.id]
         return (
@@ -228,6 +253,7 @@ export function BankPage() {
                 className="size-5 shrink-0"
                 aria-label={`选择题目：${question.stem.slice(0, 30)}`}
                 checked={selected.has(question.id)}
+                disabled={selected.size >= MAX_SESSION_QUESTIONS && !selected.has(question.id)}
                 onChange={() => setSelected((previous) => {
                   const next = new Set(previous)
                   if (next.has(question.id)) next.delete(question.id)
@@ -241,12 +267,14 @@ export function BankPage() {
                   <Badge variant="info">{QUESTION_TYPE_LABELS[question.type]}</Badge>
                   <Badge>{question.max_score} 分</Badge>
                   {yearsByQuestion.get(question.id)?.map((value) => <Badge key={value}>{value}年</Badge>)}
+                  {question.tags.includes('做新变') && <Badge>做新变</Badge>}
                   {state && <Badge variant={state.mastery === 'mastered' ? 'success' : 'warning'}>{state.status === 'pending_self_grading' ? '待自评' : state.mastery === 'mastered' ? '已掌握' : '未掌握'}</Badge>}
                 </div>
                 <MarkdownContent className="mt-3">{question.stem}</MarkdownContent>
                 <div className="mt-3 flex flex-wrap items-center gap-3 text-sm text-slate-600">
                   <span>{bank.subjects.find((item) => item.id === question.subject_id)?.name}</span>
                   <span>{bank.chapters.find((item) => item.id === question.chapter_id)?.title}</span>
+                  <span>{question.source.label}{question.source.question_number && <> · {question.source.question_number}</>}</span>
                   <Button variant="ghost" disabled={dataLoading} aria-pressed={projection?.favorites[question.id] ?? false} onClick={() => { void toggleFavorite(record).catch((cause) => setError(String(cause))) }}>{projection?.favorites[question.id] ? '取消收藏' : '收藏'}</Button>
                 </div>
               </div>
@@ -254,6 +282,13 @@ export function BankPage() {
           </article>
         )
       })}
+      {pageCount > 1 && (
+        <nav aria-label="题库分页" className="flex flex-wrap items-center justify-center gap-3">
+          <Button variant="secondary" disabled={currentPage === 1} onClick={() => changePage(currentPage - 1)}>上一页</Button>
+          <span role="status" className="text-sm text-slate-700">第 {currentPage} / {pageCount} 页</span>
+          <Button variant="secondary" disabled={currentPage === pageCount} onClick={() => changePage(currentPage + 1)}>下一页</Button>
+        </nav>
+      )}
     </div>
   )
 }

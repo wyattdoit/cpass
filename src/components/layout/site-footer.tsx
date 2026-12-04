@@ -17,7 +17,6 @@ export function SiteFooter({ onBackToTop }: { onBackToTop(): void }) {
             <p className="font-semibold text-white">备考工具</p>
             <ul role="list" className="mt-2">
               <li><Link className={footerLink} to="/bank">六科题库</Link></li>
-              <li><Link className={footerLink} to="/exam">模拟考试</Link></li>
             </ul>
           </nav>
           <nav aria-label="考试信息">

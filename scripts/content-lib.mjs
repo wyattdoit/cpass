@@ -58,13 +58,15 @@ export function loadContentSources(contentRoot) {
   for (const subject of subjects) {
     const chapterDir = join(subjectsDir, subject.id, 'chapters')
     if (!existsSync(chapterDir)) {
-      issues.push({ path: chapterDir, code: 'missing_chapter_dir', message: `科目 ${subject.id} 缺少章节目录` })
+      if (subject.chapter_ids.length > 0) {
+        issues.push({ path: chapterDir, code: 'missing_chapter_dir', message: '科目 ' + subject.id + ' 缺少章节目录' })
+      }
       continue
     }
     const chapterFiles = readdirSync(chapterDir)
       .filter((file) => file.endsWith('.json'))
       .sort()
-    if (chapterFiles.length === 0) {
+    if (chapterFiles.length === 0 && subject.chapter_ids.length > 0) {
       issues.push({ path: chapterDir, code: 'empty_chapter_dir', message: `科目 ${subject.id} 没有章节文件` })
       continue
     }
@@ -88,8 +90,6 @@ export function loadContentSources(contentRoot) {
         exams.push(exam)
       }
     }
-  } else {
-    issues.push({ path: examsDir, code: 'missing_exam_dir', message: '缺少试卷配置目录 content/exams' })
   }
 
   const bundleIssues = validateContentBundle({ subjects, chapters, exams })

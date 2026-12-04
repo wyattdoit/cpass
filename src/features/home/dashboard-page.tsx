@@ -32,7 +32,6 @@ export function DashboardPage() {
   const tasks = [
     ['新题', dayPlan?.new_question_ids.length ?? 0],
     ['复习', dayPlan?.review_question_ids.length ?? 0],
-    ['待考试', dayPlan?.exams.length ?? 0],
     ['待自评', statistics?.stats.pending_self_grading_attempts ?? 0],
   ] as const
   const startDailyPlan = async () => {

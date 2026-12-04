@@ -55,7 +55,7 @@ function loadSourceBundle(): ContentBundle {
   const chapters: ChapterSource[] = []
   for (const subject of subjects) {
     const chapterDir = join(contentRoot, 'subjects', subject.id, 'chapters')
-    const files = readdirSync(chapterDir)
+    const files = (existsSync(chapterDir) ? readdirSync(chapterDir) : [])
       .filter((file) => file.endsWith('.json'))
       .sort()
     for (const file of files) {
@@ -64,7 +64,7 @@ function loadSourceBundle(): ContentBundle {
   }
 
   const examsDir = join(contentRoot, 'exams')
-  const exams = readdirSync(examsDir)
+  const exams = (existsSync(examsDir) ? readdirSync(examsDir) : [])
     .filter((file) => file.endsWith('.json'))
     .sort()
     .map((file) => ExamConfigSchema.parse(readJson(`content/exams/${file}`)))
@@ -190,7 +190,7 @@ describe('内容 Zod Schema', () => {
     expect(result.success).toBe(false)
   })
 
-  it('拒绝非示例来源，防止示例题库冒充官方真题', () => {
+  it('拒绝无法核实的官方真题来源类型', () => {
     const result = QuestionSchema.safeParse(singleQuestion({ source: { kind: 'official', label: '官方真题' } }))
     expect(result.success).toBe(false)
   })
@@ -230,16 +230,20 @@ describe('六科源内容', () => {
   const bundle = loadSourceBundle()
   const questions = bundle.chapters.flatMap((chapter) => chapter.questions)
 
-  it('每个科目都有章节、术语和单选/多选/主观题各至少一道', () => {
+  it('有本地资料的科目包含完整题型和来源，缺少资料的科目保留入口', () => {
+    const expected = { accounting: 1043, auditing: 0, taxation: 635, economic_law: 765, financial_management: 582, strategy: 0 }
     for (const subject of bundle.subjects) {
-      expect(subject.chapter_ids.length).toBeGreaterThan(0)
-      expect(subject.terms.length).toBeGreaterThan(0)
-
       const subjectQuestions = questions.filter((question) => question.subject_id === subject.id)
-      expect(subjectQuestions.filter((question) => question.type === 'single_choice').length).toBeGreaterThan(0)
-      expect(subjectQuestions.filter((question) => question.type === 'multiple_choice').length).toBeGreaterThan(0)
-      expect(subjectQuestions.filter((question) => question.type === 'subjective').length).toBeGreaterThan(0)
+      expect(subject.terms.length).toBeGreaterThan(0)
+      expect(subjectQuestions).toHaveLength(expected[subject.id])
+      if (subjectQuestions.length === 0) {
+        expect(subject.chapter_ids).toHaveLength(0)
+        continue
+      }
+      expect(new Set(subjectQuestions.map((question) => question.type))).toEqual(new Set(['single_choice', 'multiple_choice', 'subjective']))
+      expect(subjectQuestions.every(({ source }) => source.kind === 'practice_material' && source.page && source.answer_page && source.question_number)).toBe(true)
     }
+    expect(bundle.exams).toHaveLength(0)
   })
 
   it('合法内容通过完整校验', () => {

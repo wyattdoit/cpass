@@ -77,6 +77,7 @@ export function SessionResults({ bank, final, events, projection }: SessionResul
               <p className="mt-4 font-semibold">参考答案：</p>
               <MarkdownContent className="mt-1">{correctAnswerText(record.question)}</MarkdownContent>
               {record.question.type !== 'subjective' && <MarkdownContent className="mt-4">{record.question.analysis}</MarkdownContent>}
+              {record.question.source.answer_page && <p className="mt-2 text-sm text-slate-600">来源 PDF 第 {record.question.source.answer_page} 页</p>}
               {grade && <p className="mt-4 font-semibold text-violet-900">自评得分：{grade.payload.self_score} / {grade.payload.max_score}</p>}
             </Card>
             {attempt && record.question.type === 'subjective' && <SelfGradeForm attempt={attempt} question={record.question} existing={grade} />}

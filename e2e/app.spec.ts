@@ -1,4 +1,13 @@
 import { expect, test } from '@playwright/test'
+import type { Page } from '@playwright/test'
+
+const accountingStem = '关于会计工作责任，下列表述中错误的是'
+
+async function startAccountingQuestion(page: Page) {
+  await page.goto('/#/bank')
+  await page.getByLabel('关键词或中英文术语').fill(accountingStem)
+  await page.getByRole('button', { name: '开始 1 题练习' }).click()
+}
 
 const cloudConfigured = Boolean(process.env.VITE_SUPABASE_URL && process.env.VITE_SUPABASE_PUBLISHABLE_KEY)
 
@@ -11,10 +20,10 @@ test('公开首页展示六科导航和当前登录配置', async ({ page }) => 
   const navigation = page.getByRole('navigation', { name: '主导航' })
   await expect(navigation.getByRole('link', { name: '首页', exact: true })).toHaveAttribute('aria-current', 'page')
   await expect(navigation.getByRole('link', { name: '题库', exact: true })).toBeVisible()
-  await expect(navigation.getByRole('link', { name: '模拟考试', exact: true })).toBeVisible()
+  await expect(navigation.getByRole('link', { name: '模拟考试', exact: true })).toHaveCount(0)
   await expect(navigation.getByRole('link', { name: '考试通知', exact: true })).toBeVisible()
   await expect(navigation.getByRole('link', { name: '智能练习', exact: true })).toBeVisible()
-  await expect(navigation.getByRole('link')).toHaveCount(5)
+  await expect(navigation.getByRole('link')).toHaveCount(4)
 
   const subjects = page.getByRole('region', { name: '公开题库一览' })
   await expect(subjects.getByRole('link')).toHaveCount(6)
@@ -102,9 +111,8 @@ test('访客练习计时包含小数毫秒时仍可保存、恢复和交卷', as
     const now = performance.now.bind(performance)
     performance.now = () => Math.floor(now()) + (document.documentElement?.dataset.fractionalClock ? 0.25 : 0)
   })
-  await page.goto('/#/bank')
-  await page.getByRole('button', { name: '开始 3 题练习' }).click()
-  const answer = page.getByRole('radio', { name: '102 万元', exact: true })
+  await startAccountingQuestion(page)
+  const answer = page.getByRole('radio', { name: '出纳人员可以兼任会计软件管理工作', exact: true })
   await expect(answer).toBeVisible()
   await page.evaluate(() => { document.documentElement.dataset.fractionalClock = 'true' })
   await answer.check()
@@ -124,9 +132,8 @@ test('访客练习计时包含小数毫秒时仍可保存、恢复和交卷', as
 })
 
 test('访客答错后自动进入个人错题集并显示展开解析', async ({ page }) => {
-  await page.goto('/#/bank')
-  await page.getByRole('button', { name: '开始 3 题练习' }).click()
-  await page.getByRole('radio', { name: '100 万元', exact: true }).check()
+  await startAccountingQuestion(page)
+  await page.getByRole('radio', { name: /单位负责人应对本单位会计工作/ }).check()
 
   await expect(page.getByText('回答错误', { exact: true })).toBeVisible()
   await expect(page.locator('details').filter({ hasText: '答案与解析' })).toHaveAttribute('open', '')
@@ -137,13 +144,12 @@ test('访客答错后自动进入个人错题集并显示展开解析', async ({
 
   await expect(page.getByRole('heading', { name: '个人错题集' })).toBeVisible()
   await expect(page.getByRole('button', { name: '个人错题集 1' })).toBeVisible()
-  await expect(page.getByText(/企业购入一台不需要安装的生产设备/)).toBeVisible()
+  await expect(page.getByText(accountingStem)).toBeVisible()
 })
 
 test('智能练习在访客答错后把错题排在新题之前', async ({ page }) => {
-  await page.goto('/#/bank?subject=accounting')
-  await page.getByRole('button', { name: '开始 3 题练习' }).click()
-  await page.getByRole('radio', { name: '100 万元', exact: true }).check()
+  await startAccountingQuestion(page)
+  await page.getByRole('radio', { name: /单位负责人应对本单位会计工作/ }).check()
   await expect(page.getByText('回答错误', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: '完成练习' }).click()
   await page.getByRole('dialog', { name: '完成练习' }).getByRole('button', { name: '确认提交' }).click()
@@ -159,33 +165,34 @@ test('智能练习在访客答错后把错题排在新题之前', async ({ page 
   await expect(preview.getByText('未做过').locator('..').locator('dd')).toHaveText('0')
   await page.getByRole('button', { name: '开始智能练习' }).click()
   await expect(page).toHaveURL(/#\/session\//)
-  await expect(page.getByText(/企业购入一台不需要安装的生产设备/)).toBeVisible()
+  await expect(page.getByText(accountingStem)).toBeVisible()
 })
 
-test('访客可以从导航开始模拟考试，刷新后继续作答并交卷', async ({ page }) => {
-  await page.goto('/')
-  await page.getByRole('navigation', { name: '主导航' }).getByRole('link', { name: '模拟考试' }).click()
-  await expect(page.getByRole('heading', { name: '会计示例模拟卷（原创示例）' })).toBeVisible()
-  await page.getByRole('button', { name: '开始考试', exact: true }).click()
-  await expect(page.getByRole('timer')).toBeVisible()
+test('旧模拟考试地址跳转到题库，题库可按来源和年份筛选', async ({ page }) => {
+  await page.goto('/#/exam')
+  await expect(page).toHaveURL(/#\/bank$/)
+  await page.getByLabel('来源').selectOption({ label: '斯尔·只做好题（会计）' })
+  await page.getByLabel('年份').selectOption('2026')
+  await expect(page.getByRole('navigation', { name: '题库分页' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '上一页' })).toBeDisabled()
+  await page.getByRole('button', { name: '下一页' }).click()
+  await expect(page.getByRole('navigation', { name: '题库分页' }).getByRole('status')).toContainText('第 2 /')
+  await page.getByLabel('年份').selectOption('2025')
+  await expect(page.getByRole('heading', { name: '没有匹配题目' })).toBeVisible()
 
-  const answer = page.getByRole('radio', { name: '102 万元', exact: true })
-  await answer.check()
-  await page.getByRole('button', { name: '保存答案' }).click()
-  await expect(page.getByRole('status').filter({ hasText: '进度已保存' })).toBeVisible()
-
-  await page.reload()
-  await expect(answer).toBeChecked()
-  await expect(page.getByRole('timer')).toBeVisible()
-  await page.getByRole('button', { name: '交卷', exact: true }).click()
-  await page.getByRole('dialog', { name: '交卷' }).getByRole('button', { name: '确认提交' }).click()
-  await expect(page.getByRole('heading', { name: '考试成绩与解析' })).toBeVisible()
+  await page.getByRole('combobox', { name: '科目', exact: true }).selectOption('financial_management')
+  await page.getByLabel('来源').selectOption('all')
+  await page.getByLabel('年份').selectOption('all')
+  await page.getByLabel('关键词或中英文术语').fill('拟采用管理用报表进行财务分析')
+  await expect(page.getByRole('table').first().getByRole('columnheader', { name: '资产负债表项目' })).toBeVisible()
 })
 
 test('主观题草稿交卷后可以按评分点完成自评', async ({ page }) => {
   await page.goto('/#/bank')
-  await page.getByRole('button', { name: '开始 3 题练习' }).click()
-  await page.getByRole('button', { name: '转到第 2 题，未作答' }).click()
+  await page.getByLabel('题型').selectOption('subjective')
+  await page.getByLabel('关键词或中英文术语').fill('甲公司对投资性房地产采用公允价值模式进行后续计量')
+  await page.getByRole('checkbox', { name: /选择题目：甲公司对投资性房地产采用公允价值模式/ }).check()
+  await page.getByRole('button', { name: '练习已选 1 题' }).click()
   await page.getByRole('textbox', { name: '作答内容（最多 5000 字）' }).fill('租赁负债按租赁付款额现值计量，并说明折现率选择。')
   await page.getByRole('button', { name: '保存草稿' }).click()
   await page.getByRole('button', { name: '完成练习' }).click()
@@ -193,9 +200,9 @@ test('主观题草稿交卷后可以按评分点完成自评', async ({ page }) 
 
   await expect(page.getByRole('heading', { name: '练习结果与解析' })).toBeVisible()
   const scores = page.getByRole('spinbutton')
-  await expect(scores).toHaveCount(3)
-  for (let index = 0; index < 3; index += 1) await scores.nth(index).fill('1')
-  await page.getByRole('button', { name: '保存自评（3 / 6 分）' }).click()
+  await expect(scores).toHaveCount(5)
+  await scores.first().fill('1')
+  await page.getByRole('button', { name: '保存自评（1 / 5 分）' }).click()
   await expect(page.getByRole('status').filter({ hasText: '自评已保存' })).toBeVisible()
-  await expect(page.getByText('自评得分：3 / 6', { exact: true })).toBeVisible()
+  await expect(page.getByText('自评得分：1 / 5', { exact: true })).toBeVisible()
 })

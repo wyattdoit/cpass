@@ -38,6 +38,7 @@ export function SelfGradeForm({ attempt, question, existing }: SelfGradeFormProp
   return (
     <div className="glass-well grid gap-3 rounded-xl p-4">
       <h4 className="font-bold text-violet-950">{existing ? '修正主观题自评' : '主观题自评'}</h4>
+      {question.source.kind === 'practice_material' && <p className="text-sm text-slate-600">按参考答案核对每个小问。下方分值用于练习自评。</p>}
       {question.rubric.map((item) => (
         <label key={item.id} className="grid gap-1 text-sm">
           <span>{item.description}（{item.score} 分）</span>

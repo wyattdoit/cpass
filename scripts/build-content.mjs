@@ -192,8 +192,8 @@ function build(outputContentDir) {
   const releaseDir = join(outputContentDir, 'releases', release)
   mkdirSync(releaseDir, { recursive: true })
 
-  const manifestJson = `${JSON.stringify(manifest, null, 2)}\n`
-  const bankJson = `${JSON.stringify(bank, null, 2)}\n`
+  const manifestJson = `${JSON.stringify(manifest)}\n`
+  const bankJson = `${JSON.stringify(bank)}\n`
 
   writeFileSync(join(releaseDir, 'manifest.json'), manifestJson)
   writeFileSync(join(releaseDir, 'bank.json'), bankJson)

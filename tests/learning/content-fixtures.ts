@@ -1,4 +1,4 @@
-import manifestJson from '../../public/content/manifest.json'
+import manifestJson from '../../public/content/releases/32cd5e6772657a09fae5bfdeff4be9041b47d3b0828626bb8fc34f5d65c655f5/manifest.json'
 import bankJson from '../../public/content/releases/32cd5e6772657a09fae5bfdeff4be9041b47d3b0828626bb8fc34f5d65c655f5/bank.json'
 
 export const contentManifest = manifestJson

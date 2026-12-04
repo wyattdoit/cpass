@@ -2,10 +2,20 @@
   "id": "economic_law",
   "name": "经济法",
   "english_name": "Economic Law",
-  "description": "覆盖合同、公司法人与违约责任等基础规则的原创示例内容。",
+  "description": "经济法章节练习，含选择题和主观题。",
   "chapter_ids": [
-    "46ad56ec-e435-4d01-ae64-fd1629c260d7",
-    "04372cd8-e2a3-454a-810f-3f8d8e3ec4b2"
+    "07cb07f8-b834-5d60-adee-405b204c713a",
+    "0e8ea0a6-bea9-5456-ad80-92877b25ff30",
+    "4b8a517d-a077-51af-886f-fe25b057a286",
+    "87d4d51b-c26d-5ebf-9791-bca217c1ec68",
+    "137ce270-f77a-5a45-a1a9-1f007578539c",
+    "424358d4-0cff-5817-a56f-603eeb035e88",
+    "9287f14d-84d5-5ef0-9646-e5645055f640",
+    "43cf501f-c5ad-5d8d-8213-734f87c17c4b",
+    "5898eea0-c6b1-5364-a540-6ed026866351",
+    "3adcec6c-ccae-5957-812c-d3b236eb0677",
+    "fe075512-3f23-5f3e-ac4c-0f25e744591d",
+    "94b6c87e-166f-5b33-a579-063d436bbd6d"
   ],
   "terms": [
     {

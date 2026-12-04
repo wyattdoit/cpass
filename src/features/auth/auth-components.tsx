@@ -49,7 +49,7 @@ export function AccountPanel() {
   return (
     <div>
       <h2 className="text-lg font-bold text-violet-950">云端同步未配置</h2>
-      <p className="mt-2 text-sm leading-6 text-slate-600">你仍然可以浏览题库、练习和参加模拟考试。访客记录保存在当前浏览器。</p>
+      <p className="mt-2 text-sm leading-6 text-slate-600">你仍然可以浏览题库和做题练习。访客记录保存在当前浏览器。</p>
     </div>
   )
 }
