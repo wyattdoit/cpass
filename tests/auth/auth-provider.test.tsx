@@ -126,7 +126,7 @@ describe('AuthProvider lifecycle', () => {
   })
 
   it('opens the learning workspace and sync settings after sign-in', async () => {
-    render(
+    const app = (
       <StrictMode>
         <ErrorBoundary>
           <AppConfigContext.Provider value={{ isSupabaseConfigured: true }}>
@@ -139,8 +139,9 @@ describe('AuthProvider lifecycle', () => {
             </PwaProvider>
           </AppConfigContext.Provider>
         </ErrorBoundary>
-      </StrictMode>,
+      </StrictMode>
     )
+    const view = render(app)
 
     const user = userEvent.setup()
     const learning = await screen.findByText('学习中心', { selector: 'summary' })
@@ -175,12 +176,17 @@ describe('AuthProvider lifecycle', () => {
     const accountLink = header.getByRole('link', { name: '账号设置' })
     await user.click(accountLink)
     expect(await screen.findByRole('heading', { name: '设置', level: 1 })).toBeInTheDocument()
-    const originalAvatar = accountLink.querySelector('[aria-hidden="true"]')?.textContent
     await user.click(screen.getByRole('button', { name: '换个头像' }))
-    expect(accountLink.querySelector('[aria-hidden="true"]')?.textContent).not.toBe(originalAvatar)
+    const picker = within(screen.getByRole('dialog', { name: '选择头像' }))
+    expect(picker.getByRole('button', { name: '猫咪 1' })).toHaveAttribute('aria-pressed', 'true')
+    await user.click(picker.getByRole('button', { name: '狗狗 1' }))
+    expect(accountLink.querySelector('img')).toHaveAttribute('src', expect.stringMatching(/\/avatars\/scout\.png$/))
     await user.type(screen.getByRole('textbox', { name: '用户名' }), '备考同学')
     await user.click(screen.getByRole('button', { name: '保存用户名' }))
     expect(await header.findByRole('link', { name: '备考同学，账号设置' })).toBeVisible()
+    view.unmount()
+    render(app)
+    expect((await screen.findByRole('link', { name: /账号设置/ })).querySelector('img')).toHaveAttribute('src', expect.stringMatching(/\/avatars\/scout\.png$/))
   })
 
   it('starts real sync, subscribes store events and stops on logout in StrictMode', async () => {

@@ -11,7 +11,7 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: 'prompt',
-      includeAssets: ['favicon.svg', 'content/home-summary.json'],
+      includeAssets: ['favicon.svg', 'content/home-summary.json', 'avatars/*.png'],
       manifest: {
         name: 'CPA PASS 必过',
         short_name: 'CPA PASS',

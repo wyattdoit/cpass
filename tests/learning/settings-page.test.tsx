@@ -20,10 +20,10 @@ function renderSettings(sync: AuthContextValue['sync'] = null, initialEntry = '/
   const learning = createLearningValue({ store, downloads })
   const logout = vi.fn()
   const saveDisplayName = vi.fn(async () => {})
-  const randomizeAvatar = vi.fn()
+  const selectAvatar = vi.fn()
   const auth: AuthContextValue = {
     status: 'authenticated', userId: 'user-test', offline: false, error: null,
-    store, sync, login: vi.fn(), logout, retry: vi.fn(), avatarVariant: 0, randomizeAvatar, saveDisplayName,
+    store, sync, login: vi.fn(), logout, retry: vi.fn(), avatar: 'miso', selectAvatar, saveDisplayName,
   }
   render(
     <MemoryRouter initialEntries={[initialEntry]}>
@@ -32,15 +32,24 @@ function renderSettings(sync: AuthContextValue['sync'] = null, initialEntry = '/
       </AuthContext.Provider>
     </MemoryRouter>,
   )
-  return { logout, randomizeAvatar, saveDisplayName }
+  return { logout, selectAvatar, saveDisplayName }
 }
 
 describe('设置页面', () => {
   it('可保存用户名，换头像时无需保存账号资料', async () => {
     const user = userEvent.setup()
-    const { randomizeAvatar, saveDisplayName } = renderSettings()
-    await user.click(screen.getByRole('button', { name: '换个头像' }))
-    expect(randomizeAvatar).toHaveBeenCalledOnce()
+    const { selectAvatar, saveDisplayName } = renderSettings()
+    const trigger = screen.getByRole('button', { name: '换个头像' })
+    await user.click(trigger)
+    await user.keyboard('{Escape}')
+    expect(trigger).toHaveFocus()
+    expect(selectAvatar).not.toHaveBeenCalled()
+    await user.click(trigger)
+    const picker = within(screen.getByRole('dialog', { name: '选择头像' }))
+    expect(picker.getAllByRole('button', { name: /^(猫咪|狗狗|像素人物) \d$/ })).toHaveLength(12)
+    await user.click(picker.getByRole('button', { name: '像素人物 1' }))
+    expect(selectAvatar).toHaveBeenCalledWith('ada')
+    expect(trigger).toHaveFocus()
     expect(saveDisplayName).not.toHaveBeenCalled()
     await user.type(screen.getByLabelText('用户名'), '备考同学')
     await user.click(screen.getByRole('button', { name: '保存用户名' }))

@@ -95,7 +95,7 @@ function LearningNavigation() {
 }
 
 export function AppShell({ updatePrompt }: { updatePrompt?: ReactNode }) {
-  const { status, displayName, avatarVariant } = useAuth()
+  const { status, displayName, avatar } = useAuth()
   const [accountOpen, setAccountOpen] = useState(false)
   const signedIn = status === 'authenticated'
   const { pathname } = useLocation()
@@ -138,7 +138,7 @@ export function AppShell({ updatePrompt }: { updatePrompt?: ReactNode }) {
           <div className="col-start-2 row-start-1 min-w-0 justify-self-end lg:col-start-3">
             {signedIn ? (
               <NavLink to="/settings" aria-label={displayName ? `${displayName}，账号设置` : '账号设置'} className={({ isActive }) => `${navItemStyle({ isActive })} site-account-button max-w-36 gap-2 px-2 sm:max-w-44 sm:px-3`}>
-                <AccountAvatar variant={avatarVariant} />
+                <AccountAvatar avatar={avatar} />
                 <span className="truncate">{displayName ?? '账号设置'}</span>
               </NavLink>
             ) : (

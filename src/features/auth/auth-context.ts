@@ -4,12 +4,13 @@ import type { LocalEventStore } from '@/data/local/event-store.ts'
 import type { SyncEngine } from '@/data/sync/sync-engine.ts'
 
 import type { AuthSnapshot } from './auth-controller.ts'
+import type { AvatarId } from './avatar.ts'
 
 export interface AuthContextValue extends AuthSnapshot {
   store: LocalEventStore | null
   sync: SyncEngine | null
-  avatarVariant: number
-  randomizeAvatar(): void
+  avatar: AvatarId
+  selectAvatar(avatar: AvatarId): void
   saveDisplayName(value: string): Promise<void>
   login(): Promise<void>
   logout(): Promise<void>

@@ -11,7 +11,8 @@ import { AuthController } from './auth-controller.ts'
 import type { AuthGateway, AuthSnapshot } from './auth-controller.ts'
 import { AuthContext } from './auth-context.ts'
 import type { AuthContextValue } from './auth-context.ts'
-import { randomAvatar } from './avatar.ts'
+import { loadAvatar, saveAvatar } from './avatar.ts'
+import type { AvatarId } from './avatar.ts'
 
 const unavailable: AuthSnapshot = { status: 'signed_out', userId: null, offline: false, error: 'Supabase 公开 URL 和 publishable key 均完整配置后才能登录' }
 const loading: AuthSnapshot = { status: 'loading', userId: null, offline: false, error: null }
@@ -35,7 +36,7 @@ export function AuthProvider({ children, gateway: suppliedGateway, eventGateway:
   const gateway = suppliedGateway ?? cloud?.gateway
   const eventGateway = suppliedEventGateway ?? cloud?.events
   const [observed, setObserved] = useState<AuthSnapshot>(loading)
-  const [avatarVariant, setAvatarVariant] = useState(() => randomAvatar())
+  const [avatarSelection, setAvatarSelection] = useState<{ userId: string; avatar: AvatarId }>()
 
   useEffect(() => {
     if (!configured || (suppliedGateway && suppliedEventGateway)) return
@@ -61,6 +62,8 @@ export function AuthProvider({ children, gateway: suppliedGateway, eventGateway:
     return instance
   }, [gateway])
   const state: AuthSnapshot = controller ? observed : cloudError ? { ...loading, status: 'error', error: cloudError } : configured ? loading : unavailable
+  const { userId } = state
+  const savedAvatar = useMemo(() => loadAvatar(userId), [userId])
   const store = controller?.store ?? null
   const sync = useMemo(() => {
     if (!controller || !store || !eventGateway || state.status !== 'authenticated' || state.offline || state.userId !== store.ownerUserId) return null
@@ -115,8 +118,12 @@ export function AuthProvider({ children, gateway: suppliedGateway, eventGateway:
     ...state,
     store,
     sync,
-    avatarVariant,
-    randomizeAvatar: () => setAvatarVariant((previous) => randomAvatar(previous)),
+    avatar: avatarSelection?.userId === userId ? avatarSelection.avatar : savedAvatar,
+    selectAvatar: (avatar) => {
+      if (!userId) return
+      saveAvatar(userId, avatar)
+      setAvatarSelection({ userId, avatar })
+    },
     saveDisplayName: async (name) => {
       if (!controller) throw new Error('请联网登录后保存用户名')
       await controller.saveDisplayName(name)
