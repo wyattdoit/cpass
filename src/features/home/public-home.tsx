@@ -58,7 +58,7 @@ export function PublicHome() {
             按章节练习，也可以用做题记录组一套复习题。登录后，学习记录可跨设备同步。
           </p>
           <div className="mt-6 flex flex-wrap gap-2">
-            <Button asChild><Link to="/practice">智能练习 <span aria-hidden="true">→</span></Link></Button>
+            <Button asChild><Link to="/practice">章节练习 <span aria-hidden="true">→</span></Link></Button>
             <Button asChild variant="secondary"><Link to="/bank">浏览题库</Link></Button>
             {status === 'authenticated'
               ? <Button asChild variant="ghost"><Link to="/study">进入我的学习</Link></Button>

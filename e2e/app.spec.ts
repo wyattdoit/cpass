@@ -22,7 +22,7 @@ test('公开首页展示六科导航和当前登录配置', async ({ page }) => 
   await expect(navigation.getByRole('link', { name: '题库', exact: true })).toBeVisible()
   await expect(navigation.getByRole('link', { name: '模拟考试', exact: true })).toHaveCount(0)
   await expect(navigation.getByRole('link', { name: '考试通知', exact: true })).toBeVisible()
-  await expect(navigation.getByRole('link', { name: '智能练习', exact: true })).toBeVisible()
+  await expect(navigation.getByRole('link', { name: '章节练习', exact: true })).toBeVisible()
   await expect(navigation.getByRole('link')).toHaveCount(4)
 
   const subjects = page.getByRole('region', { name: '公开题库一览' })
@@ -181,25 +181,19 @@ test('截图中的练习题可用键盘作答，桌面和手机首屏可见解�
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
 })
 
-test('智能练习在访客答错后把错题排在新题之前', async ({ page }) => {
-  await startAccountingQuestion(page)
-  await page.getByRole('radio', { name: /单位负责人应对本单位会计工作/ }).check()
-  await expect(page.getByText('回答错误', { exact: true })).toBeVisible()
-  await page.getByRole('button', { name: '完成练习' }).click()
-  await page.getByRole('dialog', { name: '完成练习' }).getByRole('button', { name: '确认提交' }).click()
-  await expect(page.getByRole('heading', { name: '练习结果与解析' })).toBeVisible()
-
-  await page.getByRole('navigation', { name: '主导航' }).getByRole('link', { name: '智能练习' }).click()
-  await page.getByLabel('科目').selectOption('taxation')
-  await expect(page).toHaveURL(/#\/practice\?subject=taxation$/)
-  await page.getByLabel('科目').selectOption('accounting')
-  await page.getByLabel('最多选几题').selectOption('1')
-  const preview = page.getByRole('region', { name: '本次选题 · 1 题' })
-  await expect(preview.getByText('错题 / 未掌握').locator('..').locator('dd')).toHaveText('1')
-  await expect(preview.getByText('未做过').locator('..').locator('dd')).toHaveText('0')
-  await page.getByRole('button', { name: '开始智能练习' }).click()
+test('章节练习按章节、标签和题型随机组卷', async ({ page }) => {
+  await page.goto('/#/practice?subject=taxation')
+  await expect(page.getByRole('heading', { name: '章节练习' })).toBeVisible()
+  await page.getByLabel('章节').selectOption({ label: '第 12 章 · 第十二章 国际税收税务管理实务' })
+  await page.getByLabel('随机抽题数量').selectOption('3')
+  await page.getByRole('checkbox', { name: '单项选择题', exact: true }).check()
+  await page.getByRole('checkbox', { name: '多选题', exact: true }).uncheck()
+  await page.getByRole('checkbox', { name: '主观题', exact: true }).uncheck()
+  await expect(page.getByRole('region', { name: '本次随机抽取 · 3 题' })).toBeVisible()
+  await page.getByRole('button', { name: '开始随机练习' }).click()
   await expect(page).toHaveURL(/#\/session\//)
-  await expect(page.getByText(accountingStem)).toBeVisible()
+  await expect(page.getByRole('heading', { name: '练习 · 第 1 / 3 题' })).toBeVisible()
+  await expect(page.getByRole('radio').first()).toBeVisible()
 })
 
 test('旧模拟考试地址跳转到题库，题库可按来源和年份筛选', async ({ page }) => {

@@ -1,0 +1,67 @@
+import { parseBank } from '@/data/questions/release.ts'
+import type { QuestionType, QuestionVersionRecord } from '@/domain/content.ts'
+import { QUESTION_TYPES } from '@/domain/primitives.ts'
+import { filterPracticeQuestions, pickRandomQuestions } from '@/features/practice/practice-selection.ts'
+import { contentBank } from './content-fixtures.ts'
+
+const bank = parseBank(contentBank)
+
+function recordOfType(type: QuestionType): QuestionVersionRecord {
+  const record = bank.questions.find(({ question }) => question.type === type)
+  if (!record) throw new Error(`missing ${type} fixture`)
+  return record
+}
+
+const [firstChapter, secondChapter] = bank.chapters.filter((chapter) => chapter.subject_id === 'accounting')
+if (!firstChapter || !secondChapter) throw new Error('missing chapter fixtures')
+
+function practiceRecord(type: QuestionType, chapterId: string, tags: string[]): QuestionVersionRecord {
+  const record = recordOfType(type)
+  return {
+    ...record,
+    question: { ...record.question, subject_id: 'accounting', chapter_id: chapterId, tags },
+  }
+}
+
+const records = [
+  practiceRecord('single_choice', firstChapter.id, ['基础']),
+  practiceRecord('multiple_choice', firstChapter.id, ['重点', '新增']),
+  practiceRecord('subjective', firstChapter.id, ['新增']),
+  practiceRecord('single_choice', secondChapter.id, ['新增']),
+]
+
+describe('章节练习选题', () => {
+  it('按科目、章节、任一标签和所选题型筛选', () => {
+    const selected = filterPracticeQuestions(records, {
+      subjectId: 'accounting',
+      chapterId: firstChapter.id,
+      tags: ['新增'],
+      types: ['single_choice', 'multiple_choice'],
+    })
+
+    expect(selected.map(({ question }) => question.type)).toEqual(['multiple_choice'])
+  })
+
+  it('全部章节、无标签和全部题型不会额外排除题目', () => {
+    const selected = filterPracticeQuestions(records, {
+      subjectId: 'accounting',
+      chapterId: 'all',
+      tags: [],
+      types: QUESTION_TYPES,
+    })
+
+    expect(selected).toHaveLength(4)
+  })
+
+  it('使用随机顺序抽取指定数量且不修改原数组', () => {
+    const original = [...records]
+    const selected = pickRandomQuestions(records, 2, (items) => [...items].reverse())
+
+    expect(selected.map(({ question }) => question.type)).toEqual(['single_choice', 'subjective'])
+    expect(records).toEqual(original)
+  })
+
+  it('可用题目不足时只返回实际题数', () => {
+    expect(pickRandomQuestions(records, 20, (items) => [...items])).toHaveLength(4)
+  })
+})

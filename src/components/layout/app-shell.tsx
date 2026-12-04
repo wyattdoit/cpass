@@ -12,7 +12,7 @@ import { useAuth } from '@/features/auth/auth-context.ts'
 const publicNavigation = [
   ['/', '首页'],
   ['/bank', '题库'],
-  ['/practice', '智能练习'],
+  ['/practice', '章节练习'],
   ['/notices', '考试通知'],
 ] as const
 

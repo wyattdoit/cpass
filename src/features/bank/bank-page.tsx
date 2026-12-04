@@ -171,7 +171,7 @@ export function BankPage() {
           <h1 className="text-3xl font-bold text-violet-950">题库</h1>
           <p className="mt-2 text-slate-600">按章节、题型、年份、掌握状态或中英文术语筛选。勾选题目后可按选定范围组卷。</p>
         </div>
-        <Button asChild variant="secondary"><Link to={subject === 'all' ? '/practice' : `/practice?subject=${subject}`}>智能练习</Link></Button>
+        <Button asChild variant="secondary"><Link to={subject === 'all' ? '/practice' : `/practice?subject=${subject}`}>章节练习</Link></Button>
       </div>
       <Card title="筛选与组卷">
         <div className="mb-4 flex items-center justify-between gap-3 md:hidden">
