@@ -14,7 +14,7 @@ import { Loading } from '@/components/ui/Loading.tsx'
 
 const Workspace = lazy(async () => ({ default: (await import('@/features/learning/workspace.tsx')).Workspace }))
 const NoticesPage = lazy(async () => ({ default: (await import('@/features/notices/notices-page.tsx')).NoticesPage }))
-const DashboardPage = lazy(async () => ({ default: (await import('@/features/home/dashboard-page.tsx')).DashboardPage }))
+const AuthenticatedHome = lazy(async () => ({ default: (await import('@/features/home/authenticated-home.tsx')).AuthenticatedHome }))
 const BankPage = lazy(async () => ({ default: (await import('@/features/bank/bank-page.tsx')).BankPage }))
 const SessionPage = lazy(async () => ({ default: (await import('@/features/practice/session-page.tsx')).SessionPage }))
 const SmartPracticePage = lazy(async () => ({ default: (await import('@/features/practice/smart-practice-page.tsx')).SmartPracticePage }))
@@ -57,11 +57,16 @@ function NotFoundPage() {
   )
 }
 
+function HomePage() {
+  const { status } = useAuth()
+  return status === 'authenticated' ? page(<AuthenticatedHome />) : <PublicHome />
+}
+
 export function App() {
   return (
     <Routes>
       <Route element={<AppShell updatePrompt={<PwaUpdatePrompt />} />}>
-        <Route index element={<PublicHome />} />
+        <Route index element={<HomePage />} />
         <Route path="notices" element={page(<NoticesPage />)} />
         <Route element={page(<Workspace />)}>
           <Route path="bank" element={page(<BankPage />)} />
@@ -72,7 +77,7 @@ export function App() {
           <Route path="session/:sessionId" element={page(<SessionPage />)} />
           <Route element={<PersonalWorkspace />}>
             <Route path="review" element={page(<ReviewPage />)} />
-            <Route path="study" element={page(<DashboardPage />)} />
+            <Route path="study" element={<Navigate replace to="/" />} />
             <Route path="stats" element={page(<StatsPage />)} />
             <Route path="plan" element={page(<PlanPage />)} />
             <Route path="calendar" element={page(<LearningCalendarPage />)} />

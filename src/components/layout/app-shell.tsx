@@ -16,7 +16,6 @@ const publicNavigation = [
 ] as const
 
 const learningNavigation = [
-  ['/study', '我的学习'],
   ['/review', '错题集'],
   ['/stats', '统计'],
   ['/plan', '计划'],

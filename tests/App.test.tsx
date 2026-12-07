@@ -10,6 +10,14 @@ import type { OutboxRecord } from '@/data/local/schema.ts'
 import { ids } from './domain/fixtures.ts'
 import { hashedCheckpoint, openStore } from './local/helpers.ts'
 
+beforeEach(() => {
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+})
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
+
 function renderApp(route = '/', app = <App />) {
   window.history.replaceState(null, '', `#${route}`)
   return render(
@@ -23,7 +31,7 @@ describe('应用壳', () => {
   it('展示中文产品介绍和未配置云端服务的明确状态', async () => {
     renderApp()
 
-    expect(screen.getByRole('heading', { name: 'CPA PASS' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'CPA PASS' })).toBeInTheDocument()
     expect(screen.queryByText('云端同步未配置')).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: '登录' }))
     expect(await screen.findByRole('heading', { name: '云端同步未配置' })).toBeInTheDocument()
@@ -73,6 +81,6 @@ describe('应用壳', () => {
 
     expect(screen.getByRole('heading', { name: '页面不存在' })).toBeInTheDocument()
     await user.click(screen.getByRole('link', { name: '返回首页' }))
-    expect(screen.getByRole('heading', { name: 'CPA PASS' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'CPA PASS' })).toBeInTheDocument()
   })
 })

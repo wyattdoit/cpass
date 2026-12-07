@@ -23,7 +23,9 @@ import type { AuthGateway } from '@/features/auth/auth-controller.ts'
 import { ids } from '../domain/fixtures.ts'
 import { FakeEventGateway } from '../sync/helpers.ts'
 import { AuthController } from '@/features/auth/auth-controller.ts'
+import { QuestionRepository } from '@/data/questions/repository.ts'
 import { hashedCheckpoint, openStore } from '../local/helpers.ts'
+import { testManifest } from '../learning/page-test-utils.ts'
 
 const auth: AuthGateway = {
   getUser: async () => ({ id: ids.user }),
@@ -60,6 +62,10 @@ function trackedFactory() {
   })
   return { factory, tracked }
 }
+
+beforeEach(() => {
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+})
 
 afterEach(() => {
   window.localStorage.clear()
@@ -184,6 +190,7 @@ describe('AuthProvider lifecycle', () => {
   })
 
   it('opens the learning workspace and sync settings after sign-in', async () => {
+    vi.spyOn(QuestionRepository.prototype, 'getManifest').mockResolvedValue(testManifest)
     const app = (
       <StrictMode>
         <ErrorBoundary>
@@ -202,16 +209,19 @@ describe('AuthProvider lifecycle', () => {
     const view = render(app)
 
     const user = userEvent.setup()
+    expect(await screen.findByRole('link', { name: '自由选题' })).toBeInTheDocument()
+    expect(await screen.findByText('已同步 · 待同步 0')).toBeInTheDocument()
     const learning = await screen.findByText('学习中心', { selector: 'summary' })
     const menu = learning.closest('details')
     const navigation = within(screen.getByRole('navigation', { name: '主导航' }))
     expect(menu).not.toHaveAttribute('open')
     await user.click(learning)
     expect(menu).toHaveAttribute('open')
-    await user.click(navigation.getByRole('link', { name: '我的学习' }))
+    await user.click(navigation.getByRole('link', { name: '计划' }))
     expect(menu).not.toHaveAttribute('open')
+    expect(await screen.findByRole('heading', { name: '学习计划', level: 1 })).toBeInTheDocument()
+    await user.click(navigation.getByRole('link', { name: '首页' }))
     expect(await screen.findByRole('link', { name: '自由选题' })).toBeInTheDocument()
-    expect(await screen.findByText('已同步 · 待同步 0')).toBeInTheDocument()
     await user.click(learning)
     for (const label of ['错题集', '统计', '计划']) {
       expect(navigation.getByRole('link', { name: label })).toBeInTheDocument()

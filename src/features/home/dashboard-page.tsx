@@ -1,23 +1,34 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 
 import { Badge } from '@/components/ui/Badge.tsx'
 import { Button } from '@/components/ui/Button.tsx'
 import { Card } from '@/components/ui/Card.tsx'
+import { Empty } from '@/components/ui/Empty.tsx'
+import { Loading } from '@/components/ui/Loading.tsx'
 import { Progress } from '@/components/ui/Progress.tsx'
 import { planDay } from '@/domain/planner.ts'
 import { useLearning } from '@/features/learning/learning-context.ts'
 import { useStatistics } from '@/features/learning/use-statistics.ts'
 import { formatDuration, formatPercent, latestPlan, recordForQuestion, sessionDefinitions, today } from '@/features/learning/question-utils.ts'
+import { buildSubjectProgress } from './subject-progress.ts'
+import { SubjectSettings } from './subject-settings.tsx'
 
 export function DashboardPage() {
-  const { manifest, projection, contentLoading, loadBank, createSession } = useLearning()
+  const { manifest, projection, contentLoading, dataLoading, loadBank, createSession } = useLearning()
   const statistics = useStatistics()
   const navigate = useNavigate()
   const [starting, setStarting] = useState(false)
   const [startError, setStartError] = useState<string | null>(null)
   const date = today()
   const plan = latestPlan(projection)
+  const hasLearningHistory = (projection?.effectiveAttempts.length ?? 0) > 0 || Object.keys(projection?.sessions ?? {}).length > 0
+  const subjectProgress = useMemo(
+    () => manifest && projection
+      ? buildSubjectProgress(manifest, projection, plan?.subject_ids ?? manifest.subjects.map((subject) => subject.id))
+      : [],
+    [manifest, projection, plan],
+  )
   const currentIds = manifest?.questions.filter((question) => !plan || plan.subject_ids.includes(question.subject_id)).map((question) => question.id) ?? []
   const attempted = projection?.effectiveAttempts.map((attempt) => attempt.aggregate_id) ?? []
   const unmastered = Object.entries(projection?.questions ?? {}).filter(([, value]) => value.mastery === 'unmastered').map(([id]) => id)
@@ -59,6 +70,13 @@ export function DashboardPage() {
     }
   }
 
+  if (!plan && !hasLearningHistory && (contentLoading || dataLoading)) return <Loading label="正在读取个人学习空间" />
+  if (!plan && !hasLearningHistory) {
+    return manifest
+      ? <SubjectSettings manifest={manifest} saved={null} />
+      : <Empty title="暂时无法显示个人首页" description="题库目录加载失败，请稍后重试。" />
+  }
+
   const summary = [
     { label: '答题时长', value: formatDuration(statistics?.stats.duration_ms ?? 0) },
     {
@@ -92,7 +110,9 @@ export function DashboardPage() {
             <Button asChild variant="secondary">
               <Link to="/bank">自由选题</Link>
             </Button>
-            {!plan && <Button asChild variant="ghost"><Link to="/plan">设置学习计划</Link></Button>}
+            {manifest && (plan
+              ? <SubjectSettings manifest={manifest} saved={plan} />
+              : <Button asChild variant="ghost"><Link to="/plan">设置学习计划</Link></Button>)}
           </div>
           {nextBatchIds.length > 0 && <p className="mt-3 text-sm text-slate-600">今日任务按科目分场练习，完成本科后可继续下一科。</p>}
           {startError && <p role="alert" className="mt-3 text-sm text-red-700">{startError}</p>}
@@ -105,6 +125,44 @@ export function DashboardPage() {
             </div>
           ))}
         </dl>
+      </section>
+      <section aria-labelledby="subjects-title">
+        <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <h2 id="subjects-title" className="text-xl font-bold text-violet-950">目标科目进度</h2>
+            <p className="mt-1 text-sm text-slate-600">按当前题库统计有效作答，正确率仅包含客观题。</p>
+          </div>
+          <Button asChild variant="ghost"><Link to="/plan">调整学习计划</Link></Button>
+        </div>
+        {manifest ? <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {subjectProgress.map((progress) => {
+            const subject = manifest.subjects.find((item) => item.id === progress.subjectId)
+            if (!subject) return null
+            return (
+              <Card key={subject.id} title={subject.name} className="p-4 shadow-none sm:p-5">
+                <Progress value={progress.covered} max={progress.total} label={`${subject.name}题库覆盖率`} />
+                <p className="mt-2 text-sm tabular-nums text-slate-600">{progress.covered} / {progress.total} 题</p>
+                <dl className="mt-4 grid grid-cols-2 gap-3 rounded-xl bg-white/55 p-3">
+                  <div>
+                    <dt className="text-xs text-slate-600">客观题正确率</dt>
+                    <dd className="mt-1 text-xl font-semibold tabular-nums text-violet-950">
+                      {progress.objectiveCorrectRate === null ? '—' : formatPercent(progress.objectiveCorrectRate)}
+                    </dd>
+                    <dd className="mt-1 text-xs text-slate-600">{progress.objectiveAttempts} 次作答</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-slate-600">需要巩固</dt>
+                    <dd className="mt-1 text-xl font-semibold tabular-nums text-violet-950">{progress.unmastered}</dd>
+                    <dd className="mt-1 text-xs text-slate-600">未掌握 {progress.unmastered} 题</dd>
+                  </div>
+                </dl>
+                <Button asChild variant="ghost" className="mt-3 px-0"><Link to={`/practice?subject=${subject.id}`}>练习{subject.name}<span aria-hidden="true"> →</span></Link></Button>
+              </Card>
+            )
+          })}
+        </div> : (
+          <p role="status" className="text-sm text-slate-600">{contentLoading ? '正在加载目标科目进度…' : '暂时无法显示目标科目进度。'}</p>
+        )}
       </section>
       <section aria-labelledby="summary-title">
         <h2 id="summary-title" className="mb-3 text-xl font-bold text-violet-950">学习概览</h2>
@@ -149,25 +207,6 @@ export function DashboardPage() {
           <Button asChild className="mt-3"><Link to="/exam">前往考试</Link></Button>
         </Card>
       )}
-      <section aria-labelledby="subjects-title">
-        <h2 id="subjects-title" className="mb-3 text-xl font-bold text-violet-950">六科进度</h2>
-        {manifest ? (
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {manifest.subjects.map((subject) => {
-              const questions = manifest.questions.filter((question) => question.subject_id === subject.id)
-              const covered = questions.filter((question) => coveredIds.has(question.id)).length
-              return (
-                <Card key={subject.id} title={subject.name} className="p-4 shadow-none sm:p-5">
-                  <Progress value={covered} max={questions.length} label={`${covered} / ${questions.length} 题`} />
-                  <p className="mt-3 text-sm leading-6 text-slate-600">{subject.description}</p>
-                </Card>
-              )
-            })}
-          </div>
-        ) : (
-          <p role="status" className="text-sm text-slate-600">{contentLoading ? '正在加载六科进度…' : '暂时无法显示六科进度。'}</p>
-        )}
-      </section>
       {recentSessions.length > 0 && (
         <Card aria-labelledby="recent-sessions-title">
           <h2 id="recent-sessions-title" className="text-xl font-bold text-violet-950">最近成绩</h2>
