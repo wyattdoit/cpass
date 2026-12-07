@@ -39,6 +39,13 @@ export function today(): string {
   }).format(new Date())
 }
 
+export function examCountdown(examDate: string, currentDate: string): string {
+  const days = Math.round((Date.parse(`${examDate}T00:00:00Z`) - Date.parse(`${currentDate}T00:00:00Z`)) / 86_400_000)
+  if (days > 0) return `距离考试还有 ${days} 天`
+  if (days === 0) return '今天是目标考试日'
+  return `目标考试日已过 ${-days} 天`
+}
+
 export function latestPlan(projection: Projection | null): Plan | null {
   const plans = Object.values(projection?.plans ?? {})
   return plans.sort((left, right) => right.plan_version - left.plan_version)[0] ?? null

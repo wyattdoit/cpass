@@ -1,7 +1,7 @@
 import { createContext, useContext } from 'react'
 
 import type { Bank, Manifest, QuestionVersionRecord } from '@/domain/content.ts'
-import type { AttemptSubmittedEvent, Plan, RubricResult, StudyEvent } from '@/domain/events.ts'
+import type { AttemptSubmittedEvent, Plan, PracticePreferences, RubricResult, StudyEvent } from '@/domain/events.ts'
 import type { Projection } from '@/domain/projection.ts'
 import type { LocalEventStore } from '@/data/local/event-store.ts'
 import type { CreateSessionInput, SessionService } from '@/data/local/session-service.ts'
@@ -30,6 +30,7 @@ export interface LearningContextValue {
   submitSelfGrade(attempt: AttemptSubmittedEvent, results: readonly RubricResult[]): Promise<void>
   requestAiGrade?: RequestAiGrade | undefined
   savePlan(plan: Plan): Promise<void>
+  savePracticePreferences(preferences: PracticePreferences): Promise<void>
 }
 
 export const LearningContext = createContext<LearningContextValue | null>(null)

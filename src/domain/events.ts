@@ -188,6 +188,11 @@ export const PlanChangedPayloadSchema = z.object({
   exam_schedule: z.array(ExamScheduleSchema),
 }).strict()
 
+export const PracticePreferencesPayloadSchema = z.object({
+  default_subject_id: SubjectIdSchema,
+  default_question_count: z.union([z.literal(20), z.literal(50), z.literal(100), z.literal(200)]),
+}).strict()
+
 const envelope = {
   user_id: UuidSchema,
   event_id: UuidSchema,
@@ -216,6 +221,15 @@ export const CaseProgressSavedSchema = z.object({
 export const PlanChangedSchema = z.object({ ...envelope, event_type: z.literal('plan.changed'), aggregate_id: UuidSchema, payload: PlanChangedPayloadSchema }).strict().superRefine((event, context) => {
   if (event.payload.plan_id !== event.aggregate_id) context.addIssue({ code: 'custom', message: 'plan_id must equal aggregate_id' })
 })
+export const PracticePreferencesChangedSchema = z.object({
+  ...envelope,
+  event_type: z.literal('practice_preferences.changed'),
+  aggregate_id: UuidSchema,
+  schema_version: z.literal(1),
+  payload: PracticePreferencesPayloadSchema,
+}).strict().superRefine((event, context) => {
+  if (event.aggregate_id !== event.user_id) context.addIssue({ code: 'custom', message: 'practice preferences aggregate_id must equal user_id' })
+})
 
 const EventUnionSchema = z.discriminatedUnion('event_type', [
   AttemptSubmittedSchema,
@@ -225,6 +239,7 @@ const EventUnionSchema = z.discriminatedUnion('event_type', [
   FavoriteChangedSchema,
   CaseProgressSavedSchema,
   PlanChangedSchema,
+  PracticePreferencesChangedSchema,
 ])
 
 export const StudyEventSchema = EventUnionSchema.superRefine((event, context) => {
@@ -247,6 +262,8 @@ export type FavoriteChangedEvent = z.infer<typeof FavoriteChangedSchema>
 export type CaseProgressSavedEvent = z.infer<typeof CaseProgressSavedSchema>
 export type CaseProgressSavedPayload = z.infer<typeof CaseProgressSavedPayloadSchema>
 export type PlanChangedEvent = z.infer<typeof PlanChangedSchema>
+export type PracticePreferencesChangedEvent = z.infer<typeof PracticePreferencesChangedSchema>
+export type PracticePreferences = z.infer<typeof PracticePreferencesPayloadSchema>
 export type StudyEvent = z.infer<typeof EventUnionSchema>
 export type NewStudyEvent = StudyEvent extends infer T ? T extends StudyEvent ? Omit<T, 'event_hash' | 'server_at'> : never : never
 export type Plan = z.infer<typeof PlanChangedPayloadSchema>
@@ -267,3 +284,4 @@ export const createSessionCheckpointed = (input: Omit<SessionCheckpointedEvent, 
 export const createSessionFinalized = (input: Omit<SessionFinalizedEvent, 'event_hash' | 'server_at'>) => createEvent(input)
 export const createFavoriteChanged = (input: Omit<FavoriteChangedEvent, 'event_hash' | 'server_at'>) => createEvent(input)
 export const createPlanChanged = (input: Omit<PlanChangedEvent, 'event_hash' | 'server_at'>) => createEvent(input)
+export const createPracticePreferencesChanged = (input: Omit<PracticePreferencesChangedEvent, 'event_hash' | 'server_at'>) => createEvent(input)

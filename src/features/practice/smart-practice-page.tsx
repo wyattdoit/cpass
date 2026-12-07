@@ -16,14 +16,17 @@ const filterOption = 'flex min-h-11 cursor-pointer items-center gap-2 rounded-xl
 
 export function SmartPracticePage() {
   const { bank, loading, error: loadError } = useCurrentBank()
-  const { createSession, dataLoading, sessions, error: workspaceError } = useLearning()
+  const { createSession, dataLoading, sessions, projection, error: workspaceError } = useLearning()
   const navigate = useNavigate()
   const [search, setSearch] = useSearchParams()
-  const subject = SUBJECT_IDS.find((id) => id === search.get('subject')) ?? bank?.subjects[0]?.id
+  const preferences = projection?.practicePreferences
+  const preferredSubject = preferences && bank?.subjects.some((item) => item.id === preferences.default_subject_id) ? preferences.default_subject_id : bank?.subjects[0]?.id
+  const subject = SUBJECT_IDS.find((id) => id === search.get('subject')) ?? preferredSubject
   const [chapter, setChapter] = useState('all')
   const [sources, setSources] = useState<string[]>([])
   const [types, setTypes] = useState<QuestionType[]>([...QUESTION_TYPES])
-  const [count, setCount] = useState(20)
+  const [countChoice, setCountChoice] = useState<number | null>(null)
+  const count = countChoice ?? preferences?.default_question_count ?? 20
   const [starting, setStarting] = useState(false)
   const [startError, setStartError] = useState<string>()
 
@@ -36,7 +39,7 @@ export function SmartPracticePage() {
     subjectId: subject, chapterId: chapter, sources, types,
   }) : [], [bank, chapter, subject, sources, types])
 
-  if (loading) return <Loading label="正在加载并校验题库" />
+  if (loading || dataLoading) return <Loading label={dataLoading ? '正在读取练习偏好…' : '正在加载并校验题库'} />
   if (loadError) return <Empty title="题库加载失败" description={loadError} />
   if (!bank) return <Empty title="暂无题库" description="请稍后重试。" />
 
@@ -118,7 +121,7 @@ export function SmartPracticePage() {
           </select>
         </label>
         <label className="grid gap-2 text-sm font-semibold">随机抽题数量
-          <select className="glass-input min-h-11 rounded-xl border px-3" value={count} disabled={starting} onChange={(event) => setCount(Number(event.target.value))}>
+          <select className="glass-input min-h-11 rounded-xl border px-3" value={count} disabled={starting} onChange={(event) => setCountChoice(Number(event.target.value))}>
             {[20, 50, 100, 200].map((size) => <option key={size} value={size}>{size} 题</option>)}
           </select>
         </label>

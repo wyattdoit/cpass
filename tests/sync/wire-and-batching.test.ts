@@ -80,6 +80,29 @@ describe('PostgREST wire compatibility and upload bounds', () => {
     expect(() => uploadBatch([oversized])).toThrow('8 MiB')
   })
 
+  it('syncs practice preferences to another device without changing their hash', async () => {
+    const store = await openStore()
+    const gateway = new FakeEventGateway(store.ownerUserId)
+    const event = await createEvent({
+      ...base,
+      event_id: id(105),
+      event_hash: undefined,
+      event_type: 'practice_preferences.changed',
+      aggregate_id: store.ownerUserId,
+      payload: { default_subject_id: 'strategy', default_question_count: 200 },
+    } as never)
+    await store.appendEvents([event])
+    const first = new SyncEngine({ store, gateway, autoReconcile: false })
+    await first.syncNow()
+
+    const secondStore = await openStore()
+    const second = new SyncEngine({ store: secondStore, gateway, autoReconcile: false })
+    await second.syncNow()
+    expect((await secondStore.getProjection())?.practicePreferences).toEqual(event.payload)
+    expect((await secondStore.getAllEvents())[0]?.event_hash).toBe(event.event_hash)
+    await Promise.all([first.stop(), second.stop()])
+  })
+
   it('rejects an invalid local event before it can be uploaded', () => {
     expect(StudyEventSchema.safeParse({ ...base, ...checkpoint(), event_id: id(104), payload: { ...checkpoint().payload, extra: 'x'.repeat(4 * 1024 * 1024) } }).success).toBe(false)
   })

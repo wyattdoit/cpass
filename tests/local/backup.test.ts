@@ -3,11 +3,12 @@ import 'fake-indexeddb/auto'
 import { describe, expect, it, vi } from 'vitest'
 
 import * as projectionDomain from '@/domain/projection.ts'
+import { createEvent } from '@/domain/events.ts'
 
 import { BackupService, MAX_IMPORT_BYTES } from '@/data/local/backup.ts'
 import { SessionService } from '@/data/local/session-service.ts'
 import { LOCAL_DATABASE_VERSION } from '@/data/local/schema.ts'
-import { ids, submitted, withValidHash } from '../domain/fixtures.ts'
+import { base, ids, submitted, withValidHash } from '../domain/fixtures.ts'
 
 import { hashedCheckpoint, openStore } from './helpers.ts'
 
@@ -289,6 +290,24 @@ describe('backup and recovery', () => {
     expect(old.version).toBe(1)
     old.close()
   }, 2000)
+
+  it('exports and restores practice preferences through the existing backup format', async () => {
+    const source = await openStore()
+    const event = await createEvent({
+      ...base,
+      event_id: '20000000-0000-4000-8000-000000000040',
+      event_hash: undefined,
+      event_type: 'practice_preferences.changed',
+      aggregate_id: ids.user,
+      payload: { default_subject_id: 'financial_management', default_question_count: 100 },
+    } as never)
+    await source.appendEvents([event])
+    const json = await new BackupService(source).exportBackupJson()
+
+    const restored = await openStore()
+    await new BackupService(restored).importBackup(json)
+    expect((await restored.getProjection())?.practicePreferences).toEqual(event.payload)
+  })
 
   it('leaves the old v1 database intact and exportable when snapshot creation itself fails', async () => {
     const databaseName = 'test-before-snapshot-failure'

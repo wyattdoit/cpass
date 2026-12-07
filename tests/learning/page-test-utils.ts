@@ -8,7 +8,7 @@ import { contentBank, contentManifest } from './content-fixtures.ts'
 export const testManifest = parseManifest(contentManifest)
 export const testBank = parseBank(contentBank)
 export const emptyProjection: Projection = {
-  validEvents: [], invalidEventIds: [], conflictingEventIds: [], effectiveAttempts: [], questions: {}, sessions: {}, favorites: {}, plans: {}, latestSelfGrades: {},
+  validEvents: [], invalidEventIds: [], conflictingEventIds: [], effectiveAttempts: [], questions: {}, sessions: {}, favorites: {}, plans: {}, practicePreferences: null, latestSelfGrades: {},
 }
 
 export function createLearningValue(overrides: Partial<LearningContextValue> = {}): LearningContextValue {
@@ -33,6 +33,7 @@ export function createLearningValue(overrides: Partial<LearningContextValue> = {
     toggleFavorite: vi.fn(),
     submitSelfGrade: vi.fn(),
     savePlan: vi.fn(),
+    savePracticePreferences: vi.fn(),
     ...overrides,
   }
 }

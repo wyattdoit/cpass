@@ -36,6 +36,16 @@ function renderSettings(sync: AuthContextValue['sync'] = null, initialEntry = '/
 }
 
 describe('个人中心', () => {
+  it('提供学习偏好分类且保留账号分类为默认页', async () => {
+    const user = userEvent.setup()
+    renderSettings(null, '/settings?section=preferences')
+    const menu = within(screen.getByRole('navigation', { name: '个人中心分类' }))
+    expect(menu.getByRole('link', { name: '学习偏好' })).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByRole('heading', { name: '默认练习设置' })).toBeVisible()
+    await user.click(menu.getByRole('link', { name: '账号与同步' }))
+    expect(screen.getByRole('heading', { name: '个人资料' })).toBeVisible()
+  })
+
   it('匿名会话不显示 AI 用量入口', () => {
     renderSettings(null, '/settings', { isAnonymous: true })
     expect(screen.queryByRole('heading', { name: 'AI 使用次数' })).not.toBeInTheDocument()

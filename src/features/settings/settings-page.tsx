@@ -8,6 +8,7 @@ import { Dialog } from '@/components/ui/Dialog.tsx'
 import { AiUsageCard } from './ai-usage-card.tsx'
 import { PasswordSettings } from './password-settings.tsx'
 import { ProfileSettings } from './profile-settings.tsx'
+import { PracticePreferencesSettings } from './practice-preferences-settings.tsx'
 import { SyncStatus } from '@/features/auth/auth-components.tsx'
 import { useAuth } from '@/features/auth/auth-context.ts'
 import { BackupService } from '@/data/local/backup.ts'
@@ -22,6 +23,7 @@ type ConfirmationAction = Exclude<Confirmation, null>
 
 const settingsSections = [
   { id: 'account', label: '账号与同步', search: '' },
+  { id: 'preferences', label: '学习偏好', search: '?section=preferences' },
   { id: 'offline', label: '离线题库', search: '?section=offline' },
   { id: 'data', label: '学习数据', search: '?section=data' },
 ] as const
@@ -155,7 +157,7 @@ export function SettingsPage() {
       <h1 className="text-3xl font-bold text-violet-950">个人中心</h1>
       {message && <p role={message.kind === 'error' ? 'alert' : 'status'} className={`glass-panel ${message.kind === 'error' ? 'glass-feedback-error' : 'glass-feedback-success'} rounded-xl p-4 ${message.kind === 'error' ? 'text-red-800' : message.kind === 'success' ? 'text-emerald-900' : 'text-slate-700'}`}>{message.text}</p>}
       <div className="grid gap-4 md:grid-cols-[11rem_minmax(0,1fr)] md:items-start">
-        <nav aria-label="个人中心分类" className="site-nav grid grid-cols-3 gap-1 rounded-2xl p-1 md:grid-cols-1">
+        <nav aria-label="个人中心分类" className="site-nav grid grid-cols-2 gap-1 rounded-2xl p-1 md:grid-cols-1">
           {settingsSections.map(({ id, label, search }) => (
             <Link
               key={id}
@@ -193,6 +195,9 @@ export function SettingsPage() {
               {syncSnapshot?.error && <p role="alert" className="mt-3 text-red-700">{syncSnapshot.error}</p>}
               <Button className="mt-4" disabled={!auth.sync || busy} onClick={() => void syncNow()}>立即同步</Button>
             </Card>
+          </div>
+          <div hidden={activeSection.id !== 'preferences'}>
+            {activeSection.id === 'preferences' && <PracticePreferencesSettings key={`preferences-${auth.userId}`} />}
           </div>
           <div hidden={activeSection.id !== 'offline'}>
             <OfflineBankDownload />

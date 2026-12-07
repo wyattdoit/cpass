@@ -14,7 +14,7 @@ import { contentBank, contentManifest } from './content-fixtures.ts'
 const manifest = parseManifest(contentManifest)
 const bank = parseBank(contentBank)
 const emptyProjection: Projection = {
-  validEvents: [], invalidEventIds: [], conflictingEventIds: [], effectiveAttempts: [], questions: {}, sessions: {}, favorites: {}, plans: {}, latestSelfGrades: {},
+  validEvents: [], invalidEventIds: [], conflictingEventIds: [], effectiveAttempts: [], questions: {}, sessions: {}, favorites: {}, plans: {}, practicePreferences: null, latestSelfGrades: {},
 }
 
 function renderBank(overrides: Partial<LearningContextValue> = {}) {
@@ -40,6 +40,7 @@ function renderBank(overrides: Partial<LearningContextValue> = {}) {
     toggleFavorite: vi.fn(),
     submitSelfGrade: vi.fn(),
     savePlan: vi.fn(),
+    savePracticePreferences: vi.fn(),
     ...overrides,
   }
   render(

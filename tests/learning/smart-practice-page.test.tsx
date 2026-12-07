@@ -11,11 +11,12 @@ import { LearningContext } from '@/features/learning/learning-context.ts'
 import type { LearningContextValue } from '@/features/learning/learning-context.ts'
 import { SmartPracticePage } from '@/features/practice/smart-practice-page.tsx'
 import { contentBank, contentManifest } from './content-fixtures.ts'
+import { createLearningValue } from './page-test-utils.ts'
 
 const manifest = parseManifest(contentManifest)
 const bank = parseBank(contentBank)
 const emptyProjection: Projection = {
-  validEvents: [], invalidEventIds: [], conflictingEventIds: [], effectiveAttempts: [], questions: {}, sessions: {}, favorites: {}, plans: {}, latestSelfGrades: {},
+  validEvents: [], invalidEventIds: [], conflictingEventIds: [], effectiveAttempts: [], questions: {}, sessions: {}, favorites: {}, plans: {}, practicePreferences: null, latestSelfGrades: {},
 }
 
 function recordOfType(type: QuestionType): QuestionVersionRecord {
@@ -24,7 +25,7 @@ function recordOfType(type: QuestionType): QuestionVersionRecord {
   return record
 }
 
-function renderPractice() {
+function renderPractice(options: { initialEntry?: string; projection?: Projection; dataLoading?: boolean } = {}) {
   const chapters = bank.chapters.filter((chapter) => chapter.subject_id === 'accounting')
   const [firstChapter, secondChapter] = chapters
   if (!firstChapter || !secondChapter) throw new Error('missing chapter fixtures')
@@ -48,9 +49,9 @@ function renderPractice() {
     manifest,
     bank: { ...bank, questions: records },
     events: [],
-    projection: emptyProjection,
+    projection: options.projection ?? emptyProjection,
     contentLoading: false,
-    dataLoading: false,
+    dataLoading: options.dataLoading ?? false,
     error: null,
     loadBank: vi.fn(async () => bank),
     loadRelease: vi.fn(async () => bank),
@@ -60,9 +61,10 @@ function renderPractice() {
     toggleFavorite: vi.fn(),
     submitSelfGrade: vi.fn(),
     savePlan: vi.fn(),
+    savePracticePreferences: vi.fn(),
   }
   render(
-    <MemoryRouter initialEntries={['/practice?subject=accounting']}>
+    <MemoryRouter initialEntries={[options.initialEntry ?? '/practice?subject=accounting']}>
       <LearningContext.Provider value={value}>
         <Routes>
           <Route path="/practice" element={<SmartPracticePage />} />
@@ -75,6 +77,36 @@ function renderPractice() {
 }
 
 describe('章节练习页面', () => {
+  it('采用已保存的默认科目和题数，显式 URL 科目仍然优先', () => {
+    const projection: Projection = {
+      ...emptyProjection,
+      practicePreferences: { default_subject_id: 'taxation', default_question_count: 50 },
+    }
+    renderPractice({ initialEntry: '/practice', projection })
+    expect(screen.getByLabelText('科目')).toHaveValue('taxation')
+    expect(screen.getByLabelText('随机抽题数量')).toHaveValue('50')
+  })
+
+  it('远端偏好晚到时更新未编辑的科目和题数', () => {
+    const projection: Projection = {
+      ...emptyProjection,
+      practicePreferences: { default_subject_id: 'taxation', default_question_count: 50 },
+    }
+    const value = createLearningValue({ savePracticePreferences: vi.fn() })
+    const view = (next: LearningContextValue) => <MemoryRouter initialEntries={['/practice']}><LearningContext.Provider value={next}><Routes><Route path='/practice' element={<SmartPracticePage />} /></Routes></LearningContext.Provider></MemoryRouter>
+    const { rerender } = render(view(value))
+    expect(screen.getByLabelText('随机抽题数量')).toHaveValue('20')
+    rerender(view({ ...value, projection }))
+    expect(screen.getByLabelText('科目')).toHaveValue('taxation')
+    expect(screen.getByLabelText('随机抽题数量')).toHaveValue('50')
+  })
+
+  it('学习数据加载完成前不初始化练习表单', () => {
+    renderPractice({ dataLoading: true })
+    expect(screen.queryByLabelText('随机抽题数量')).not.toBeInTheDocument()
+    expect(screen.getByText('正在读取练习偏好…')).toBeInTheDocument()
+  })
+
   beforeEach(() => {
     vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() })))
   })

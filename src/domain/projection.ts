@@ -6,6 +6,8 @@ import type {
   AttemptSelfGradedEvent,
   AttemptSubmittedEvent,
   PlanChangedEvent,
+  PracticePreferencesChangedEvent,
+  PracticePreferences,
   SessionFinalizedEvent,
   SessionCheckpointedEvent,
   StudyEvent,
@@ -49,6 +51,7 @@ export interface Projection {
   sessions: Record<string, SessionProjection>
   favorites: Record<string, boolean>
   plans: Record<string, PlanChangedEvent['payload']>
+  practicePreferences: PracticePreferences | null
   latestSelfGrades: Record<string, AttemptSelfGradedEvent>
 }
 
@@ -184,6 +187,7 @@ function buildProjection(events: readonly StudyEvent[], invalidEventIds: string[
   for (const event of validEvents.filter((item) => item.event_type === 'favorite.changed')) favorites[event.aggregate_id] = event.payload.favorite
   const plans: Record<string, PlanChangedEvent['payload']> = {}
   for (const event of validEvents.filter((item): item is PlanChangedEvent => item.event_type === 'plan.changed')) plans[event.aggregate_id] = event.payload
+  const practicePreferences = latest(validEvents.filter((item): item is PracticePreferencesChangedEvent => item.event_type === 'practice_preferences.changed'))?.payload ?? null
 
-  return { validEvents, invalidEventIds, conflictingEventIds, effectiveAttempts, questions, sessions, favorites, plans, latestSelfGrades }
+  return { validEvents, invalidEventIds, conflictingEventIds, effectiveAttempts, questions, sessions, favorites, plans, practicePreferences, latestSelfGrades }
 }

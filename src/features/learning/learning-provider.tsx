@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 
 import { createEvent } from '@/domain/events.ts'
-import type { AttemptSubmittedEvent, Plan, RubricResult, StudyEvent } from '@/domain/events.ts'
+import type { AttemptSubmittedEvent, Plan, PracticePreferences, RubricResult, StudyEvent } from '@/domain/events.ts'
 import type { Bank, Manifest, QuestionVersionRecord } from '@/domain/content.ts'
 import type { Projection } from '@/domain/projection.ts'
 import { projectEvents } from '@/domain/projection.ts'
@@ -186,6 +186,21 @@ export function LearningProvider({ children, store, storeLoading = false, storeE
     })
   }, [append, store])
 
+  const savePracticePreferences = useCallback(async (preferences: PracticePreferences) => {
+    if (!store) throw new Error('学习空间尚未打开')
+    const identity = await store.identity()
+    await append({
+      user_id: store.ownerUserId,
+      event_id: globalThis.crypto.randomUUID(),
+      event_type: 'practice_preferences.changed',
+      aggregate_id: store.ownerUserId,
+      schema_version: 1,
+      device_id: identity.device_id,
+      client_at: new Date().toISOString(),
+      payload: preferences,
+    })
+  }, [append, store])
+
   const value: LearningContextValue = {
     store,
     repository,
@@ -207,6 +222,7 @@ export function LearningProvider({ children, store, storeLoading = false, storeE
     submitSelfGrade,
     requestAiGrade,
     savePlan,
+    savePracticePreferences,
   }
 
   return <LearningContext.Provider value={value}>{children}</LearningContext.Provider>
