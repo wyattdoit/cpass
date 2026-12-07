@@ -4,6 +4,9 @@ insert into auth.users (id)
 select ('00000000-0000-4000-8100-' || lpad(account::text, 12, '0'))::uuid
 from generate_series(1, 3) as accounts(account);
 
+insert into auth.users (id, is_anonymous)
+values ('00000000-0000-4000-8100-000000000004', true);
+
 do $$
 begin
   if has_function_privilege('anon', 'public.consume_subjective_grading_quota(uuid)', 'EXECUTE')
@@ -84,6 +87,22 @@ begin
   if public.get_subjective_grading_usage() is distinct from '{"today_used":0,"total_used":0}'::jsonb then
     raise exception 'TEST FAILED: another account’s usage should not be reported';
   end if;
+
+  perform set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8100-000000000004","role":"authenticated","is_anonymous":true}', true);
+  begin
+    perform public.get_subjective_grading_usage();
+    raise exception 'TEST FAILED: anonymous accounts cannot read grading usage';
+  exception when insufficient_privilege then
+    null;
+  end;
+
+  perform set_config('request.jwt.claims', '{"role":"authenticated"}', true);
+  begin
+    perform public.get_subjective_grading_usage();
+    raise exception 'TEST FAILED: accounts without a user ID cannot read grading usage';
+  exception when insufficient_privilege then
+    null;
+  end;
 end $$;
 
 rollback;

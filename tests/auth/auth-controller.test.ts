@@ -50,6 +50,28 @@ function controller(auth: AuthGateway, stopSync = vi.fn()): AuthController {
 }
 
 describe('Auth coordination with real local account stores', () => {
+  it('sets password credentials on the existing account and reopens its workspace after logout', async () => {
+    const auth = new FakeAuth()
+    const setPassword = vi.fn(async () => 'cpa-learner')
+    const authenticateWithPassword = vi.fn(async () => {
+      auth.userId = ids.user
+      return ids.user
+    })
+    const subject = controller(Object.assign(auth, { setPassword, authenticateWithPassword }))
+    await subject.initialize()
+    const existing = subject.store
+    await subject.savePassword('CPA-Learner', 'test-password')
+    expect(setPassword).toHaveBeenCalledWith(ids.user, 'CPA-Learner', 'test-password')
+    expect(subject.snapshot().loginUsername).toBe('cpa-learner')
+
+    await subject.logout()
+    expect(subject.snapshot().loginUsername).toBeUndefined()
+    await subject.authenticateWithPassword('sign-in', 'cpa-learner', 'test-password')
+    expect(subject.snapshot()).toMatchObject({ status: 'authenticated', userId: ids.user })
+    expect(subject.store).toBe(existing)
+    expect(await subject.store?.identity()).toMatchObject({ locked: false })
+  })
+
   it('validates, saves, and restores the display name from the account', async () => {
     const auth = new FakeAuth()
     const subject = controller(auth)

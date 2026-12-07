@@ -44,8 +44,20 @@ jobs:
           BASE_SHA: ${{ github.event.before || 'HEAD~1' }}
       - run: npx --yes supabase@3.4.0 link --project-ref "${SUPABASE_PROJECT_REF}"
       - run: npx --yes supabase@3.4.0 db push --remote --yes
-      - name: Deploy subjective grading function
-        run: npx --yes supabase@3.4.0 functions deploy grade-subjective --use-api --yes
+      - name: Deploy account and grading functions
+        run: |
+          npx --yes supabase@3.4.0 functions deploy grade-subjective --use-api --yes
+          npx --yes supabase@3.4.0 functions deploy account-credentials --no-verify-jwt --use-api --yes
+      - name: Verify account function responds
+        run: |
+          curl_args=(
+            --silent --show-error --max-time 20 --retry 2
+            --output /dev/null --write-out '%{http_code}'
+            --request POST --header 'Content-Type: application/json' --data '{}'
+          )
+          status="$(curl "${curl_args[@]}" "https://${SUPABASE_PROJECT_REF}.supabase.co/functions/v1/account-credentials")"
+          echo "Account function returned HTTP $status for invalid input"
+          test "$status" = 400
 
   pages:
     needs: [verify, migrate]

@@ -36,6 +36,33 @@ function renderSettings(sync: AuthContextValue['sync'] = null, initialEntry = '/
 }
 
 describe('个人中心', () => {
+  it('匿名会话不显示 AI 用量入口', () => {
+    renderSettings(null, '/settings', { isAnonymous: true })
+    expect(screen.queryByRole('heading', { name: 'AI 使用次数' })).not.toBeInTheDocument()
+  })
+
+  it('在当前账号设置登录用户名和密码，成功后清除密码', async () => {
+    const user = userEvent.setup()
+    const savePassword = vi.fn().mockResolvedValue(undefined)
+    const { saveDisplayName } = renderSettings(null, '/settings', { loginUsername: 'student', savePassword })
+    const username = screen.getByLabelText('登录用户名')
+    const password = screen.getByLabelText('新密码', { exact: true })
+    const confirm = screen.getByLabelText('确认新密码')
+
+    expect(username).toHaveValue('student')
+    await user.clear(username)
+    await user.type(username, 'new-student')
+    await user.type(password, 'example123')
+    await user.type(confirm, 'example123')
+    await user.click(screen.getByRole('button', { name: '保存登录设置' }))
+
+    expect(savePassword).toHaveBeenCalledWith('new-student', 'example123')
+    expect(saveDisplayName).not.toHaveBeenCalled()
+    expect(await screen.findByText('登录设置已保存。')).toBeVisible()
+    expect(password).toHaveValue('')
+    expect(confirm).toHaveValue('')
+  })
+
   it('展示当前账号的今日和累计 AI 用量，并在重新打开账号分类时更新', async () => {
     const user = userEvent.setup()
     const getAiGradingUsage = vi.fn(async () => ({ todayUsed: 4, totalUsed: 12 }))

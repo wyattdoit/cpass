@@ -91,6 +91,17 @@ describe('主观题批改接口', () => {
     expect(deps.fetch).not.toHaveBeenCalled()
   })
 
+  it('拒绝缺少登录凭证的请求', async () => {
+    const deps = dependencies()
+    const request = gradingRequest()
+    request.headers.delete('authorization')
+
+    expect((await gradeSubjective(request, deps)).status).toBe(401)
+    expect(deps.authenticate).not.toHaveBeenCalled()
+    expect(deps.consumeQuota).not.toHaveBeenCalled()
+    expect(deps.fetch).not.toHaveBeenCalled()
+  })
+
   it.each([
     { name: '未提供引用', evidence: [] },
     { name: '把参考答案当作作答', evidence: ['100 − 60', '40 元'] },

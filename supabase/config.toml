@@ -63,3 +63,6 @@ jwt_expiry = 3600
 
 [functions.grade-subjective]
 verify_jwt = true
+
+[functions.account-credentials]
+verify_jwt = false

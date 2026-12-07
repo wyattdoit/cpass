@@ -1,5 +1,6 @@
 import 'fake-indexeddb/auto'
 
+import { AuthSessionMissingError } from '@supabase/supabase-js'
 import { StrictMode } from 'react'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -10,6 +11,7 @@ import { App } from '@/app/App.tsx'
 import { ErrorBoundary } from '@/app/ErrorBoundary.tsx'
 import { AppConfigContext } from '@/app/config.ts'
 import { PwaProvider } from '@/components/pwa-provider.tsx'
+import * as supabaseBrowser from '@/data/supabase/client.ts'
 import type { EventGateway } from '@/data/supabase/event-api.ts'
 import { SyncEngine } from '@/data/sync/sync-engine.ts'
 import type { SyncEngineOptions } from '@/data/sync/sync-engine.ts'
@@ -65,6 +67,62 @@ afterEach(() => {
 })
 
 describe('AuthProvider lifecycle', () => {
+  it('只给已验证且在线的非匿名账号提供 AI 功能', async () => {
+    const config = {
+      isSupabaseConfigured: true,
+      supabaseUrl: 'https://test-project.supabase.co',
+      supabasePublishableKey: 'sb_publishable_test',
+    }
+    const client = supabaseBrowser.createSupabaseBrowserClient({
+      url: config.supabaseUrl,
+      publishableKey: config.supabasePublishableKey,
+    })!
+    vi.spyOn(supabaseBrowser, 'createSupabaseBrowserClient').mockReturnValue(client)
+    const getUser = vi.spyOn(client.auth, 'getUser').mockResolvedValue({ data: { user: null }, error: new AuthSessionMissingError() })
+    vi.spyOn(client.auth, 'signOut').mockResolvedValue({ error: null })
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true)
+    const account = { id: ids.user, app_metadata: {}, user_metadata: {}, aud: 'authenticated', created_at: '' }
+    let current!: AuthContextValue
+
+    render(
+      <AppConfigContext.Provider value={config}>
+        <AuthProvider eventGateway={events}>
+          <Probe onValue={(value) => { current = value }} />
+        </AuthProvider>
+      </AppConfigContext.Provider>,
+    )
+
+    await screen.findByText('signed_out')
+    expect(current.requestAiGrade).toBeUndefined()
+    expect(current.getAiGradingUsage).toBeUndefined()
+
+    getUser.mockResolvedValue({ data: { user: { ...account, is_anonymous: true } }, error: null })
+    await act(async () => { await current.retry() })
+    expect(current.status).toBe('authenticated')
+    expect(current.requestAiGrade).toBeUndefined()
+    expect(current.getAiGradingUsage).toBeUndefined()
+
+    getUser.mockResolvedValue({ data: { user: { ...account, is_anonymous: false } }, error: null })
+    await act(async () => { await current.retry() })
+    expect(current.requestAiGrade).toBeTypeOf('function')
+    expect(current.getAiGradingUsage).toBeTypeOf('function')
+
+    online.mockReturnValue(false)
+    act(() => { window.dispatchEvent(new Event('offline')) })
+    expect(current.requestAiGrade).toBeUndefined()
+    expect(current.getAiGradingUsage).toBeUndefined()
+
+    online.mockReturnValue(true)
+    act(() => { window.dispatchEvent(new Event('online')) })
+    expect(current.requestAiGrade).toBeTypeOf('function')
+    expect(current.getAiGradingUsage).toBeTypeOf('function')
+
+    await act(async () => { await current.logout() })
+    expect(current.status).toBe('signed_out')
+    expect(current.requestAiGrade).toBeUndefined()
+    expect(current.getAiGradingUsage).toBeUndefined()
+  })
+
   it('shows GitHub login when the configured Supabase client has no session', async () => {
     render(
       <AppConfigContext.Provider value={{

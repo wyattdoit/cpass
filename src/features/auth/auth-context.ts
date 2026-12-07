@@ -13,6 +13,9 @@ export interface AuthContextValue extends AuthSnapshot {
   avatar: AvatarId
   requestAiGrade?: RequestAiGrade | undefined
   getAiGradingUsage?: (() => Promise<AiGradingUsage>) | undefined
+  signInWithPassword?: ((username: string, password: string) => Promise<void>) | undefined
+  signUpWithPassword?: ((username: string, password: string) => Promise<void>) | undefined
+  savePassword?: ((username: string, password: string) => Promise<void>) | undefined
   selectAvatar(avatar: AvatarId): void
   saveDisplayName(value: string): Promise<void>
   login(): Promise<void>

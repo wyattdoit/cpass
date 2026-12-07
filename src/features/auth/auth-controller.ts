@@ -4,7 +4,11 @@ import { UuidSchema } from '@/domain/primitives.ts'
 export interface AuthUser {
   id: string
   displayName?: string | undefined
+  isAnonymous?: boolean | undefined
+  loginUsername?: string | undefined
 }
+
+export type PasswordAuthAction = 'sign-in' | 'sign-up'
 
 export interface AuthGateway {
   getUser(): Promise<AuthUser | null>
@@ -12,6 +16,8 @@ export interface AuthGateway {
   signInWithGitHub(redirectTo: string): Promise<void>
   exchangeCodeForSession(code: string): Promise<void>
   signOut(): Promise<void>
+  authenticateWithPassword?(action: PasswordAuthAction, username: string, password: string): Promise<string>
+  setPassword?(userId: string, username: string, password: string): Promise<string>
 }
 
 export type AuthStatus = 'loading' | 'authenticating' | 'authenticated' | 'signed_out' | 'error'
@@ -22,6 +28,8 @@ export interface AuthSnapshot {
   offline: boolean
   error: string | null
   displayName?: string | undefined
+  isAnonymous?: boolean | undefined
+  loginUsername?: string | undefined
 }
 
 interface LastAccount {
@@ -226,6 +234,29 @@ export class AuthController {
     await this.initialize()
   }
 
+  async authenticateWithPassword(action: PasswordAuthAction, username: string, password: string): Promise<void> {
+    await this.enqueue(async (generation) => {
+      this.assertCurrent(generation)
+      if (!this.gateway.authenticateWithPassword) throw new Error('暂时无法使用密码登录。')
+      this.ensureChannel()
+      const userId = await this.gateway.authenticateWithPassword(action, username, password)
+      this.assertCurrent(generation)
+      await this.performSwitchAccount(userId, true, generation)
+    }).catch((error: unknown) => { if (!stale(error)) throw error })
+  }
+
+  async savePassword(username: string, password: string): Promise<void> {
+    const { userId, status, offline, isAnonymous } = this.state
+    if (!userId || status !== 'authenticated' || offline || isAnonymous) throw new Error('请联网登录后设置密码。')
+    await this.enqueue(async (generation) => {
+      this.assertCurrent(generation)
+      if (!this.gateway.setPassword || this.state.userId !== userId) throw new Error('暂时无法设置密码。')
+      const loginUsername = await this.gateway.setPassword(userId, username, password)
+      this.assertCurrent(generation)
+      this.update({ loginUsername })
+    }).catch((error: unknown) => { if (!stale(error)) throw error })
+  }
+
   async saveDisplayName(value: string): Promise<void> {
     const displayName = value.trim()
     if (!displayName || displayName.length > 32) throw new Error('请输入 1 到 32 个字符的用户名')
@@ -305,7 +336,7 @@ export class AuthController {
     if (this.store) await this.store.close()
   }
 
-  private async openWorkspace({ id: userId, displayName }: AuthUser, broadcast: boolean, generation: number): Promise<void> {
+  private async openWorkspace({ id: userId, displayName, isAnonymous, loginUsername }: AuthUser, broadcast: boolean, generation: number): Promise<void> {
     if (this.store?.ownerUserId !== userId) {
       if (this.store) {
         await this.onStopSync()
@@ -324,7 +355,7 @@ export class AuthController {
     await this.store?.unlockAccount(verifiedAt)
     this.assertCurrent(generation)
     this.saveLastAccount({ userId, verifiedAt, signedOut: false })
-    this.update({ status: 'authenticated', userId, displayName, offline: false, error: null })
+    this.update({ status: 'authenticated', userId, displayName, isAnonymous, loginUsername, offline: false, error: null })
     if (broadcast) this.broadcast({ type: 'account_changed', userId }, generation)
   }
 
@@ -405,7 +436,11 @@ export class AuthController {
 
   private update(patch: Partial<AuthSnapshot>): void {
     this.state = { ...this.state, ...patch }
-    if (this.state.status !== 'authenticated') delete this.state.displayName
+    if (this.state.status !== 'authenticated') {
+      delete this.state.displayName
+      delete this.state.loginUsername
+    }
+    if (this.state.status !== 'authenticated' || this.state.offline) delete this.state.isAnonymous
     const snapshot = this.snapshot()
     for (const listener of this.listeners) listener(snapshot)
   }

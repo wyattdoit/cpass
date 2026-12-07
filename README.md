@@ -84,7 +84,7 @@ npx supabase db reset     # 应用全部迁移
 npm run db:test           # 重置 → 迁移 → 真实 RLS/约束测试 → 双连接配额并发证明
 ```
 
-GitHub 登录成功后自动打开当前账号的学习空间。浏览器按用户 ID 存放本地学习数据。
+GitHub 和用户名密码登录都会打开当前账号的学习空间。新用户可以在登录页注册，已有用户可以在「个人中心 → 账号与同步 → 用户名与密码」设置密码，继续使用原账号的学习记录。浏览器按用户 ID 存放本地学习数据。
 
 安全边界要点：
 
@@ -127,7 +127,7 @@ PWA 使用确认后更新的注册方式，应用壳由 Workbox 预缓存。Supa
 2. 创建 **production environment**，配置 `SUPABASE_ACCESS_TOKEN` 和 `SUPABASE_PROJECT_REF` 两个 Secrets；建议开启 required reviewers。破坏性迁移另需 `MIGRATION_BACKUP_APPROVED=yes` 和备份证明。
 3. **Settings → Pages → Build and deployment → Source** 选择 **GitHub Actions**。
 
-之后，PR 运行验证。推送 `main` 会依次执行验证、Supabase 迁移、批改函数部署和 Pages 发布。前面的步骤失败会阻止 Pages 发布。
+之后，PR 运行验证。推送 `main` 会依次执行验证、Supabase 迁移、批改和账号函数部署以及 Pages 发布。前面的步骤失败会阻止 Pages 发布。
 
 ## 测试约定
 

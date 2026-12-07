@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/Button.tsx'
 import { Card } from '@/components/ui/Card.tsx'
 import { Dialog } from '@/components/ui/Dialog.tsx'
 import { AiUsageCard } from './ai-usage-card.tsx'
+import { PasswordSettings } from './password-settings.tsx'
 import { ProfileSettings } from './profile-settings.tsx'
 import { SyncStatus } from '@/features/auth/auth-components.tsx'
 import { useAuth } from '@/features/auth/auth-context.ts'
@@ -170,6 +171,7 @@ export function SettingsPage() {
           <h2 className="sr-only">{activeSection.label}</h2>
           <div hidden={activeSection.id !== 'account'} className="space-y-4">
             <ProfileSettings key={auth.userId} />
+            {activeSection.id === 'account' && <PasswordSettings key={`password-${auth.userId}`} />}
             {activeSection.id === 'account' && <AiUsageCard />}
             <Card title="账号与设备">
               <div className="grid gap-2 break-all text-sm">

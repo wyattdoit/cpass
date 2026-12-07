@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
 
 import { useAppConfig } from '@/app/config.ts'
@@ -21,6 +21,17 @@ const activeSync = new WeakMap<AuthController, SyncEngine>()
 const pendingDispose = new WeakMap<AuthController, ReturnType<typeof setTimeout>>()
 const pendingStop = new WeakMap<SyncEngine, ReturnType<typeof setTimeout>>()
 
+function subscribeNetwork(listener: () => void) {
+  window.addEventListener('online', listener)
+  window.addEventListener('offline', listener)
+  return () => {
+    window.removeEventListener('online', listener)
+    window.removeEventListener('offline', listener)
+  }
+}
+
+const browserOnline = () => navigator.onLine
+
 export interface AuthProviderProps {
   children: ReactNode
   gateway?: AuthGateway
@@ -37,6 +48,7 @@ type CloudServices = {
 
 export function AuthProvider({ children, gateway: suppliedGateway, eventGateway: suppliedEventGateway, createSyncEngine }: AuthProviderProps) {
   const { supabaseUrl, supabasePublishableKey } = useAppConfig()
+  const online = useSyncExternalStore(subscribeNetwork, browserOnline)
   const configured = Boolean(supabaseUrl && supabasePublishableKey)
   const [cloud, setCloud] = useState<CloudServices | null>(null)
   const [cloudError, setCloudError] = useState<string | null>(null)
@@ -133,13 +145,19 @@ export function AuthProvider({ children, gateway: suppliedGateway, eventGateway:
     }
   }, [controller, store, sync])
 
-  const onlineCloud = state.status === 'authenticated' && !state.offline ? cloud : null
+  const onlineCloud = state.status === 'authenticated' && !state.isAnonymous && !state.offline && online ? cloud : null
   const value: AuthContextValue = {
     ...state,
     store,
     sync,
     requestAiGrade: onlineCloud?.requestAiGrade,
     getAiGradingUsage: onlineCloud?.getAiGradingUsage,
+    signInWithPassword: controller && gateway?.authenticateWithPassword
+      ? (username, password) => controller.authenticateWithPassword('sign-in', username, password) : undefined,
+    signUpWithPassword: controller && gateway?.authenticateWithPassword
+      ? (username, password) => controller.authenticateWithPassword('sign-up', username, password) : undefined,
+    savePassword: controller && gateway?.setPassword && online && !state.offline && !state.isAnonymous
+      ? (username, password) => controller.savePassword(username, password) : undefined,
     avatar: avatarSelection?.userId === userId ? avatarSelection.avatar : savedAvatar,
     selectAvatar: (avatar) => {
       if (!userId) return

@@ -35,7 +35,8 @@ function UsageCounts({ readUsage }: { readUsage: () => Promise<AiGradingUsage> }
 }
 
 export function AiUsageCard() {
-  const { getAiGradingUsage, offline, userId } = useAuth()
+  const { status, isAnonymous, getAiGradingUsage, offline, userId } = useAuth()
+  if (status !== 'authenticated' || isAnonymous) return null
 
   return (
     <Card title="AI 使用次数">

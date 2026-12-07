@@ -1,4 +1,4 @@
-import { useCallback, useSyncExternalStore } from 'react'
+import { useCallback, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
 
 import { useAppConfig } from '@/app/config.ts'
@@ -6,19 +6,35 @@ import { Button } from '@/components/ui/Button.tsx'
 import type { SyncEngine } from '@/data/sync/sync-engine.ts'
 
 import { useAuth } from './auth-context.ts'
+import { PasswordCredentialsForm } from './password-credentials-form.tsx'
 
 export function LoginPanel() {
   const auth = useAuth()
+  const [registering, setRegistering] = useState(false)
+  const saveCredentials = registering ? auth.signUpWithPassword : auth.signInWithPassword
+  const busy = auth.status === 'authenticating' || auth.status === 'loading'
+  const githubLogin = (
+    <Button variant={saveCredentials ? 'secondary' : 'primary'} disabled={busy} onClick={() => { void auth.login() }}>
+      {auth.status === 'authenticating' ? '正在跳转 GitHub' : '使用 GitHub 登录'}
+    </Button>
+  )
+
   return (
     <div>
-      <h2 className="text-lg font-bold text-violet-950">登录 CPA PASS</h2>
+      <h2 className="text-lg font-bold text-violet-950">{registering ? '注册 CPA PASS' : '登录 CPA PASS'}</h2>
       <p className="mt-2 text-sm leading-6 text-slate-600">登录后可保存学习进度，并在不同设备间同步。</p>
       {auth.error && <p className="mt-3 text-sm text-red-700" role="alert">{auth.error}</p>}
-      <div className="mt-4 flex flex-wrap gap-2">
-        <Button disabled={auth.status === 'authenticating' || auth.status === 'loading'} onClick={() => { void auth.login() }}>
-          {auth.status === 'authenticating' ? '正在跳转 GitHub' : '使用 GitHub 登录'}
-        </Button>
-        {(auth.status === 'error' || auth.error) && <Button variant="secondary" onClick={() => { void auth.retry() }}>重试验证</Button>}
+      <div className="mt-4">
+        {saveCredentials ? (
+          <PasswordCredentialsForm key={registering ? 'register' : 'login'} mode={registering ? 'register' : 'login'} disabled={busy} onSave={saveCredentials}
+            actions={<>
+              {auth.signUpWithPassword && auth.signInWithPassword && (
+                <Button variant="secondary" onClick={() => setRegistering(!registering)}>{registering ? '返回登录' : '注册账号'}</Button>
+              )}
+              {!registering && githubLogin}
+            </>} />
+        ) : githubLogin}
+        {(auth.status === 'error' || auth.error) && <Button className="mt-2" variant="secondary" onClick={() => { void auth.retry() }}>重试验证</Button>}
       </div>
     </div>
   )
