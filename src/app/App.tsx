@@ -18,6 +18,8 @@ const DashboardPage = lazy(async () => ({ default: (await import('@/features/hom
 const BankPage = lazy(async () => ({ default: (await import('@/features/bank/bank-page.tsx')).BankPage }))
 const SessionPage = lazy(async () => ({ default: (await import('@/features/practice/session-page.tsx')).SessionPage }))
 const SmartPracticePage = lazy(async () => ({ default: (await import('@/features/practice/smart-practice-page.tsx')).SmartPracticePage }))
+const CaseListPage = lazy(async () => ({ default: (await import('@/features/cases/case-pages.tsx')).CaseListPage }))
+const CaseDetailPage = lazy(async () => ({ default: (await import('@/features/cases/case-pages.tsx')).CaseDetailPage }))
 const ReviewPage = lazy(async () => ({ default: (await import('@/features/review/review-page.tsx')).ReviewPage }))
 const StatsPage = lazy(async () => ({ default: (await import('@/features/stats/stats-page.tsx')).StatsPage }))
 const PlanPage = lazy(async () => ({ default: (await import('@/features/plan/plan-page.tsx')).PlanPage }))
@@ -65,6 +67,8 @@ export function App() {
           <Route path="bank" element={page(<BankPage />)} />
           <Route path="exam" element={<Navigate replace to="/bank" />} />
           <Route path="practice" element={page(<SmartPracticePage />)} />
+          <Route path="cases" element={page(<CaseListPage />)} />
+          <Route path="cases/:caseId" element={page(<CaseDetailPage />)} />
           <Route path="session/:sessionId" element={page(<SessionPage />)} />
           <Route element={<PersonalWorkspace />}>
             <Route path="review" element={page(<ReviewPage />)} />

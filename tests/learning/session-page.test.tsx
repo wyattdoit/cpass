@@ -96,11 +96,14 @@ it('数字键可暂选和取消单选，切题保留暂选，回车提交后锁�
 
   await user.keyboard('{ArrowLeft}1')
   expect(first).toBeChecked()
+  expect(screen.getByRole('button', { name: '转到第 1 题，已暂选' })).toHaveClass('bg-slate-100')
   expect(screen.queryByText('答案与解析')).not.toBeInTheDocument()
   await user.keyboard('1')
   expect(first).not.toBeChecked()
+  expect(screen.getByRole('button', { name: '转到第 1 题，未作答' })).toHaveClass('bg-white')
   await user.keyboard('12{ArrowRight}')
   expect(screen.getByRole('heading', { name: '练习 · 第 2 / 2 题' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: '转到第 1 题，已暂选' })).toHaveClass('bg-slate-100')
   await user.keyboard('{ArrowRight}{ArrowLeft}')
   const second = screen.getByRole('radio', { name: '102 万元' })
   expect(second).toBeChecked()
@@ -108,6 +111,7 @@ it('数字键可暂选和取消单选，切题保留暂选，回车提交后锁�
   expect(second).toBeChecked()
   expect(second).toBeDisabled()
   expect(screen.getByText('回答正确', { exact: true })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: '转到第 1 题，回答正确' })).toHaveClass('bg-emerald-50')
 })
 
 it('多选可用数字和鼠标增减选项，回车提交后锁定', async () => {

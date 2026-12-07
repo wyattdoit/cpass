@@ -85,7 +85,12 @@ export function SmartPracticePage() {
       <QuestionCollectionHeader
         title="章节练习"
         description="按科目、章节、来源和题型筛选，再从符合条件的题目中随机抽题。"
-        actions={<Button asChild variant="secondary"><Link to={subject ? `/bank?subject=${subject}` : '/bank'}>去题库手动选题</Link></Button>}
+        actions={(
+          <>
+            <Button asChild><Link to="/cases">实务案例</Link></Button>
+            <Button asChild variant="secondary"><Link to={subject ? `/bank?subject=${subject}` : '/bank'}>去题库手动选题</Link></Button>
+          </>
+        )}
       />
       <QuestionFilterCard
         fieldsId="practice-filter-fields"

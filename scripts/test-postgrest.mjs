@@ -72,16 +72,29 @@ try {
     aggregate_id: crypto.randomUUID(),
     payload: { ...event.payload, favorite: false },
   })
+  const caseProgress = await createEvent({
+    ...event,
+    event_id: crypto.randomUUID(),
+    event_type: 'case.progress_saved',
+    aggregate_id: crypto.randomUUID(),
+    payload: {
+      case_version: 1,
+      run_id: crypto.randomUUID(),
+      exercise: 'transfer',
+      answers: [['delivery'], ['recognized']],
+    },
+  })
   const store = await LocalEventStore.open(userId, { databaseName: `postgrest-source-${crypto.randomUUID()}` })
   const second = await LocalEventStore.open(userId, { databaseName: `postgrest-destination-${crypto.randomUUID()}` })
   try {
-    await store.appendEvents([event, secondEvent])
+    await store.appendEvents([event, secondEvent, caseProgress])
     const engine = new SyncEngine({ store, gateway: api, autoReconcile: false })
     await engine.syncNow()
     const receipt = await store.db.receipts.get(event.event_id)
     assert.equal(receipt.event_hash, event.event_hash)
     assert.match(receipt.server_at, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/)
     await engine.stop()
+    await api.insertIgnore([caseProgress])
 
     const rawResponse = await request(`${status.REST_URL}/study_events?event_id=eq.${event.event_id}&select=*`, {
       headers: { apikey: status.ANON_KEY, Authorization: `Bearer ${sessionData.session.access_token}` },
@@ -98,11 +111,16 @@ try {
     const otherEngine = new SyncEngine({ store: second, gateway: api, autoReconcile: false, pageSize: 1 })
     await otherEngine.syncNow()
     const pulled = await second.getAllEvents()
-    assert.equal(pulled.length, 2)
+    assert.equal(pulled.length, 3)
     const pulledEvent = pulled.find((item) => item.event_id === event.event_id)
     assert.ok(pulledEvent)
     assert.equal(await verifyEventHash(pulledEvent), true)
     assert.equal(canonicalJson(hashableEvent(pulledEvent)), canonicalJson(hashableEvent(event)))
+    const pulledCaseProgress = pulled.filter((item) => item.event_id === caseProgress.event_id)
+    assert.equal(pulledCaseProgress.length, 1)
+    assert.equal(pulledCaseProgress[0].event_type, 'case.progress_saved')
+    assert.equal(pulledCaseProgress[0].event_hash, caseProgress.event_hash)
+    assert.deepEqual(pulledCaseProgress[0].payload, caseProgress.payload)
     await otherEngine.stop()
 
     const conflict = await createEvent({ ...event, payload: { ...event.payload, favorite: false } })
@@ -120,6 +138,7 @@ try {
     await second.close()
   }
   console.log('PASS real PostgREST +00:00 upload/pull, conflict-ignore, LocalEventStore receipts and AbortSignal')
+  console.log('PASS real PostgREST case progress upload, idempotent replay and second-device pull')
 } finally {
   if (vite) await vite.close()
   if (userId) {

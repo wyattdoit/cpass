@@ -18,7 +18,7 @@ export const OutboxRecordSchema = z.object({
   owner_user_id: UuidSchema,
   event_id: UuidSchema,
   aggregate_id: z.string().min(1),
-  event_type: z.enum(['attempt.submitted', 'attempt.self_graded', 'session.checkpointed', 'session.finalized', 'favorite.changed', 'plan.changed']),
+  event_type: z.enum(['attempt.submitted', 'attempt.self_graded', 'session.checkpointed', 'session.finalized', 'favorite.changed', 'plan.changed', 'case.progress_saved']),
   status: z.enum(['pending', 'in_flight']),
   lease_token: UuidSchema.nullable(),
   leased_at: z.string().nullable(),

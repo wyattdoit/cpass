@@ -166,6 +166,17 @@ export const FavoriteChangedPayloadSchema = z.object({
   content_hash: ContentHashSchema,
 }).strict()
 
+const caseOptionId = z.string().min(1).max(32).regex(/^[a-z0-9_]+$/)
+const caseFactChoices = z.array(caseOptionId).min(1).max(6)
+  .refine((ids) => new Set(ids).size === ids.length, 'case option ids must be unique')
+
+export const CaseProgressSavedPayloadSchema = z.object({
+  case_version: z.number().int().positive(),
+  run_id: UuidSchema,
+  exercise: z.enum(['guided', 'transfer', 'revisit']),
+  answers: z.union([z.tuple([caseFactChoices]), z.tuple([caseFactChoices, z.tuple([caseOptionId])])]),
+}).strict()
+
 export const ExamScheduleSchema = z.object({ exam_id: UuidSchema, scheduled_date: z.iso.date() }).strict()
 export const PlanChangedPayloadSchema = z.object({
   plan_id: UuidSchema,
@@ -195,6 +206,13 @@ export const AttemptSelfGradedSchema = z.object({ ...envelope, event_type: z.lit
 export const SessionCheckpointedSchema = z.object({ ...envelope, event_type: z.literal('session.checkpointed'), aggregate_id: UuidSchema, payload: SessionCheckpointedPayloadSchema }).strict()
 export const SessionFinalizedSchema = z.object({ ...envelope, event_type: z.literal('session.finalized'), aggregate_id: UuidSchema, payload: SessionFinalizedPayloadSchema }).strict()
 export const FavoriteChangedSchema = z.object({ ...envelope, event_type: z.literal('favorite.changed'), aggregate_id: UuidSchema, payload: FavoriteChangedPayloadSchema }).strict()
+export const CaseProgressSavedSchema = z.object({
+  ...envelope,
+  event_type: z.literal('case.progress_saved'),
+  aggregate_id: UuidSchema,
+  schema_version: z.literal(1),
+  payload: CaseProgressSavedPayloadSchema,
+}).strict()
 export const PlanChangedSchema = z.object({ ...envelope, event_type: z.literal('plan.changed'), aggregate_id: UuidSchema, payload: PlanChangedPayloadSchema }).strict().superRefine((event, context) => {
   if (event.payload.plan_id !== event.aggregate_id) context.addIssue({ code: 'custom', message: 'plan_id must equal aggregate_id' })
 })
@@ -205,6 +223,7 @@ const EventUnionSchema = z.discriminatedUnion('event_type', [
   SessionCheckpointedSchema,
   SessionFinalizedSchema,
   FavoriteChangedSchema,
+  CaseProgressSavedSchema,
   PlanChangedSchema,
 ])
 
@@ -225,6 +244,8 @@ export type AttemptSelfGradedEvent = z.infer<typeof AttemptSelfGradedSchema>
 export type SessionCheckpointedEvent = z.infer<typeof SessionCheckpointedSchema>
 export type SessionFinalizedEvent = z.infer<typeof SessionFinalizedSchema>
 export type FavoriteChangedEvent = z.infer<typeof FavoriteChangedSchema>
+export type CaseProgressSavedEvent = z.infer<typeof CaseProgressSavedSchema>
+export type CaseProgressSavedPayload = z.infer<typeof CaseProgressSavedPayloadSchema>
 export type PlanChangedEvent = z.infer<typeof PlanChangedSchema>
 export type StudyEvent = z.infer<typeof EventUnionSchema>
 export type NewStudyEvent = StudyEvent extends infer T ? T extends StudyEvent ? Omit<T, 'event_hash' | 'server_at'> : never : never

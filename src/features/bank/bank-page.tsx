@@ -40,7 +40,8 @@ export function BankPage() {
   const requestedStatus = searchParams.get('status')
   const initialStatus = STATUSES.find((item) => item === requestedStatus) ?? 'all'
   const [subject, setSubject] = useState<SubjectId | 'all'>(initialSubject === 'all' ? 'all' : SUBJECT_IDS.find((id) => id === initialSubject) ?? 'accounting')
-  const [chapter, setChapter] = useState('all')
+  const [requestedChapter, setChapter] = useState(() => searchParams.get('chapter') ?? 'all')
+  const chapter = bank?.chapters.some((item) => item.id === requestedChapter && (subject === 'all' || item.subject_id === subject)) ? requestedChapter : 'all'
   const [type, setType] = useState<QuestionType | 'all'>('all')
   const [difficulty, setDifficulty] = useState('all')
   const [status, setStatus] = useState<Status>(initialStatus)

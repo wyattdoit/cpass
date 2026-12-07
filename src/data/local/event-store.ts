@@ -1,5 +1,5 @@
 import { canonicalJson, hashableEvent, verifyEventHash } from '@/domain/canonical.ts'
-import { StudyEventSchema } from '@/domain/events.ts'
+import { CaseProgressSavedSchema, StudyEventSchema } from '@/domain/events.ts'
 import type { StudyEvent } from '@/domain/events.ts'
 import { UuidSchema } from '@/domain/primitives.ts'
 import { projectEvents, compareBusinessOrder } from '@/domain/projection.ts'
@@ -96,6 +96,11 @@ interface RemotePageValidation {
   quarantine: QuarantineRecord[]
 }
 
+interface RemoteQuarantineChanges {
+  quarantine?: readonly QuarantineRecord[]
+  recover?: boolean
+}
+
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
@@ -127,7 +132,10 @@ export class LocalEventStore {
     const store = new LocalEventStore(db, options)
     if (!db.readOnly) {
       await store.initialize()
-      await store.withLock(async (handle) => { await store.recoverExpiredOutboxLeases(handle) })
+      await store.withLock(async (handle) => {
+        await store.recoverExpiredOutboxLeases(handle)
+        if (!(await store.identity()).locked) await store.recoverCaseProgress(handle)
+      })
       const running = await db.import_runs.where('[owner_user_id+status]').equals([store.ownerUserId, 'running']).toArray()
       if (running.length > 0) {
         await store.withLock(async (handle) => {
@@ -311,7 +319,7 @@ export class LocalEventStore {
     })
   }
 
-  private async appendEventsLocked(input: readonly unknown[], options: AppendOptions = {}, precomputed: { projection: Projection; eventCount: number } | undefined, handle: LockHandle, remoteQuarantine: QuarantineRecord[] = []): Promise<AppendResult> {
+  private async appendEventsLocked(input: readonly unknown[], options: AppendOptions = {}, precomputed: { projection: Projection; eventCount: number } | undefined, handle: LockHandle, remote: RemoteQuarantineChanges = {}): Promise<AppendResult> {
     this.db.assertWritable()
     const localWrite = options.enqueue ?? (options.source !== 'sync')
     const enqueue = !this.localOnly && localWrite
@@ -323,7 +331,7 @@ export class LocalEventStore {
       }
       const result = await this.db.transaction('rw', [this.db.events, this.db.outbox, this.db.receipts, this.db.projections, this.db.meta, this.db.quarantine, this.db.import_runs], async () => {
         await this.assertFenced(handle.token)
-        for (const record of remoteQuarantine) await this.db.quarantine.put(record)
+        for (const record of remote.quarantine ?? []) await this.db.quarantine.put(record)
         const reconcileRecord = await this.db.meta.get(reconcileKey)
         const currentProjection = await this.db.projections.get('current')
         const reconcile = reconcileRecord?.value.kind === 'reconcile' ? reconcileRecord.value : defaultReconcile()
@@ -408,6 +416,7 @@ export class LocalEventStore {
             await this.db.receipts.put({ owner_user_id: this.ownerUserId, event_id: event.event_id, event_hash: event.event_hash, synced_at: this.now().toISOString(), server_at: event.server_at ?? null })
           }
         }
+        if (remote.recover) await this.db.quarantine.bulkDelete(prepared.accepted.map((event) => event.event_id))
         if (cursor !== undefined) {
           if (options.cursorTarget === 'reconcile_scan') {
             const record = await this.db.meta.get(reconcileScanKey)
@@ -466,12 +475,26 @@ export class LocalEventStore {
     return { valid, quarantine }
   }
 
+  private async recoverCaseProgress(handle: LockHandle): Promise<void> {
+    const quarantined = await this.db.quarantine.where('source').equals('sync').toArray()
+    const recovered: StudyEvent[] = []
+    for (const record of quarantined) {
+      if (record.reason !== 'schema_invalid' || record.owner_user_id !== this.ownerUserId) continue
+      const result = CaseProgressSavedSchema.safeParse(record.event)
+      if (!result.success) continue
+      const event = result.data
+      if (!event.server_at || event.user_id !== this.ownerUserId || event.event_id !== record.event_id || event.event_hash !== record.event_hash) continue
+      if (await verifyEventHash(event)) recovered.push(event)
+    }
+    if (recovered.length) await this.appendEventsLocked(recovered, { source: 'sync', enqueue: false }, undefined, handle, { recover: true })
+  }
+
   async quarantineRemoteEvents(events: readonly unknown[]): Promise<void> {
     this.db.assertWritable()
     await this.withLock(async (handle) => {
       await this.assertUnlocked()
       const preparedRemote = await this.prepareRemotePage(events)
-      await this.appendEventsLocked(preparedRemote.valid, { source: 'sync', enqueue: false }, undefined, handle, preparedRemote.quarantine)
+      await this.appendEventsLocked(preparedRemote.valid, { source: 'sync', enqueue: false }, undefined, handle, preparedRemote)
     })
   }
 
@@ -480,7 +503,7 @@ export class LocalEventStore {
     return this.withLock(async (handle) => {
       await this.assertUnlocked()
       const preparedRemote = await this.prepareRemotePage(events)
-      return await this.appendEventsLocked(preparedRemote.valid, { source: 'sync', enqueue: false, cursor }, undefined, handle, preparedRemote.quarantine)
+      return await this.appendEventsLocked(preparedRemote.valid, { source: 'sync', enqueue: false, cursor }, undefined, handle, preparedRemote)
     })
   }
 
@@ -495,7 +518,7 @@ export class LocalEventStore {
         const parsed = UuidSchema.safeParse(eventId)
         return parsed.success ? [parsed.data] : []
       })
-      return await this.appendEventsLocked(preparedRemote.valid, { source: 'sync', enqueue: false, cursor: parsedCursor, cursorTarget: 'reconcile_scan', reconcileSeenEventIds: seenEventIds }, undefined, handle, preparedRemote.quarantine)
+      return await this.appendEventsLocked(preparedRemote.valid, { source: 'sync', enqueue: false, cursor: parsedCursor, cursorTarget: 'reconcile_scan', reconcileSeenEventIds: seenEventIds }, undefined, handle, preparedRemote)
     })
   }
 
@@ -760,6 +783,7 @@ export class LocalEventStore {
         if (record?.value.kind !== 'identity') throw new Error('Missing account identity')
         await this.db.meta.put({ ...record, value: { ...record.value, locked: false, last_verified_at: verifiedAt } })
       })
+      await this.recoverCaseProgress(handle)
     })
   }
 

@@ -370,13 +370,15 @@ function ActiveSession({ sessionId }: { sessionId: string }) {
         <nav ref={answerSheetRef} aria-label="答题卡" className="relative flex max-h-28 flex-wrap content-start gap-2 overflow-y-auto p-1">
           {records.map((item, itemIndex) => {
             const result = feedback[item.question.id]
-            const answered = isAnswered(drafts[item.question.id])
-            const status = result === true ? '回答正确' : result === false ? '回答错误' : answered ? '已作答' : '未作答'
+            const hasPendingChoice = Boolean(pendingChoices[item.question.id])
+            const hasAnswer = hasPendingChoice || isAnswered(drafts[item.question.id])
+            const answerStatus = hasPendingChoice ? '已暂选' : hasAnswer ? '已作答' : '未作答'
+            const status = result === true ? '回答正确' : result === false ? '回答错误' : answerStatus
             const color = result === true
               ? 'border-emerald-500 bg-emerald-50 text-emerald-900'
               : result === false
                 ? 'border-red-500 bg-red-50 text-red-900'
-                : answered ? 'border-slate-400 bg-slate-100 text-slate-800' : 'border-slate-300 bg-white'
+                : hasAnswer ? 'border-slate-400 bg-slate-100 text-slate-800' : 'border-slate-300 bg-white'
             return (
               <button
                 key={item.question.id}
