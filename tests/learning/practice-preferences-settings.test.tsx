@@ -15,6 +15,8 @@ function renderPreferences(overrides: Partial<LearningContextValue> = {}) {
 }
 
 describe('学习偏好', () => {
+  afterEach(() => vi.useRealTimers())
+
   it('学习数据加载完成前不开放偏好表单', () => {
     renderPreferences({ dataLoading: true })
     expect(screen.getByText('正在读取练习偏好')).toBeInTheDocument()
@@ -60,6 +62,8 @@ describe('学习偏好', () => {
   })
 
   it('显示考试状态、未设置引导及实用快捷入口', () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-07T04:00:00Z'))
     renderPreferences({
       projection: {
         ...emptyProjection,

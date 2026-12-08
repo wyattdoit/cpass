@@ -1,11 +1,11 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 
 import { QuestionDownloads } from '@/data/questions/downloads.ts'
 import { QuestionRepository } from '@/data/questions/repository.ts'
 import { parseBank, parseManifest } from '@/data/questions/release.ts'
-import type { QuestionType, QuestionVersionRecord } from '@/domain/content.ts'
+import { MAX_SESSION_QUESTIONS, type QuestionType, type QuestionVersionRecord } from '@/domain/content.ts'
 import type { Projection } from '@/domain/projection.ts'
 import { LearningContext } from '@/features/learning/learning-context.ts'
 import type { LearningContextValue } from '@/features/learning/learning-context.ts'
@@ -25,7 +25,7 @@ function recordOfType(type: QuestionType): QuestionVersionRecord {
   return record
 }
 
-function renderPractice(options: { initialEntry?: string; projection?: Projection; dataLoading?: boolean } = {}) {
+function renderPractice(options: { initialEntry?: string; projection?: Projection; dataLoading?: boolean; extraQuestions?: number } = {}) {
   const chapters = bank.chapters.filter((chapter) => chapter.subject_id === 'accounting')
   const [firstChapter, secondChapter] = chapters
   if (!firstChapter || !secondChapter) throw new Error('missing chapter fixtures')
@@ -38,6 +38,10 @@ function renderPractice(options: { initialEntry?: string; projection?: Projectio
     makeRecord('multiple_choice', firstChapter.id, '斯尔'),
     makeRecord('subjective', firstChapter.id, '斯尔'),
     makeRecord('single_choice', secondChapter.id, '斯尔'),
+    ...Array.from({ length: options.extraQuestions ?? 0 }, () => {
+      const record = makeRecord('single_choice', firstChapter.id, '斯尔')
+      return { ...record, question: { ...record.question, id: globalThis.crypto.randomUUID() } }
+    }),
   ]
   const repository = new QuestionRepository({ fetcher: vi.fn() as unknown as typeof globalThis.fetch })
   const createSession = vi.fn<LearningContextValue['createSession']>(async () => globalThis.crypto.randomUUID())
@@ -47,7 +51,11 @@ function renderPractice(options: { initialEntry?: string; projection?: Projectio
     downloads: new QuestionDownloads(repository),
     sessions: {} as LearningContextValue['sessions'],
     manifest,
-    bank: { ...bank, questions: records },
+    bank: {
+      ...bank,
+      chapters: [...bank.chapters, { ...firstChapter, id: globalThis.crypto.randomUUID(), title: '空章节', order: secondChapter.order + 1 }],
+      questions: records,
+    },
     events: [],
     projection: options.projection ?? emptyProjection,
     contentLoading: false,
@@ -145,6 +153,42 @@ describe('章节练习页面', () => {
     expect(input.questions).toHaveLength(1)
     expect(input.questions[0]?.question_id).toBe(records[1]?.question.id)
     expect(await screen.findByText('会话已创建')).toBeInTheDocument()
+  })
+
+  it('按章快捷组卷独立于自定义筛选，创建失败后可重试', async () => {
+    const user = userEvent.setup()
+    const { createSession, firstChapter, records } = renderPractice()
+    createSession.mockRejectedValueOnce(new Error('暂时无法保存'))
+    await user.click(screen.getByRole('checkbox', { name: '主观题' }))
+
+    const chapters = screen.getByRole('region', { name: '按章练习' })
+    const start = within(chapters).getByRole('button', { name: `开始练习 ${firstChapter.title}` })
+    const emptyChapter = within(chapters).getByRole('heading', { name: '空章节' }).closest('li')!
+    expect(emptyChapter).toHaveTextContent('暂无题目')
+    expect(within(emptyChapter).queryByRole('button')).not.toBeInTheDocument()
+    await user.click(start)
+    expect(within(chapters).getByRole('alert')).toHaveTextContent('暂时无法保存')
+    await user.click(start)
+
+    const input = createSession.mock.calls[1]?.[0]
+    expect(input?.questions.map((question) => question.question_id).sort()).toEqual(
+      records.slice(0, 3).map(({ question }) => question.id).sort(),
+    )
+    expect(await screen.findByText('会话已创建')).toBeInTheDocument()
+  })
+
+  it.each(['按章快捷', '自定义组卷'])('%s兼容超出单场上限的历史偏好', async (entry) => {
+    const user = userEvent.setup()
+    const { createSession, firstChapter } = renderPractice({
+      extraQuestions: MAX_SESSION_QUESTIONS,
+      projection: { ...emptyProjection, practicePreferences: { default_subject_id: 'accounting', default_question_count: 200 } },
+    })
+    expect(screen.getByText(`每章随机抽取最多 ${MAX_SESSION_QUESTIONS} 题。`)).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: `本次随机抽取 · ${MAX_SESSION_QUESTIONS} 题` })).toBeInTheDocument()
+
+    const button = entry === '按章快捷' ? `开始练习 ${firstChapter.title}` : '开始随机练习'
+    await user.click(screen.getByRole('button', { name: button }))
+    expect(createSession.mock.calls[0]?.[0].questions).toHaveLength(MAX_SESSION_QUESTIONS)
   })
 
   it('切换章节时清理失效来源，至少保留一种题型才能开始', async () => {

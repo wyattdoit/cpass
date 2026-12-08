@@ -59,6 +59,7 @@ function ActiveSession({ sessionId }: { sessionId: string }) {
   const [bank, setBank] = useState<Bank | null>(null)
   const [ready, setReady] = useState(false)
   const [position, setPosition] = useState(0)
+  const [answerSheetOpen, setAnswerSheetOpen] = useState(false)
   const [drafts, setDrafts] = useState<Record<string, Draft>>({})
   const [draftGrades, setDraftGrades] = useState<Record<string, DraftAiGrade>>({})
   const [pendingChoices, setPendingChoices] = useState<Record<string, string | null>>({})
@@ -210,12 +211,12 @@ function ActiveSession({ sessionId }: { sessionId: string }) {
   useEffect(() => {
     const sheet = answerSheetRef.current
     const current = sheet?.querySelector<HTMLElement>('[aria-current="step"]')
-    if (!sheet || !current) return
+    if (!sheet?.clientHeight || !current) return
     const top = current.offsetTop - 4
     const bottom = top + current.offsetHeight + 8
     if (top < sheet.scrollTop) sheet.scrollTop = top
     else if (bottom > sheet.scrollTop + sheet.clientHeight) sheet.scrollTop = bottom - sheet.clientHeight
-  }, [position, ready])
+  }, [position, ready, answerSheetOpen])
 
   const openError = error ?? (!session && !dataLoading && learningError ? '暂时无法读取学习记录，请稍后重试。' : null)
   if (openError) return <Empty title="无法打开会话" description={openError} action={<Button asChild><Link to="/bank">返回题库</Link></Button>} />
@@ -245,6 +246,16 @@ function ActiveSession({ sessionId }: { sessionId: string }) {
     setPosition(next)
     headingRef.current?.focus({ preventScroll: true })
     if (window.scrollY > 0) window.scrollTo({ top: 0, behavior: 'instant' })
+  }
+
+  const selectQuestion = (next: number) => {
+    if (finishing) return
+    setAnswerSheetOpen(false)
+    if (next === index) {
+      headingRef.current?.focus()
+      return
+    }
+    goToQuestion(next)
   }
 
   const changeAnswer = (next: Draft) => {
@@ -329,6 +340,18 @@ function ActiveSession({ sessionId }: { sessionId: string }) {
     setConfirmFinish(true)
   }
 
+  const questionActions = (
+    <>
+      <Button variant="secondary" className="px-3" aria-keyshortcuts="ArrowLeft" disabled={finishing || !canGoBack} onClick={() => goToQuestion(index - 1)}>上一题</Button>
+      {(!immediateFeedback || pendingChoice) && (
+        <Button variant="secondary" className="px-3" aria-keyshortcuts={question.type === 'subjective' ? undefined : 'Enter'} disabled={finishing || result !== undefined} onClick={() => void submitCurrent()}>
+          {question.type === 'subjective' ? '保存草稿' : isExam ? '保存答案' : '提交本题'}
+        </Button>
+      )}
+      <Button variant={isExam ? 'secondary' : 'primary'} className="px-3" aria-keyshortcuts="ArrowRight" disabled={finishing || !canGoForward} onClick={() => goToQuestion(index + 1)}>下一题</Button>
+    </>
+  )
+
   return (
     <div className="-mt-4 grid gap-2 sm:-mt-2 sm:gap-3">
       <SessionShortcuts onKeyDown={handleShortcut} />
@@ -341,14 +364,8 @@ function ActiveSession({ sessionId }: { sessionId: string }) {
           <PracticeCountdown key={question.id} sessionId={sessionId} question={question} running={running && result === undefined} initialElapsedMs={initialDurations[index] ?? 0} />
         )}
         <div className="flex flex-wrap gap-1 sm:gap-2">
-          <Button variant="secondary" className="px-3" aria-keyshortcuts="ArrowLeft" disabled={finishing || !canGoBack} onClick={() => goToQuestion(index - 1)}>上一题</Button>
-          <Button variant="secondary" className="px-3" aria-keyshortcuts="ArrowRight" disabled={finishing || !canGoForward} onClick={() => goToQuestion(index + 1)}>下一题</Button>
-          {(!immediateFeedback || pendingChoice) && (
-            <Button variant="secondary" className="px-3" aria-keyshortcuts={question.type === 'subjective' ? undefined : 'Enter'} disabled={finishing || result !== undefined} onClick={() => void submitCurrent()}>
-              {question.type === 'subjective' ? '保存草稿' : isExam ? '保存答案' : '提交本题'}
-            </Button>
-          )}
-          <Button variant={isExam ? 'danger' : 'primary'} className="px-3" disabled={finishing} onClick={finish}>{finishing ? '正在提交…' : finishLabel}</Button>
+          {isExam && questionActions}
+          <Button variant={isExam ? 'danger' : 'secondary'} className="px-3" disabled={finishing} onClick={finish}>{finishing ? '正在提交…' : finishLabel}</Button>
         </div>
       </div>
       {!finishing && (finalizeError || saveState === 'failed') && (
@@ -365,74 +382,90 @@ function ActiveSession({ sessionId }: { sessionId: string }) {
           </Button>
         </div>
       )}
-      <Progress value={answeredCount} max={records.length} label={`已作答 ${answeredCount} / ${records.length}`} />
-      {canReturn && (
-        <nav ref={answerSheetRef} aria-label="答题卡" className="relative flex max-h-28 flex-wrap content-start gap-2 overflow-y-auto p-1">
-          {records.map((item, itemIndex) => {
-            const result = feedback[item.question.id]
-            const hasPendingChoice = Boolean(pendingChoices[item.question.id])
-            const hasAnswer = hasPendingChoice || isAnswered(drafts[item.question.id])
-            const answerStatus = hasPendingChoice ? '已暂选' : hasAnswer ? '已作答' : '未作答'
-            const status = result === true ? '回答正确' : result === false ? '回答错误' : answerStatus
-            const color = result === true
-              ? 'border-emerald-500 bg-emerald-50 text-emerald-900'
-              : result === false
-                ? 'border-red-500 bg-red-50 text-red-900'
-                : hasAnswer ? 'border-slate-400 bg-slate-100 text-slate-800' : 'border-slate-300 bg-white'
-            return (
-              <button
-                key={item.question.id}
-                type="button"
-                aria-label={`转到第 ${itemIndex + 1} 题，${status}`}
-                aria-current={itemIndex === index ? 'step' : undefined}
-                onClick={() => goToQuestion(itemIndex)}
-                className={`min-h-11 min-w-11 rounded-lg border px-2 ${color} ${itemIndex === index ? 'ring-2 ring-violet-700 ring-offset-2' : ''}`}
-              >
-                {itemIndex + 1}
-              </button>
-            )
-          })}
-        </nav>
-      )}
-      <p className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs leading-5 text-slate-600">
-        {question.type !== 'subjective' && (
-          <>
-            <span><kbd className="font-semibold">1–4</kbd> 选中 / 取消</span>
-            <span><kbd className="font-semibold">Enter</kbd> {isExam ? '保存' : '提交'}</span>
-          </>
-        )}
-        <span><kbd className="font-semibold">{canReturn ? '← / →' : '→'}</kbd> {canReturn ? '切题' : '下一题'}</span>
-      </p>
-      <div key={question.id} className={`grid items-start gap-2 sm:gap-3 ${result !== undefined ? 'lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]' : ''}`}>
-        <QuestionCard
-          record={record}
-          answer={answer}
-          onChange={changeAnswer}
-          disabled={finishing || result !== undefined}
-          favorite={projection?.favorites[question.id] ?? false}
-          onToggleFavorite={() => { void toggleFavorite(record) }}
-          shortcuts
-          answerActions={!isExam && question.type === 'subjective' && (requestAiGrade || draftGrade) && (
-            <DraftAiFeedback question={question} answer={draftText} grade={draftGrade} available={Boolean(requestAiGrade)} disabled={finishing} onGrade={() => void gradeDraft()} />
+      <div className={`grid items-start gap-2 sm:gap-3 ${isExam ? '' : 'lg:grid-cols-[minmax(0,1fr)_13rem]'}`}>
+        <div className={isExam ? 'grid gap-2 sm:gap-3' : 'grid gap-2 lg:col-start-2 lg:row-start-1 lg:rounded-2xl lg:border lg:border-violet-100 lg:bg-white/65 lg:p-3'}>
+          <div className="flex min-w-0 items-center gap-3">
+            <Progress className="min-w-0 flex-1" value={answeredCount} max={records.length} label={`已作答 ${answeredCount} / ${records.length}`} />
+            {!isExam && canReturn && (
+              <Button variant="secondary" className="shrink-0 px-3 lg:hidden" aria-expanded={answerSheetOpen} aria-controls="session-answer-sheet" onClick={() => setAnswerSheetOpen(!answerSheetOpen)}>
+                答题卡
+              </Button>
+            )}
+          </div>
+          {canReturn && (
+            <nav id="session-answer-sheet" ref={answerSheetRef} aria-label="答题卡" className={`relative max-h-28 flex-wrap content-start gap-2 overflow-y-auto p-1 ${isExam ? 'flex' : `${answerSheetOpen ? 'flex' : 'hidden'} lg:flex lg:max-h-72`}`}>
+              {records.map((item, itemIndex) => {
+                const result = feedback[item.question.id]
+                const hasPendingChoice = Boolean(pendingChoices[item.question.id])
+                const hasAnswer = hasPendingChoice || isAnswered(drafts[item.question.id])
+                const answerStatus = hasPendingChoice ? '已暂选' : hasAnswer ? '已作答' : '未作答'
+                const status = result === true ? '回答正确' : result === false ? '回答错误' : answerStatus
+                const color = result === true
+                  ? 'border-emerald-500 bg-emerald-50 text-emerald-900'
+                  : result === false
+                    ? 'border-red-500 bg-red-50 text-red-900'
+                    : hasAnswer ? 'border-slate-400 bg-slate-100 text-slate-800' : 'border-slate-300 bg-white'
+                return (
+                  <button
+                    key={item.question.id}
+                    type="button"
+                    aria-label={`转到第 ${itemIndex + 1} 题，${status}`}
+                    aria-current={itemIndex === index ? 'step' : undefined}
+                    onClick={() => selectQuestion(itemIndex)}
+                    className={`min-h-11 min-w-11 rounded-lg border px-2 ${color} ${itemIndex === index ? 'ring-2 ring-violet-700 ring-offset-2' : ''}`}
+                  >
+                    {itemIndex + 1}
+                  </button>
+                )
+              })}
+            </nav>
           )}
-        />
-        {result !== undefined && (
-          <details open className="glass-panel min-w-0 rounded-2xl p-2 sm:p-4">
-            <summary className="cursor-pointer font-bold text-violet-950">
-              答案与解析
-              <span role="status" className={`ml-2 inline-block rounded-lg px-2 py-1 text-xs ${result ? 'bg-emerald-50 text-emerald-900' : 'bg-red-50 text-red-900'}`}>
-                {result ? '回答正确' : '回答错误'}
-              </span>
-            </summary>
-            <div className="mt-2 text-sm leading-5 sm:text-base sm:leading-6">
-              <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2">
-                <p className="font-semibold">参考答案</p>
-                <MarkdownContent>{correctAnswerText(question)}</MarkdownContent>
-              </div>
-              {question.type !== 'subjective' && <MarkdownContent className="mt-2">{question.analysis}</MarkdownContent>}
+        </div>
+        <div className={`grid min-w-0 gap-2 sm:gap-3 ${isExam ? '' : 'lg:col-start-1 lg:row-start-1'}`}>
+          <p className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs leading-5 text-slate-600">
+            {question.type !== 'subjective' && (
+              <>
+                <span><kbd className="font-semibold">1–4</kbd> 选中 / 取消</span>
+                <span><kbd className="font-semibold">Enter</kbd> {isExam ? '保存' : '提交'}</span>
+              </>
+            )}
+            <span><kbd className="font-semibold">{canReturn ? '← / →' : '→'}</kbd> {canReturn ? '切题' : '下一题'}</span>
+          </p>
+          <div key={question.id} className={`grid items-start gap-2 sm:gap-3 ${result === undefined ? '' : isExam ? 'lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]' : 'xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]'}`}>
+            <div className="grid min-w-0 gap-2">
+              <QuestionCard
+                record={record}
+                answer={answer}
+                onChange={changeAnswer}
+                disabled={finishing || result !== undefined}
+                favorite={projection?.favorites[question.id] ?? false}
+                onToggleFavorite={() => { void toggleFavorite(record) }}
+                shortcuts
+                answerActions={!isExam && question.type === 'subjective' && (requestAiGrade || draftGrade) && (
+                  <DraftAiFeedback question={question} answer={draftText} grade={draftGrade} available={Boolean(requestAiGrade)} disabled={finishing} onGrade={() => void gradeDraft()} />
+                )}
+              />
+              {!isExam && <div role="group" aria-label="作答操作" className="flex flex-wrap justify-end gap-2">{questionActions}</div>}
             </div>
-          </details>
-        )}
+            {result !== undefined && (
+              <details open className="glass-panel min-w-0 rounded-2xl p-2 sm:p-4">
+                <summary className="cursor-pointer font-bold text-violet-950">
+                  答案与解析
+                  <span role="status" className={`ml-2 inline-block rounded-lg px-2 py-1 text-xs ${result ? 'bg-emerald-50 text-emerald-900' : 'bg-red-50 text-red-900'}`}>
+                    {result ? '回答正确' : '回答错误'}
+                  </span>
+                </summary>
+                <div className="mt-2 text-sm leading-5 sm:text-base sm:leading-6">
+                  <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2">
+                    <p className="font-semibold">参考答案</p>
+                    <MarkdownContent>{correctAnswerText(question)}</MarkdownContent>
+                  </div>
+                  {question.type !== 'subjective' && <MarkdownContent className="mt-2">{question.analysis}</MarkdownContent>}
+                </div>
+              </details>
+            )}
+          </div>
+        </div>
       </div>
       <Dialog open={confirmFinish} onClose={() => setConfirmFinish(false)} title={finishLabel}>
         <p className="text-sm leading-6">提交后将显示结果，答案无法再修改。</p>

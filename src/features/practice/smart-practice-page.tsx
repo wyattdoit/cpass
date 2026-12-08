@@ -1,11 +1,11 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 
 import { Button } from '@/components/ui/Button.tsx'
 import { Empty } from '@/components/ui/Empty.tsx'
 import { Loading } from '@/components/ui/Loading.tsx'
-import type { QuestionType } from '@/domain/content.ts'
-import { QUESTION_TYPES, SUBJECT_IDS } from '@/domain/primitives.ts'
+import type { QuestionType, QuestionVersionRecord } from '@/domain/content.ts'
+import { MAX_SESSION_QUESTIONS, QUESTION_TYPES, SUBJECT_IDS } from '@/domain/primitives.ts'
 import { useLearning } from '@/features/learning/learning-context.ts'
 import { QuestionCollectionHeader, QuestionFilterCard } from '@/features/learning/question-collection-layout.tsx'
 import { QUESTION_TYPE_LABELS, sessionDefinitions } from '@/features/learning/question-utils.ts'
@@ -13,6 +13,7 @@ import { useCurrentBank } from '@/features/learning/use-current-bank.ts'
 import { filterPracticeQuestions, pickRandomQuestions } from './practice-selection.ts'
 
 const filterOption = 'flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white/70 px-3 text-sm text-slate-700 has-checked:border-violet-500 has-checked:bg-violet-50 has-checked:text-violet-950'
+const noQuestions: readonly QuestionVersionRecord[] = []
 
 export function SmartPracticePage() {
   const { bank, loading, error: loadError } = useCurrentBank()
@@ -26,24 +27,39 @@ export function SmartPracticePage() {
   const [sources, setSources] = useState<string[]>([])
   const [types, setTypes] = useState<QuestionType[]>([...QUESTION_TYPES])
   const [countChoice, setCountChoice] = useState<number | null>(null)
-  const count = countChoice ?? preferences?.default_question_count ?? 20
-  const [starting, setStarting] = useState(false)
-  const [startError, setStartError] = useState<string>()
+  const defaultCount = preferences?.default_question_count ?? 20
+  const chapterCount = Math.min(defaultCount, MAX_SESSION_QUESTIONS)
+  const count = countChoice ?? defaultCount
+  const [starting, setStarting] = useState<string | null>(null)
+  const [startError, setStartError] = useState<{ entry: string; message: string }>()
+  const customFilters = useRef<HTMLDivElement>(null)
 
   const chapters = useMemo(() => bank?.chapters.filter((item) => item.subject_id === subject).toSorted((a, b) => a.order - b.order) ?? [], [bank, subject])
-  const chapterPool = useMemo(() => subject ? filterPracticeQuestions(bank?.questions ?? [], {
-    subjectId: subject, chapterId: chapter, sources: [], types: QUESTION_TYPES,
-  }) : [], [bank, chapter, subject])
+  const subjectQuestions = useMemo(() => subject ? filterPracticeQuestions(bank?.questions ?? [], {
+    subjectId: subject, chapterId: 'all', sources: [], types: QUESTION_TYPES,
+  }) : noQuestions, [bank, subject])
+  const questionsByChapter = useMemo(() => {
+    const groups = new Map<string, QuestionVersionRecord[]>()
+    for (const record of subjectQuestions) {
+      const chapterId = record.question.chapter_id
+      const group = groups.get(chapterId)
+      if (group) group.push(record)
+      else groups.set(chapterId, [record])
+    }
+    return groups
+  }, [subjectQuestions])
+  const chapterPool = chapter === 'all' ? subjectQuestions : questionsByChapter.get(chapter) ?? noQuestions
   const availableSources = useMemo(() => [...new Set(chapterPool.map(({ question }) => question.source.label))].sort((a, b) => a.localeCompare(b, 'zh-CN')), [chapterPool])
-  const filteredRecords = useMemo(() => subject ? filterPracticeQuestions(bank?.questions ?? [], {
+  const filteredRecords = useMemo(() => subject ? filterPracticeQuestions(chapterPool, {
     subjectId: subject, chapterId: chapter, sources, types,
-  }) : [], [bank, chapter, subject, sources, types])
+  }) : [], [chapterPool, chapter, subject, sources, types])
 
   if (loading || dataLoading) return <Loading label={dataLoading ? '正在读取练习偏好…' : '正在加载并校验题库'} />
   if (loadError) return <Empty title="题库加载失败" description={loadError} />
   if (!bank) return <Empty title="暂无题库" description="请稍后重试。" />
 
-  const total = Math.min(count, filteredRecords.length)
+  const total = Math.min(count, filteredRecords.length, MAX_SESSION_QUESTIONS)
+  const startDisabled = !sessions || starting !== null
 
   function changeSubject(value: string) {
     setChapter('all')
@@ -68,18 +84,18 @@ export function SmartPracticePage() {
     setStartError(undefined)
   }
 
-  async function start() {
-    if (!bank || !subject || !sessions || dataLoading || starting || total === 0) return
-    setStarting(true)
+  async function start(entry: string, pool: readonly QuestionVersionRecord[], limit: number) {
+    if (!bank || !subject || startDisabled || pool.length === 0) return
+    setStarting(entry)
     setStartError(undefined)
     try {
-      const records = pickRandomQuestions(filteredRecords, total)
+      const records = pickRandomQuestions(pool, limit)
       const sessionId = await createSession({ mode: 'practice', bank_release: bank.release, subject_id: subject, questions: sessionDefinitions(records) })
       navigate(`/session/${sessionId}`)
     } catch (cause) {
-      setStartError(cause instanceof Error ? cause.message : '暂时无法开始练习，请重试。')
+      setStartError({ entry, message: cause instanceof Error ? cause.message : '暂时无法开始练习，请重试。' })
     } finally {
-      setStarting(false)
+      setStarting(null)
     }
   }
 
@@ -87,7 +103,7 @@ export function SmartPracticePage() {
     <div className="grid gap-6">
       <QuestionCollectionHeader
         title="章节练习"
-        description="按科目、章节、来源和题型筛选，再从符合条件的题目中随机抽题。"
+        description="选择一章直接开练，也可以按题型和来源自定义组卷。"
         actions={(
           <>
             <Button asChild><Link to="/cases">实务案例</Link></Button>
@@ -95,59 +111,105 @@ export function SmartPracticePage() {
           </>
         )}
       />
-      <QuestionFilterCard
-        fieldsId="practice-filter-fields"
-        resultCount={filteredRecords.length}
-        actions={(
-          <>
-            <div className="mt-5 flex flex-wrap items-center gap-3">
-              <Button aria-busy={starting} onClick={() => void start()} disabled={dataLoading || !sessions || starting || total === 0}>
-                {starting ? '正在组卷…' : '开始随机练习'}
-              </Button>
-            </div>
-            {(startError || (!sessions && workspaceError)) && <p role="alert" className="mt-3 text-sm text-red-700">{startError ?? workspaceError}</p>}
-          </>
-        )}
-      >
-        <label className="grid gap-2 text-sm font-semibold">科目
-          <select className="glass-input min-h-11 rounded-xl border px-3" value={subject ?? ''} disabled={starting} onChange={(event) => changeSubject(event.target.value)}>
+      {!sessions && workspaceError && <p role="alert" className="text-sm text-red-700">{workspaceError}</p>}
+      <section aria-labelledby="chapter-practice-title" className="grid min-w-0 gap-3">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 id="chapter-practice-title" className="text-xl font-bold text-violet-950">按章练习</h2>
+            <p className="mt-1 text-sm text-slate-600">每章随机抽取最多 {chapterCount} 题。</p>
+          </div>
+          <Button variant="secondary" onClick={() => {
+            customFilters.current?.focus({ preventScroll: true })
+            customFilters.current?.scrollIntoView({ block: 'start' })
+          }}>自定义组卷</Button>
+        </div>
+        <label className="grid max-w-xs gap-2 text-sm font-semibold">科目
+          <select className="glass-input min-h-11 rounded-xl border px-3" value={subject ?? ''} disabled={starting !== null} onChange={(event) => changeSubject(event.target.value)}>
             {bank.subjects.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
           </select>
         </label>
-        <label className="grid min-w-0 gap-2 text-sm font-semibold lg:col-span-2">章节
-          <select className="glass-input min-h-11 w-full rounded-xl border px-3" value={chapter} disabled={starting} onChange={(event) => changeChapter(event.target.value)}>
-            <option value="all">全部章节</option>
-            {chapters.map((item) => <option key={item.id} value={item.id}>第 {item.order} 章 · {item.title}</option>)}
-          </select>
-        </label>
-        <label className="grid gap-2 text-sm font-semibold">随机抽题数量
-          <select className="glass-input min-h-11 rounded-xl border px-3" value={count} disabled={starting} onChange={(event) => setCountChoice(Number(event.target.value))}>
-            {[20, 50, 100, 200].map((size) => <option key={size} value={size}>{size} 题</option>)}
-          </select>
-        </label>
-        <fieldset className="min-w-0 lg:col-span-3" disabled={starting}>
-          <legend className="text-sm font-semibold text-slate-800">题型（至少选择一项）</legend>
-          <div className="mt-2 flex flex-wrap gap-2">
-            {QUESTION_TYPES.map((type) => (
-              <label key={type} className={filterOption}>
-                <input type="checkbox" checked={types.includes(type)} onChange={() => toggleType(type)} />{QUESTION_TYPE_LABELS[type]}
-              </label>
-            ))}
-          </div>
-        </fieldset>
-        <fieldset className="min-w-0 sm:col-span-2 lg:col-span-4" disabled={starting}>
-          <legend className="text-sm font-semibold text-slate-800">来源（可多选，匹配任一来源）</legend>
-          {availableSources.length > 0 ? (
-            <div className="mt-2 flex max-h-44 flex-wrap gap-2 overflow-y-auto p-1">
-              {availableSources.map((source) => (
-                <label key={source} className={`${filterOption} min-w-0 break-words`}>
-                  <input type="checkbox" checked={sources.includes(source)} onChange={() => toggleSource(source)} />{source}
+        {chapters.length === 0 ? <p className="text-sm text-slate-600">本科目暂无章节。</p> : (
+          <ul className="grid gap-2 lg:grid-cols-2">
+            {chapters.map((item) => {
+              const pool = questionsByChapter.get(item.id) ?? noQuestions
+              return (
+                <li key={item.id} className="glass-list-item min-w-0 rounded-xl p-3 sm:px-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <h3 className="text-sm font-semibold text-violet-950">{item.title}</h3>
+                      <p className="mt-1 text-sm tabular-nums text-slate-600">{pool.length > 0 ? `${pool.length} 题` : '暂无题目'}</p>
+                    </div>
+                    {pool.length > 0 && (
+                      <Button
+                        variant="secondary"
+                        className="shrink-0 px-3"
+                        aria-label={`开始练习 ${item.title}`}
+                        aria-busy={starting === item.id}
+                        disabled={startDisabled}
+                        onClick={() => void start(item.id, pool, chapterCount)}
+                      >
+                        {starting === item.id ? '正在组卷…' : '开始练习'}
+                      </Button>
+                    )}
+                  </div>
+                  {startError?.entry === item.id && <p role="alert" className="mt-2 text-sm text-red-700">{startError.message}</p>}
+                </li>
+              )
+            })}
+          </ul>
+        )}
+      </section>
+      <div ref={customFilters} tabIndex={-1} className="scroll-mt-32">
+        <QuestionFilterCard
+          fieldsId="practice-filter-fields"
+          resultCount={filteredRecords.length}
+          actions={(
+            <>
+              <div className="mt-5 flex flex-wrap items-center gap-3">
+              <Button aria-busy={starting === 'custom'} onClick={() => void start('custom', filteredRecords, total)} disabled={startDisabled || total === 0}>
+                  {starting === 'custom' ? '正在组卷…' : '开始随机练习'}
+                </Button>
+              {count > MAX_SESSION_QUESTIONS && <p className="text-sm text-slate-600">单场练习最多 {MAX_SESSION_QUESTIONS} 题。</p>}
+              </div>
+              {startError?.entry === 'custom' && <p role="alert" className="mt-3 text-sm text-red-700">{startError.message}</p>}
+            </>
+          )}
+        >
+          <label className="grid min-w-0 gap-2 text-sm font-semibold lg:col-span-3">章节
+            <select className="glass-input min-h-11 w-full rounded-xl border px-3" value={chapter} disabled={starting !== null} onChange={(event) => changeChapter(event.target.value)}>
+              <option value="all">全部章节</option>
+              {chapters.map((item) => <option key={item.id} value={item.id}>第 {item.order} 章 · {item.title}</option>)}
+            </select>
+          </label>
+          <label className="grid gap-2 text-sm font-semibold">随机抽题数量
+            <select className="glass-input min-h-11 rounded-xl border px-3" value={count} disabled={starting !== null} onChange={(event) => setCountChoice(Number(event.target.value))}>
+              {[20, 50, 100, 200].map((size) => <option key={size} value={size}>{size} 题</option>)}
+            </select>
+          </label>
+          <fieldset className="min-w-0 sm:col-span-2 lg:col-span-4" disabled={starting !== null}>
+            <legend className="text-sm font-semibold text-slate-800">题型（至少选择一项）</legend>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {QUESTION_TYPES.map((type) => (
+                <label key={type} className={filterOption}>
+                  <input type="checkbox" checked={types.includes(type)} onChange={() => toggleType(type)} />{QUESTION_TYPE_LABELS[type]}
                 </label>
               ))}
             </div>
-          ) : <p className="mt-2 text-sm text-slate-600">当前章节暂无来源。</p>}
-        </fieldset>
-      </QuestionFilterCard>
+          </fieldset>
+          <fieldset className="min-w-0 sm:col-span-2 lg:col-span-4" disabled={starting !== null}>
+            <legend className="text-sm font-semibold text-slate-800">来源（可多选，匹配任一来源）</legend>
+            {availableSources.length > 0 ? (
+              <div className="mt-2 flex max-h-44 flex-wrap gap-2 overflow-y-auto p-1">
+                {availableSources.map((source) => (
+                  <label key={source} className={`${filterOption} min-w-0 break-words`}>
+                    <input type="checkbox" checked={sources.includes(source)} onChange={() => toggleSource(source)} />{source}
+                  </label>
+                ))}
+              </div>
+            ) : <p className="mt-2 text-sm text-slate-600">当前章节暂无来源。</p>}
+          </fieldset>
+        </QuestionFilterCard>
+      </div>
       {dataLoading ? <p role="status" className="text-sm text-slate-600">正在准备工作区…</p> : (
         <section aria-labelledby="practice-preview-title" className="glass-list-item rounded-2xl p-4 sm:p-5" aria-live="polite">
           <h2 id="practice-preview-title" className="text-lg font-bold text-violet-950">本次随机抽取 · {total} 题</h2>

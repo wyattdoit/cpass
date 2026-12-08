@@ -190,6 +190,8 @@ test('章节练习按章节、来源和题型随机组卷', async ({ page }) => 
   await expect(page.getByRole('heading', { name: '章节练习' })).toBeVisible()
   await expect(page.getByRole('link', { name: '去题库手动选题' })).toHaveAttribute('href', '#/bank?subject=taxation')
   await expect(page.getByRole('region', { name: '筛选与组卷' }).getByLabel('章节')).toBeHidden()
+  await page.getByRole('button', { name: '自定义组卷' }).click()
+  await expect(page.getByRole('heading', { name: '筛选与组卷' })).toBeInViewport()
   await page.getByRole('button', { name: '展开筛选' }).click()
   await page.getByLabel('章节').selectOption({ label: '第 12 章 · 第十二章 国际税收税务管理实务' })
   await page.getByLabel('随机抽题数量').selectOption('20')
@@ -207,6 +209,44 @@ test('章节练习按章节、来源和题型随机组卷', async ({ page }) => 
   const heading = page.getByRole('heading', { name: '练习 · 第 2 / 20 题' })
   await expect(heading).toBeFocused()
   await expect(heading).toHaveCSS('outline-style', 'none')
+})
+
+test('手机按章开刷后可展开答题卡跳题并在作答区翻题', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/#/practice?subject=taxation')
+  const chapters = page.getByRole('region', { name: '按章练习' })
+  await chapters.getByRole('button', { name: /开始练习.*国际税收税务管理实务/ }).click()
+
+  const toggle = page.getByRole('button', { name: '答题卡', exact: true })
+  const sheet = page.getByRole('navigation', { name: '答题卡' })
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  await expect(sheet).toBeHidden()
+  await toggle.click()
+  await sheet.getByRole('button', { name: '转到第 2 题，未作答' }).click()
+  await expect(sheet).toBeHidden()
+  await expect(page.getByRole('heading', { name: '练习 · 第 2 / 20 题' })).toBeFocused()
+  await page.getByRole('group', { name: '作答操作' }).getByRole('button', { name: '上一题' }).click()
+  await expect(page.getByRole('heading', { name: '练习 · 第 1 / 20 题' })).toBeFocused()
+
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await expect(toggle).toBeHidden()
+  await expect(sheet).toBeVisible()
+  const question = page.getByRole('article').first()
+  const [sheetBox, questionBox] = await Promise.all([sheet.boundingBox(), question.boundingBox()])
+  expect(sheetBox!.x).toBeGreaterThan(questionBox!.x + questionBox!.width)
+})
+
+test('多选题提交后才显示解析', async ({ page }) => {
+  await page.goto('/#/bank')
+  await page.getByLabel('题型').selectOption('multiple_choice')
+  await page.getByLabel('题目数量').fill('1')
+  await page.getByRole('button', { name: '开始 1 题练习' }).click()
+
+  const analysis = page.locator('details').filter({ hasText: '答案与解析' })
+  await page.getByRole('group', { name: '选择所有正确答案' }).getByRole('checkbox').first().check()
+  await expect(analysis).toHaveCount(0)
+  await page.getByRole('group', { name: '作答操作' }).getByRole('button', { name: '提交本题' }).click()
+  await expect(analysis).toBeVisible()
 })
 
 test('旧模拟考试地址跳转到题库，题库可按来源和年份筛选', async ({ page }) => {

@@ -134,12 +134,12 @@ export function DashboardPage() {
           </div>
           <Button asChild variant="ghost"><Link to="/plan">调整学习计划</Link></Button>
         </div>
-        {manifest ? <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {manifest ? <div className={`grid gap-3 sm:grid-cols-2 ${subjectProgress.length === 4 ? 'xl:grid-cols-4' : 'lg:grid-cols-3'}`}>
           {subjectProgress.map((progress) => {
             const subject = manifest.subjects.find((item) => item.id === progress.subjectId)
             if (!subject) return null
             return (
-              <Card key={subject.id} title={subject.name} className="p-4 shadow-none sm:p-5">
+              <Card key={subject.id} title={subject.name} className="flex flex-col p-4 shadow-none sm:p-5">
                 <Progress value={progress.covered} max={progress.total} label={`${subject.name}题库覆盖率`} />
                 <p className="mt-2 text-sm tabular-nums text-slate-600">{progress.covered} / {progress.total} 题</p>
                 <dl className="mt-4 grid grid-cols-2 gap-3 rounded-xl bg-white/55 p-3">
@@ -156,7 +156,9 @@ export function DashboardPage() {
                     <dd className="mt-1 text-xs text-slate-600">未掌握 {progress.unmastered} 题</dd>
                   </div>
                 </dl>
-                <Button asChild variant="ghost" className="mt-3 px-0"><Link to={`/practice?subject=${subject.id}`}>练习{subject.name}<span aria-hidden="true"> →</span></Link></Button>
+                <div className="mt-auto self-start pt-3">
+                  <Button asChild variant="ghost" className="px-0"><Link to={`/practice?subject=${subject.id}`}>练习{subject.name}<span aria-hidden="true"> →</span></Link></Button>
+                </div>
               </Card>
             )
           })}
