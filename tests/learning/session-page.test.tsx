@@ -14,18 +14,20 @@ const sessionId = '10000000-0000-4000-8000-000000000099'
 
 beforeEach(() => sessionStorage.clear())
 
-function renderSession(includeMultiple = false, requestAiGrade?: RequestAiGrade) {
+function renderSession(includeMultiple = false, requestAiGrade?: RequestAiGrade, mode: 'practice' | 'exam' = 'practice') {
   const record = testBank.questions[0]
   const multiple = testBank.questions.find(({ question }) => question.type === 'multiple_choice')
   const subjective = testBank.questions.find(({ question }) => question.type === 'subjective')
   if (!record || !multiple || !subjective) throw new Error('missing question fixture')
   const records = requestAiGrade ? [subjective, record] : includeMultiple ? [record, multiple] : [record]
+  const exam = mode === 'exam' ? testBank.exams.find((item) => item.allow_return) : undefined
+  if (mode === 'exam' && !exam) throw new Error('missing exam fixture')
   const checkpoint: SessionCheckpointedEvent['payload'] = {
     bank_release: testBank.release,
     subject_id: 'accounting',
-    mode: 'practice',
-    exam_id: null,
-    config_version: null,
+    mode,
+    exam_id: exam?.exam_id ?? null,
+    config_version: exam?.config_version ?? null,
     questions: sessionDefinitions(records).map((question) => ({
       question_id: question.question_id,
       version: question.version,
@@ -70,11 +72,22 @@ function renderSession(includeMultiple = false, requestAiGrade?: RequestAiGrade)
   return { sessions, subjective: subjective.question }
 }
 
+it('允许返回的模拟考试可直接点击题号跳题', async () => {
+  const user = userEvent.setup()
+  renderSession(true, undefined, 'exam')
+
+  const secondNumber = await screen.findByRole('button', { name: '转到第 2 题，未作答' })
+  await user.click(secondNumber)
+
+  expect(secondNumber).toHaveAttribute('aria-current', 'step')
+  expect(screen.getByRole('heading', { name: '模拟考试 · 第 2 / 2 题' })).toHaveFocus()
+})
+
 describe('练习即时反馈', () => {
   it.each([
-    { answer: '102 万元', label: '回答正确', color: 'bg-emerald-50' },
-    { answer: '100 万元', label: '回答错误', color: 'bg-red-50' },
-  ])('选择后展示 %s 反馈、展开解析并标记题号', async ({ answer, label, color }) => {
+    { answer: '102 万元', label: '回答正确', color: 'bg-emerald-200', mark: '✓' },
+    { answer: '100 万元', label: '回答错误', color: 'bg-red-200', mark: '×' },
+  ])('选择后展示 %s 反馈、展开解析并标记题号', async ({ answer, label, color, mark }) => {
     const user = userEvent.setup()
     renderSession()
 
@@ -86,6 +99,7 @@ describe('练习即时反馈', () => {
     expect(screen.getByText(/运输费等必要支出应当计入成本/)).toBeInTheDocument()
     const questionNumber = screen.getByRole('button', { name: `转到第 1 题，${label}` })
     expect(questionNumber).toHaveClass(color)
+    expect(questionNumber).toHaveTextContent(mark)
   })
 })
 
@@ -96,14 +110,14 @@ it('数字键可暂选和取消单选，切题保留暂选，回车提交后锁�
 
   await user.keyboard('{ArrowLeft}1')
   expect(first).toBeChecked()
-  expect(screen.getByRole('button', { name: '转到第 1 题，已暂选' })).toHaveClass('bg-slate-100')
+  expect(screen.getByRole('button', { name: '转到第 1 题，已暂选' })).toHaveClass('bg-violet-200')
   expect(screen.queryByText('答案与解析')).not.toBeInTheDocument()
   await user.keyboard('1')
   expect(first).not.toBeChecked()
-  expect(screen.getByRole('button', { name: '转到第 1 题，未作答' })).toHaveClass('bg-white')
+  expect(screen.getByRole('button', { name: '转到第 1 题，未作答' })).toHaveClass('bg-slate-100', 'aria-[current=step]:bg-violet-700')
   await user.keyboard('12{ArrowRight}')
   expect(screen.getByRole('heading', { name: '练习 · 第 2 / 2 题' })).toBeInTheDocument()
-  expect(screen.getByRole('button', { name: '转到第 1 题，已暂选' })).toHaveClass('bg-slate-100')
+  expect(screen.getByRole('button', { name: '转到第 1 题，已暂选' })).toHaveClass('bg-violet-200')
   await user.keyboard('{ArrowRight}{ArrowLeft}')
   const second = screen.getByRole('radio', { name: '102 万元' })
   expect(second).toBeChecked()
@@ -111,7 +125,7 @@ it('数字键可暂选和取消单选，切题保留暂选，回车提交后锁�
   expect(second).toBeChecked()
   expect(second).toBeDisabled()
   expect(screen.getByText('回答正确', { exact: true })).toBeInTheDocument()
-  expect(screen.getByRole('button', { name: '转到第 1 题，回答正确' })).toHaveClass('bg-emerald-50')
+  expect(screen.getByRole('button', { name: '转到第 1 题，回答正确' })).toHaveClass('bg-emerald-200')
 })
 
 it('多选可用数字和鼠标增减选项，回车提交后锁定', async () => {

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } fro
 import { Link, useParams } from 'react-router-dom'
 
 import { Button } from '@/components/ui/Button.tsx'
+import { cn } from '@/components/ui/cn.ts'
 import { Dialog } from '@/components/ui/Dialog.tsx'
 import { Empty } from '@/components/ui/Empty.tsx'
 import { Loading } from '@/components/ui/Loading.tsx'
@@ -382,9 +383,12 @@ function ActiveSession({ sessionId }: { sessionId: string }) {
           </Button>
         </div>
       )}
-      <div className={`grid items-start gap-2 sm:gap-3 ${isExam ? '' : 'lg:grid-cols-[minmax(0,1fr)_13rem]'}`}>
-        <div className={isExam ? 'grid gap-2 sm:gap-3' : 'grid gap-2 lg:col-start-2 lg:row-start-1 lg:rounded-2xl lg:border lg:border-violet-100 lg:bg-white/65 lg:p-3'}>
-          <div className="flex min-w-0 items-center gap-3">
+      <div className="grid min-w-0 gap-2 sm:gap-3">
+        <div className={cn(
+          'grid gap-2',
+          isExam ? 'sm:gap-3' : 'lg:flex lg:items-center lg:gap-3 lg:rounded-2xl lg:border lg:border-violet-100 lg:bg-white/65 lg:px-3 lg:py-2',
+        )}>
+          <div className={cn('flex min-w-0 items-center gap-3', !isExam && 'lg:w-36 lg:shrink-0')}>
             <Progress className="min-w-0 flex-1" value={answeredCount} max={records.length} label={`已作答 ${answeredCount} / ${records.length}`} />
             {!isExam && canReturn && (
               <Button variant="secondary" className="shrink-0 px-3 lg:hidden" aria-expanded={answerSheetOpen} aria-controls="session-answer-sheet" onClick={() => setAnswerSheetOpen(!answerSheetOpen)}>
@@ -393,35 +397,57 @@ function ActiveSession({ sessionId }: { sessionId: string }) {
             )}
           </div>
           {canReturn && (
-            <nav id="session-answer-sheet" ref={answerSheetRef} aria-label="答题卡" className={`relative max-h-28 flex-wrap content-start gap-2 overflow-y-auto p-1 ${isExam ? 'flex' : `${answerSheetOpen ? 'flex' : 'hidden'} lg:flex lg:max-h-72`}`}>
+            <nav
+              id="session-answer-sheet"
+              ref={answerSheetRef}
+              aria-label="答题卡"
+              className={cn(
+                'relative max-h-28 flex-wrap content-start gap-2 overflow-y-auto p-1',
+                isExam || answerSheetOpen ? 'flex' : 'hidden',
+                !isExam && 'lg:flex lg:max-h-25 lg:min-w-0 lg:flex-1 lg:gap-1',
+              )}
+            >
               {records.map((item, itemIndex) => {
                 const result = feedback[item.question.id]
+                const isCurrent = itemIndex === index
                 const hasPendingChoice = Boolean(pendingChoices[item.question.id])
                 const hasAnswer = hasPendingChoice || isAnswered(drafts[item.question.id])
                 const answerStatus = hasPendingChoice ? '已暂选' : hasAnswer ? '已作答' : '未作答'
                 const status = result === true ? '回答正确' : result === false ? '回答错误' : answerStatus
                 const color = result === true
-                  ? 'border-emerald-500 bg-emerald-50 text-emerald-900'
+                  ? 'border-emerald-500 bg-emerald-200 text-emerald-950 aria-[current=step]:bg-emerald-800'
                   : result === false
-                    ? 'border-red-500 bg-red-50 text-red-900'
-                    : hasAnswer ? 'border-slate-400 bg-slate-100 text-slate-800' : 'border-slate-300 bg-white'
+                    ? 'border-red-500 bg-red-200 text-red-950 aria-[current=step]:bg-red-800'
+                    : cn(
+                      'aria-[current=step]:bg-violet-700',
+                      hasAnswer ? 'border-violet-400 bg-violet-200 text-violet-950' : 'border-slate-300 bg-slate-100 text-slate-800',
+                    )
                 return (
                   <button
                     key={item.question.id}
                     type="button"
                     aria-label={`转到第 ${itemIndex + 1} 题，${status}`}
-                    aria-current={itemIndex === index ? 'step' : undefined}
+                    aria-current={isCurrent ? 'step' : undefined}
                     onClick={() => selectQuestion(itemIndex)}
-                    className={`min-h-11 min-w-11 rounded-lg border px-2 ${color} ${itemIndex === index ? 'ring-2 ring-violet-700 ring-offset-2' : ''}`}
+                    className={cn(
+                      'relative min-h-11 min-w-11 rounded-lg border px-2 aria-[current=step]:font-bold aria-[current=step]:text-white',
+                      color,
+                      !isExam && 'lg:size-11 lg:shrink-0 lg:px-0 lg:text-sm lg:tabular-nums lg:hover:border-violet-400 lg:focus-visible:outline-offset-1',
+                    )}
                   >
                     {itemIndex + 1}
+                    {result !== undefined && (
+                      <span aria-hidden="true" className="absolute top-1 right-1 text-[10px] leading-none font-bold">
+                        {result ? '✓' : '×'}
+                      </span>
+                    )}
                   </button>
                 )
               })}
             </nav>
           )}
         </div>
-        <div className={`grid min-w-0 gap-2 sm:gap-3 ${isExam ? '' : 'lg:col-start-1 lg:row-start-1'}`}>
+        <div className="grid min-w-0 gap-2 sm:gap-3">
           <p className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs leading-5 text-slate-600">
             {question.type !== 'subjective' && (
               <>
