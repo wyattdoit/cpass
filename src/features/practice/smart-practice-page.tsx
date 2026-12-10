@@ -8,9 +8,10 @@ import type { QuestionType, QuestionVersionRecord } from '@/domain/content.ts'
 import { MAX_SESSION_QUESTIONS, QUESTION_TYPES, SUBJECT_IDS } from '@/domain/primitives.ts'
 import { useLearning } from '@/features/learning/learning-context.ts'
 import { QuestionCollectionHeader, QuestionFilterCard } from '@/features/learning/question-collection-layout.tsx'
-import { QUESTION_TYPE_LABELS, sessionDefinitions } from '@/features/learning/question-utils.ts'
+import { formatPercent, QUESTION_TYPE_LABELS, sessionDefinitions } from '@/features/learning/question-utils.ts'
 import { useCurrentBank } from '@/features/learning/use-current-bank.ts'
-import { filterPracticeQuestions, pickRandomQuestions } from './practice-selection.ts'
+import { chapterProgress, practicedQuestionIds } from './practice-progress.ts'
+import { filterPracticeQuestions, pickPracticeQuestions } from './practice-selection.ts'
 
 const filterOption = 'flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white/70 px-3 text-sm text-slate-700 has-checked:border-violet-500 has-checked:bg-violet-50 has-checked:text-violet-950'
 const noQuestions: readonly QuestionVersionRecord[] = []
@@ -53,6 +54,8 @@ export function SmartPracticePage() {
   const filteredRecords = useMemo(() => subject ? filterPracticeQuestions(chapterPool, {
     subjectId: subject, chapterId: chapter, sources, types,
   }) : [], [chapterPool, chapter, subject, sources, types])
+  const practiced = useMemo(() => practicedQuestionIds(projection), [projection])
+  const chapterTotals = useMemo(() => chapterProgress(subjectQuestions.map(({ question }) => question), practiced), [subjectQuestions, practiced])
 
   if (loading || dataLoading) return <Loading label={dataLoading ? '正在读取练习偏好…' : '正在加载并校验题库'} />
   if (loadError) return <Empty title="题库加载失败" description={loadError} />
@@ -89,8 +92,8 @@ export function SmartPracticePage() {
     setStarting(entry)
     setStartError(undefined)
     try {
-      const records = pickRandomQuestions(pool, limit)
-      const sessionId = await createSession({ mode: 'practice', bank_release: bank.release, subject_id: subject, questions: sessionDefinitions(records) })
+      const records = pickPracticeQuestions(pool, limit, practiced, 'random-selection')
+      const sessionId = await createSession({ mode: 'practice', bank_release: bank.release, subject_id: subject, questions: sessionDefinitions(records), preserve_question_order: true })
       navigate(`/session/${sessionId}`)
     } catch (cause) {
       setStartError({ entry, message: cause instanceof Error ? cause.message : '暂时无法开始练习，请重试。' })
@@ -116,7 +119,7 @@ export function SmartPracticePage() {
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h2 id="chapter-practice-title" className="text-xl font-bold text-violet-950">按章练习</h2>
-            <p className="mt-1 text-sm text-slate-600">每章随机抽取最多 {chapterCount} 题。</p>
+            <p className="mt-1 text-sm text-slate-600">每章最多抽取 {chapterCount} 题，优先练习未做题。</p>
           </div>
           <Button variant="secondary" onClick={() => {
             customFilters.current?.focus({ preventScroll: true })
@@ -132,12 +135,14 @@ export function SmartPracticePage() {
           <ul className="grid gap-2 lg:grid-cols-2">
             {chapters.map((item) => {
               const pool = questionsByChapter.get(item.id) ?? noQuestions
+              const { completed, total } = chapterTotals.get(item.id) ?? { completed: 0, total: 0 }
               return (
                 <li key={item.id} className="glass-list-item min-w-0 rounded-xl p-3 sm:px-4">
                   <div className="flex items-center justify-between gap-2">
                     <div className="min-w-0">
                       <h3 className="text-sm font-semibold text-violet-950">{item.title}</h3>
-                      <p className="mt-1 text-sm tabular-nums text-slate-600">{pool.length > 0 ? `${pool.length} 题` : '暂无题目'}</p>
+                      <p className="mt-1 text-sm tabular-nums text-slate-600">已完成 {completed} / {total} 题 · {formatPercent(total ? completed / total : 0)}</p>
+                      {total === 0 && <p className="text-xs text-slate-600">暂无题目</p>}
                     </div>
                     {pool.length > 0 && (
                       <Button

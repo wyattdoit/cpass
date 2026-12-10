@@ -177,13 +177,39 @@ describe('章节练习页面', () => {
     expect(await screen.findByText('会话已创建')).toBeInTheDocument()
   })
 
+  it('将进行中练习的已保存答案计入章节进度，并在新题后安排该题', async () => {
+    const user = userEvent.setup()
+    const { firstChapter, createSession } = renderPractice({ projection: {
+      ...emptyProjection,
+      sessions: {
+        saved: {
+          session_id: 'saved', status: 'active', final_event_id: null, questions: [], incomplete: false, conflicts: [], final: null,
+          checkpoint: {
+            bank_release: bank.release, subject_id: 'accounting', mode: 'practice', exam_id: null, config_version: null,
+            position: 0, checkpoint_client_at: '2026-12-02T00:00:00.000Z', remaining_ms: 0,
+            questions: [{
+              question_id: recordOfType('multiple_choice').question.id, version: 1, content_hash: 'a'.repeat(64),
+              duration_ms: 1000, draft: { selected_options: ['A'] },
+            }],
+          },
+        },
+      },
+    } })
+    const chapterRow = screen.getByRole('heading', { name: firstChapter.title }).closest('li')
+    expect(chapterRow).toHaveTextContent('已完成 1 / 3 题 · 33%')
+    await user.click(screen.getByRole('button', { name: `开始练习 ${firstChapter.title}` }))
+    const input = createSession.mock.calls[0]?.[0]
+    expect(input?.preserve_question_order).toBe(true)
+    expect(input?.questions.map(({ question_type }) => question_type).at(-1)).toBe('multiple_choice')
+  })
+
   it.each(['按章快捷', '自定义组卷'])('%s兼容超出单场上限的历史偏好', async (entry) => {
     const user = userEvent.setup()
     const { createSession, firstChapter } = renderPractice({
       extraQuestions: MAX_SESSION_QUESTIONS,
       projection: { ...emptyProjection, practicePreferences: { default_subject_id: 'accounting', default_question_count: 200 } },
     })
-    expect(screen.getByText(`每章随机抽取最多 ${MAX_SESSION_QUESTIONS} 题。`)).toBeInTheDocument()
+    expect(screen.getByText(`每章最多抽取 ${MAX_SESSION_QUESTIONS} 题，优先练习未做题。`)).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: `本次随机抽取 · ${MAX_SESSION_QUESTIONS} 题` })).toBeInTheDocument()
 
     const button = entry === '按章快捷' ? `开始练习 ${firstChapter.title}` : '开始随机练习'

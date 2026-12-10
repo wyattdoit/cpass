@@ -1,7 +1,7 @@
 import { parseBank } from '@/data/questions/release.ts'
 import type { QuestionType, QuestionVersionRecord } from '@/domain/content.ts'
 import { QUESTION_TYPES } from '@/domain/primitives.ts'
-import { filterPracticeQuestions, pickRandomQuestions } from '@/features/practice/practice-selection.ts'
+import { filterPracticeQuestions, pickPracticeQuestions } from '@/features/practice/practice-selection.ts'
 import { contentBank } from './content-fixtures.ts'
 
 const bank = parseBank(contentBank)
@@ -55,13 +55,21 @@ describe('章节练习选题', () => {
 
   it('使用随机顺序抽取指定数量且不修改原数组', () => {
     const original = [...records]
-    const selected = pickRandomQuestions(records, 2, (items) => [...items].reverse())
+    const selected = pickPracticeQuestions(records, 2, new Set(), 'random-selection', (items) => [...items].reverse())
 
     expect(selected.map(({ question }) => question.type)).toEqual(['single_choice', 'subjective'])
     expect(records).toEqual(original)
   })
 
   it('可用题目不足时只返回实际题数', () => {
-    expect(pickRandomQuestions(records, 20, (items) => [...items])).toHaveLength(4)
+    expect(pickPracticeQuestions(records, 20, new Set(), 'sequential')).toHaveLength(4)
+  })
+
+  it('先抽足新题，再补已做题，随机时保留组间顺序', () => {
+    const practiced = new Set([recordOfType('single_choice').question.id])
+    expect(pickPracticeQuestions(records, 1, practiced, 'sequential').map(({ question }) => question.type))
+      .toEqual(['multiple_choice'])
+    expect(pickPracticeQuestions(records, 3, practiced, 'random-selection', (items) => [...items].reverse()))
+      .toEqual([records[2], records[1], records[3]])
   })
 })

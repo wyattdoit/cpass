@@ -7,7 +7,7 @@ import { MarkdownContent } from '@/components/markdown/markdown-content.tsx'
 import type { QuestionVersionRecord, Term } from '@/domain/content.ts'
 import type { AttemptAnswer } from '@/domain/events.ts'
 
-import { QUESTION_TYPE_LABELS, toggleMultipleChoice } from '@/features/learning/question-utils.ts'
+import { correctChoiceIds, optionLetter, QUESTION_TYPE_LABELS, toggleMultipleChoice } from '@/features/learning/question-utils.ts'
 
 interface QuestionCardProps {
   record: QuestionVersionRecord
@@ -18,6 +18,7 @@ interface QuestionCardProps {
   onToggleFavorite(): void
   terms?: readonly Term[]
   shortcuts?: boolean
+  revealAnswer?: boolean
   showSubjectiveEditor?: boolean
   answerActions?: ReactNode
 }
@@ -30,13 +31,13 @@ export function SubjectiveMarkdown({ children }: { children: string }) {
   )
 }
 
-export function QuestionCard({ record, answer, onChange, disabled = false, favorite, onToggleFavorite, terms = [], shortcuts = false, showSubjectiveEditor = true, answerActions }: QuestionCardProps) {
+export function QuestionCard({ record, answer, onChange, disabled = false, favorite, onToggleFavorite, terms = [], shortcuts = false, revealAnswer = false, showSubjectiveEditor = true, answerActions }: QuestionCardProps) {
   const { question } = record
   const selected = answer && 'selected_option' in answer ? answer.selected_option : null
   const selectedMany = answer && 'selected_options' in answer ? answer.selected_options : []
   const text = answer && 'text' in answer ? answer.text : ''
   const subjective = question.type === 'subjective'
-  const shortOptions = question.type !== 'subjective' && question.options.every((option) => option.text.length <= 24)
+  const correctIds = revealAnswer && question.type !== 'subjective' ? correctChoiceIds(question) : []
 
   return (
     <article className={cn('glass-panel glass-panel-reading grid min-w-0', shortcuts && !subjective ? 'gap-2 rounded-2xl p-3 sm:gap-3 sm:p-4' : 'gap-5 rounded-3xl p-4 sm:p-6')}>
@@ -63,29 +64,41 @@ export function QuestionCard({ record, answer, onChange, disabled = false, favor
         </section>
       ) : <MarkdownContent className={shortcuts ? 'text-base leading-6' : 'text-lg leading-8'}>{question.stem}</MarkdownContent>}
       {question.type !== 'subjective' && (
-        <fieldset className={cn('grid min-w-0', shortcuts ? 'gap-2 sm:grid-cols-2' : 'gap-3', shortcuts && shortOptions && 'min-[360px]:grid-cols-2')} disabled={disabled}>
-          <legend className="mb-1 text-sm font-semibold text-slate-700">{question.type === 'single_choice' ? '选择一个答案' : '选择所有正确答案'}</legend>
-          {question.options.map((option, index) => {
-            const checked = question.type === 'single_choice' ? selected === option.id : selectedMany.includes(option.id)
-            const shortcut = shortcuts && index < 4 ? String(index + 1) : undefined
-            return (
-              <label key={option.id} className={cn('glass-answer flex min-h-11 min-w-0 cursor-pointer rounded-xl border', shortcuts ? 'items-baseline gap-2 px-3 py-2' : 'items-start gap-3 p-3')}>
-                <input
-                  className={cn('shrink-0', shortcuts ? 'relative top-0.5 size-4' : 'mt-1 size-5')}
-                  type={question.type === 'single_choice' ? 'radio' : 'checkbox'}
-                  name={question.type === 'single_choice' ? `answer-${question.id}` : undefined}
-                  checked={checked}
-                  aria-keyshortcuts={disabled ? undefined : shortcut}
-                  onChange={() => {
-                    if (question.type === 'single_choice') onChange({ selected_option: option.id })
-                    else onChange(toggleMultipleChoice(answer, option.id))
-                  }}
-                />
-                {shortcut && <kbd aria-hidden="true" className="shrink-0 rounded bg-violet-100 px-1 text-xs font-semibold text-violet-950">{shortcut}</kbd>}
-                <MarkdownContent>{option.text}</MarkdownContent>
-              </label>
-            )
-          })}
+        <fieldset className="min-w-0" disabled={disabled}>
+          <legend className="sr-only">{question.type === 'single_choice' ? '选择一个答案' : '选择所有正确答案'}</legend>
+          <div className="grid min-w-0 divide-y divide-slate-200 border-y border-slate-200">
+            {question.options.map((option, index) => {
+              const checked = question.type === 'single_choice' ? selected === option.id : selectedMany.includes(option.id)
+              const shortcut = shortcuts && index < 4 ? String(index + 1) : undefined
+              const correct = correctIds.includes(option.id)
+              const incorrect = revealAnswer && checked && !correct
+              return (
+                <label key={option.id} className={cn(
+                  'relative flex min-h-11 min-w-0 items-center gap-2.5 px-2 py-1.5 has-[:focus-visible]:z-1 has-[:focus-visible]:outline-2 has-[:focus-visible]:-outline-offset-2 has-[:focus-visible]:outline-violet-700 sm:px-3',
+                  !disabled && 'cursor-pointer hover:bg-violet-50',
+                  checked && !revealAnswer && 'bg-violet-100/80',
+                  correct && 'bg-emerald-50',
+                  incorrect && 'bg-red-50',
+                )}>
+                  <input
+                    className="absolute left-2 size-7 cursor-[inherit] opacity-0 sm:left-3"
+                    type={question.type === 'single_choice' ? 'radio' : 'checkbox'}
+                    name={question.type === 'single_choice' ? `answer-${question.id}` : undefined}
+                    checked={checked}
+                    aria-keyshortcuts={disabled ? undefined : shortcut}
+                    onChange={() => {
+                      if (question.type === 'single_choice') onChange({ selected_option: option.id })
+                      else onChange(toggleMultipleChoice(answer, option.id))
+                    }}
+                  />
+                  <span className={cn('grid size-7 shrink-0 place-items-center rounded-full border text-sm font-semibold', checked && !revealAnswer ? 'border-violet-700 bg-violet-700 text-white' : 'border-slate-300 text-slate-800')}>{optionLetter(index)}</span>
+                  <MarkdownContent className="flex-1">{option.text}</MarkdownContent>
+                  {correct && <span className="shrink-0 text-xs font-semibold text-emerald-800">正确选项</span>}
+                  {incorrect && <span className="shrink-0 text-xs font-semibold text-red-800">你的误选</span>}
+                </label>
+              )
+            })}
+          </div>
         </fieldset>
       )}
       {subjective && showSubjectiveEditor && (

@@ -17,10 +17,25 @@ export function filterPracticeQuestions(records: readonly QuestionVersionRecord[
   ))
 }
 
-export function pickRandomQuestions(
+export function pickPracticeQuestions(
   records: readonly QuestionVersionRecord[],
   count: number,
-  shuffle: (items: readonly QuestionVersionRecord[]) => QuestionVersionRecord[] = shuffled,
+  practiced: ReadonlySet<string>,
+  order: 'sequential' | 'random-selection' | 'random-order',
+  shuffle: typeof shuffled = shuffled,
 ) {
-  return shuffle(records).slice(0, count)
+  const newQuestions: QuestionVersionRecord[] = []
+  const reviewQuestions: QuestionVersionRecord[] = []
+  for (const record of records) {
+    (practiced.has(record.question.id) ? reviewQuestions : newQuestions).push(record)
+  }
+  const newCount = Math.min(count, newQuestions.length)
+  const reviewCount = count - newCount
+  const take = (pool: QuestionVersionRecord[], limit: number) => {
+    if (limit === 0) return []
+    if (order === 'random-selection') return shuffle(pool).slice(0, limit)
+    const selected = pool.slice(0, limit)
+    return order === 'random-order' ? shuffle(selected) : selected
+  }
+  return [...take(newQuestions, newCount), ...take(reviewQuestions, reviewCount)]
 }

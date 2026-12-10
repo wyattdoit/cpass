@@ -11,6 +11,7 @@ import { planDay } from '@/domain/planner.ts'
 import { useLearning } from '@/features/learning/learning-context.ts'
 import { useStatistics } from '@/features/learning/use-statistics.ts'
 import { formatDuration, formatPercent, latestPlan, recordForQuestion, sessionDefinitions, today } from '@/features/learning/question-utils.ts'
+import { practicedQuestionIds } from '@/features/practice/practice-progress.ts'
 import { buildSubjectProgress } from './subject-progress.ts'
 import { SubjectSettings } from './subject-settings.tsx'
 
@@ -30,13 +31,14 @@ export function DashboardPage() {
     [manifest, projection, plan],
   )
   const currentIds = manifest?.questions.filter((question) => !plan || plan.subject_ids.includes(question.subject_id)).map((question) => question.id) ?? []
-  const attempted = projection?.effectiveAttempts.map((attempt) => attempt.aggregate_id) ?? []
+  const attempted = [...practicedQuestionIds(projection)]
   const unmastered = Object.entries(projection?.questions ?? {}).filter(([, value]) => value.mastery === 'unmastered').map(([id]) => id)
   const dayPlan = plan && projection ? planDay({ plan, currentQuestionIds: currentIds, attemptedQuestionIds: attempted, unmasteredQuestionIds: unmastered, projection, today: date }) : null
   const dailyIds = [...(dayPlan?.new_question_ids ?? []), ...(dayPlan?.review_question_ids ?? [])]
-  const dailyQuestions = manifest?.questions.filter((question) => dailyIds.includes(question.id)) ?? []
-  const nextSubject = dailyQuestions[0]?.subject_id
-  const nextBatchIds = dailyQuestions.filter((question) => question.subject_id === nextSubject).map((question) => question.id)
+  const dailySubjects = new Map(manifest?.questions.map((question) => [question.id, question.subject_id]))
+  const firstDailyId = dailyIds[0]
+  const nextSubject = firstDailyId ? dailySubjects.get(firstDailyId) : undefined
+  const nextBatchIds = dailyIds.filter((id) => dailySubjects.get(id) === nextSubject)
   const activeSessions = Object.values(projection?.sessions ?? {}).filter((session) => session.status === 'active' && session.checkpoint).sort((a, b) => (b.checkpoint?.checkpoint_client_at ?? '').localeCompare(a.checkpoint?.checkpoint_client_at ?? ''))
   const recentSessions = Object.values(projection?.sessions ?? {}).filter((session) => session.status === 'finalized' && session.final).sort((a, b) => (b.final?.final_at ?? '').localeCompare(a.final?.final_at ?? '')).slice(0, 5)
   const coveredIds = new Set(statistics?.stats.current_covered_question_ids)
@@ -61,6 +63,7 @@ export function DashboardPage() {
         bank_release: bank.release,
         subject_id: nextSubject,
         questions: sessionDefinitions(records),
+        preserve_question_order: true,
       })
       navigate(`/session/${sessionId}`)
     } catch (cause) {

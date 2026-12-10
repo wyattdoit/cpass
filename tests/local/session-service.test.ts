@@ -37,6 +37,17 @@ describe('session service', () => {
     expect(questions.map(({ question_id }) => question_id)).toEqual([id(1), id(3), id(0), id(2)])
   })
 
+  it('preserves the selection order across types for automatically assembled practice', async () => {
+    const sessions = new SessionService(await openStore())
+    const questions = [question(1), question(3), question(0)]
+    const created = await sessions.createSession({
+      mode: 'practice', bank_release: release, subject_id: 'accounting', questions, preserve_question_order: true,
+    })
+    const resumed = await sessions.resumeSession(created.aggregate_id, questions)
+
+    expect(resumed.checkpoint?.questions.map(({ question_id }) => question_id)).toEqual([id(1), id(3), id(0)])
+  })
+
   it('grades the actual objective answer instead of trusting a static result', async () => {
     const store = await openStore()
     const sessions = new SessionService(store)

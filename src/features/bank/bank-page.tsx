@@ -14,6 +14,8 @@ import { OfflineBankDownload } from '@/features/learning/offline-bank-download.t
 import { QuestionCollectionHeader, QuestionFilterCard } from '@/features/learning/question-collection-layout.tsx'
 import { useCurrentBank } from '@/features/learning/use-current-bank.ts'
 import { QUESTION_TYPE_LABELS, sessionDefinitions, shuffled } from '@/features/learning/question-utils.ts'
+import { practicedQuestionIds } from '@/features/practice/practice-progress.ts'
+import { pickPracticeQuestions } from '@/features/practice/practice-selection.ts'
 
 const PAGE_SIZE = 20
 const STATUSES = ['all', 'unseen', 'incorrect', 'correct', 'pending', 'favorite'] as const
@@ -54,6 +56,7 @@ export function BankPage() {
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const practiced = useMemo(() => practicedQuestionIds(projection), [projection])
 
   const { yearsByQuestion, availableYears, sourceLabels, orderedRecords } = useMemo(() => {
     const yearsByQuestion = new Map(bank?.questions.map(({ question }) => [question.id, questionYears(question)]))
@@ -93,13 +96,13 @@ export function BankPage() {
         && (year === 'all' || years.includes(year))
         && (!query || searchable.includes(query))
         && (status === 'all'
-          || (status === 'unseen' && !state)
+          || (status === 'unseen' && !practiced.has(question.id))
           || (status === 'incorrect' && state?.mastery === 'unmastered')
           || (status === 'correct' && state?.mastery === 'mastered')
           || (status === 'pending' && state?.status === 'pending_self_grading')
           || (status === 'favorite' && projection?.favorites[question.id]))
     })
-  }, [bank, chapter, difficulty, keyword, orderedRecords, projection, source, status, subject, type, year, yearsByQuestion])
+  }, [bank, chapter, difficulty, keyword, orderedRecords, practiced, projection, source, status, subject, type, year, yearsByQuestion])
 
   if (loading) return <Loading label="正在加载并校验题库" />
   if (loadError) return <Empty title="题库加载失败" description={loadError} />
@@ -116,6 +119,11 @@ export function BankPage() {
     results?.focus()
   }
   const questionCount = Math.max(1, Math.min(MAX_SESSION_QUESTIONS, Math.floor(count) || 1))
+  // A session belongs to one subject, including when the list spans all six.
+  const automaticSubject = subject === 'all'
+    ? (records.find(({ question }) => !practiced.has(question.id)) ?? records[0])?.question.subject_id
+    : subject
+  const automaticPool = subject === 'all' ? records.filter(({ question }) => question.subject_id === automaticSubject) : records
 
   const resetFilters = () => {
     setSubject(initialSubject === 'all' ? 'all' : SUBJECT_IDS.find((id) => id === initialSubject) ?? 'accounting')
@@ -133,7 +141,10 @@ export function BankPage() {
 
   const start = async () => {
     setError(null)
-    let candidates = selectedRecords.length > 0 ? selectedRecords : records.slice(0, questionCount)
+    const automatic = selectedRecords.length === 0
+    const candidates = automatic
+      ? pickPracticeQuestions(automaticPool, questionCount, practiced, random ? 'random-order' : 'sequential')
+      : random ? shuffled(selectedRecords) : selectedRecords
     if (candidates.length === 0) {
       setError('没有可练习的题目，请调整筛选条件。')
       return
@@ -144,10 +155,9 @@ export function BankPage() {
       setError('一场练习只能包含同一科目，请先选择具体科目。')
       return
     }
-    if (random) candidates = shuffled(candidates)
     setBusy(true)
     try {
-      const sessionId = await createSession({ mode: 'practice', bank_release: bank.release, subject_id: subjectId, questions: sessionDefinitions(candidates) })
+      const sessionId = await createSession({ mode: 'practice', bank_release: bank.release, subject_id: subjectId, questions: sessionDefinitions(candidates), preserve_question_order: automatic })
       navigate(`/session/${sessionId}`)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause))
@@ -174,7 +184,7 @@ export function BankPage() {
         actions={(
           <>
             <div className="mt-5 flex flex-wrap items-center gap-3">
-              <Button aria-busy={busy} disabled={busy || dataLoading || (records.length === 0 && selected.size === 0)} onClick={() => void start()}>{busy ? '正在创建…' : selected.size > 0 ? `练习已选 ${selected.size} 题` : `开始 ${Math.min(records.length, questionCount)} 题练习`}</Button>
+              <Button aria-busy={busy} disabled={busy || dataLoading || (automaticPool.length === 0 && selected.size === 0)} onClick={() => void start()}>{busy ? '正在创建…' : selected.size > 0 ? `练习已选 ${selected.size} 题` : `开始 ${Math.min(automaticPool.length, questionCount)} 题练习`}</Button>
               <Button variant="secondary" disabled={records.length === 0} onClick={() => setSelected(new Set(records.slice(0, MAX_SESSION_QUESTIONS).map((record) => record.question.id)))}>{records.length > MAX_SESSION_QUESTIONS ? `选择前 ${MAX_SESSION_QUESTIONS} 题` : '选择当前筛选结果'}</Button>
               <Button variant="ghost" disabled={selected.size === 0} onClick={() => setSelected(new Set())}>清空选择</Button>
               <Button variant="ghost" onClick={resetFilters}>重置筛选</Button>

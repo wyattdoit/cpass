@@ -94,18 +94,28 @@ export function toggleMultipleChoice(answer: AttemptAnswer | { text: '' } | null
   return next.length > 0 ? { selected_options: next } : null
 }
 
+export function optionLetter(index: number): string {
+  return String.fromCharCode(65 + index)
+}
+
+function choiceLetters(question: Exclude<Question, { type: 'subjective' }>, ids: readonly string[]): string {
+  return question.options.flatMap((option, index) => ids.includes(option.id) ? [optionLetter(index)] : []).join('、')
+}
+
 export function answerText(answer: AttemptAnswer | { text: '' } | null | undefined, question: Question): string {
   if (!answer) return '未作答'
   if ('text' in answer) return answer.text || '未作答'
   if (question.type === 'subjective') return '未作答'
   const ids = 'selected_option' in answer ? [answer.selected_option] : answer.selected_options
-  return question.options.filter((option) => ids.includes(option.id)).map((option) => option.text).join('；') || '未作答'
+  return choiceLetters(question, ids) || '未作答'
 }
 
-export function correctAnswerText(question: Question): string {
-  if (question.type === 'subjective') return question.reference_answer
-  const ids = typeof question.answer === 'string' ? [question.answer] : question.answer
-  return question.options.filter((option) => ids.includes(option.id)).map((option) => option.text).join('；')
+export function correctChoiceIds(question: Exclude<Question, { type: 'subjective' }>): readonly string[] {
+  return question.type === 'single_choice' ? [question.answer] : question.answer
+}
+
+export function correctAnswerLetters(question: Exclude<Question, { type: 'subjective' }>): string {
+  return choiceLetters(question, correctChoiceIds(question))
 }
 
 export function shuffled<T>(items: readonly T[]): T[] {

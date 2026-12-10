@@ -191,12 +191,13 @@ describe('AuthProvider lifecycle', () => {
 
   it('opens the learning workspace and sync settings after sign-in', async () => {
     vi.spyOn(QuestionRepository.prototype, 'getManifest').mockResolvedValue(testManifest)
+    const userId = crypto.randomUUID()
     const app = (
       <StrictMode>
         <ErrorBoundary>
           <AppConfigContext.Provider value={{ isSupabaseConfigured: true }}>
             <PwaProvider>
-              <AuthProvider gateway={auth} eventGateway={events}>
+              <AuthProvider gateway={{ ...auth, getUser: async () => ({ id: userId }) }} eventGateway={new FakeEventGateway(userId)}>
                 <MemoryRouter>
                   <App />
                 </MemoryRouter>
@@ -209,8 +210,11 @@ describe('AuthProvider lifecycle', () => {
     const view = render(app)
 
     const user = userEvent.setup()
-    expect(await screen.findByRole('link', { name: '自由选题' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: '选择目标科目' })).toBeInTheDocument()
     expect(await screen.findByText('已同步 · 待同步 0')).toBeInTheDocument()
+    await user.click(screen.getByRole('checkbox', { name: '会计' }))
+    await user.click(screen.getByRole('button', { name: '保存并开始' }))
+    expect(await screen.findByRole('link', { name: '自由选题' })).toBeInTheDocument()
     const learning = await screen.findByText('学习中心', { selector: 'summary' })
     const menu = learning.closest('details')
     const navigation = within(screen.getByRole('navigation', { name: '主导航' }))

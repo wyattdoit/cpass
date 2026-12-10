@@ -113,7 +113,7 @@ test('访客练习计时包含小数毫秒时仍可保存、恢复和交卷', as
     performance.now = () => Math.floor(now()) + (document.documentElement?.dataset.fractionalClock ? 0.25 : 0)
   })
   await startAccountingQuestion(page)
-  const answer = page.getByRole('radio', { name: '出纳人员可以兼任会计软件管理工作', exact: true })
+  const answer = page.getByRole('radio', { name: /出纳人员可以兼任会计软件管理工作/ })
   await expect(answer).toBeVisible()
   await page.evaluate(() => { document.documentElement.dataset.fractionalClock = 'true' })
   await answer.check()
@@ -134,19 +134,23 @@ test('访客练习计时包含小数毫秒时仍可保存、恢复和交卷', as
 
 test('访客答错后自动进入个人错题集并显示展开解析', async ({ page }) => {
   await startAccountingQuestion(page)
+  const chapterProgress = page.getByRole('region', { name: '章节进度' })
+  await expect(chapterProgress).toContainText(/已完成 0 \/ \d+ 题 · 0%/)
   const wrongAnswer = page.getByRole('radio', { name: /单位负责人应对本单位会计工作/ })
-  const correctAnswer = page.getByRole('radio', { name: '出纳人员可以兼任会计软件管理工作', exact: true })
+  const correctAnswer = page.getByRole('radio', { name: /出纳人员可以兼任会计软件管理工作/ })
   await wrongAnswer.check()
 
   await expect(page.getByText('回答错误', { exact: true })).toBeVisible()
   await expect(page.locator('details').filter({ hasText: '答案与解析' })).toHaveAttribute('open', '')
   await expect(correctAnswer).toBeDisabled()
   await expect(page.getByRole('status').filter({ hasText: '进度已保存' })).toBeVisible()
+  await expect(chapterProgress).toContainText(/已完成 1 \/ \d+ 题/)
   await page.reload()
   await expect(wrongAnswer).toBeChecked()
   await expect(correctAnswer).toBeDisabled()
+  await expect(chapterProgress).toContainText(/已完成 1 \/ \d+ 题/)
   const answerSheet = page.getByRole('navigation', { name: '答题卡' })
-  await expect(answerSheet.locator('xpath=preceding-sibling::*[1]')).toContainText('已作答 1 / 1')
+  await expect(page.getByRole('group', { name: '作答操作' })).toContainText('已作答 1 / 1')
   await expect(answerSheet.getByRole('button', { name: '转到第 1 题，回答错误' })).toContainText('×')
   await page.getByRole('button', { name: '完成练习' }).click()
   await page.getByRole('dialog', { name: '完成练习' }).getByRole('button', { name: '确认提交' }).click()
@@ -165,7 +169,7 @@ test('截图中的练习题可用键盘作答，桌面和手机首屏可见解�
   await page.getByLabel('关键词或中英文术语').fill('为消除或显著减少会计错配')
   await page.getByRole('button', { name: '开始 1 题练习' }).click()
 
-  const option = page.getByRole('radio', { name: '谨慎性', exact: true })
+  const option = page.getByRole('radio', { name: /B\s*谨慎性/ })
   await expect(option).toHaveAttribute('aria-keyshortcuts', '2')
   await page.keyboard.press('2')
   await expect(option).toBeChecked()
@@ -176,14 +180,17 @@ test('截图中的练习题可用键盘作答，桌面和手机首屏可见解�
   await expect(option).toBeDisabled()
   const analysis = page.locator('details').filter({ hasText: '答案与解析' })
   await expect(analysis).toBeInViewport({ ratio: 1 })
-  await expect(page.getByRole('radio', { name: '可靠性', exact: true })).toBeInViewport()
-  const [questionBox, analysisBox, finishBox] = await Promise.all([
-    page.getByRole('article').boundingBox(),
-    analysis.boundingBox(),
-    page.getByRole('button', { name: '完成练习' }).boundingBox(),
-  ])
-  expect(analysisBox!.x).toBeGreaterThan(questionBox!.x + questionBox!.width)
-  expect(analysisBox!.x + analysisBox!.width).toBeCloseTo(finishBox!.x + finishBox!.width, 0)
+  await expect(analysis.getByText(/^正确答案 [A-D]/)).toBeVisible()
+  const options = await page.getByRole('radio').all()
+  const boxes = await Promise.all(options.map((control) => control.boundingBox()))
+  expect(boxes).toHaveLength(4)
+  for (const [i, box] of boxes.entries()) {
+    expect(box!.x).toBe(boxes[0]!.x)
+    if (i > 0) expect(box!.y).toBeGreaterThan(boxes[i - 1]!.y)
+  }
+  const [questionBox, analysisBox] = await Promise.all([page.getByRole('article').boundingBox(), analysis.boundingBox()])
+  expect(analysisBox!.x).toBeCloseTo(questionBox!.x, 0)
+  expect(analysisBox!.y).toBeGreaterThanOrEqual(questionBox!.y + questionBox!.height)
 
   await page.setViewportSize({ width: 390, height: 844 })
   await expect(analysis).toBeInViewport({ ratio: 1 })
@@ -218,7 +225,7 @@ test('章节练习按章节、来源和题型随机组卷', async ({ page }) => 
   await expect(heading).toHaveCSS('outline-style', 'none')
 })
 
-test('手机可展开答题卡跳题，桌面顶部一次显示 20 个题号', async ({ page }) => {
+test('手机可展开答题卡跳题，桌面按题型在左栏展示题号', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/#/practice?subject=taxation')
   const chapters = page.getByRole('region', { name: '按章练习' })
@@ -236,23 +243,18 @@ test('手机可展开答题卡跳题，桌面顶部一次显示 20 个题号', a
   await expect(page.getByRole('heading', { name: '练习 · 第 1 / 20 题' })).toBeFocused()
 
   const question = page.getByRole('article').first()
-  const finish = page.getByRole('button', { name: '完成练习' })
   const firstNumber = sheet.getByRole('button', { name: '转到第 1 题，未作答' })
   const lastNumber = sheet.getByRole('button', { name: '转到第 20 题，未作答' })
   for (const width of [1024, 1280]) {
     await page.setViewportSize({ width, height: 720 })
     await expect(toggle).toBeHidden()
     await expect(sheet).toBeVisible()
-    const [sheetBox, questionBox, finishBox] = await Promise.all([sheet.boundingBox(), question.boundingBox(), finish.boundingBox()])
-    expect(sheetBox!.y + sheetBox!.height).toBeLessThan(questionBox!.y)
-    expect(questionBox!.x + questionBox!.width).toBeCloseTo(finishBox!.x + finishBox!.width, 0)
+    const [sheetBox, questionBox] = await Promise.all([sheet.boundingBox(), question.boundingBox()])
+    expect(sheetBox!.x + sheetBox!.width).toBeLessThan(questionBox!.x)
+    expect(sheetBox!.y).toBeLessThan(questionBox!.y + questionBox!.height)
     expect(await sheet.evaluate((element) => element.scrollHeight <= element.clientHeight)).toBe(true)
     await expect(firstNumber).toBeInViewport({ ratio: 1 })
     await expect(lastNumber).toBeInViewport({ ratio: 1 })
-    if (width === 1280) {
-      const [firstBox, lastBox] = await Promise.all([firstNumber.boundingBox(), lastNumber.boundingBox()])
-      expect(lastBox!.y).toBe(firstBox!.y)
-    }
     await lastNumber.click()
     await expect(lastNumber).toHaveAttribute('aria-current', 'step')
     await firstNumber.click()
@@ -261,9 +263,9 @@ test('手机可展开答题卡跳题，桌面顶部一次显示 20 个题号', a
 
   await firstNumber.focus()
   await page.keyboard.press('Tab')
-  const secondNumber = sheet.getByRole('button', { name: '转到第 2 题，未作答' })
-  await expect(secondNumber).toBeFocused()
-  await expect(secondNumber).toHaveCSS('outline-style', 'solid')
+  const focusedNumber = sheet.locator('button:focus')
+  await expect(focusedNumber).toBeFocused()
+  await expect(focusedNumber).toHaveCSS('outline-style', 'solid')
 })
 
 test('100 题练习在键盘切题和恢复进度时显示当前题号', async ({ page }) => {
@@ -287,6 +289,24 @@ test('100 题练习在键盘切题和恢复进度时显示当前题号', async (
   await expect(page.getByRole('heading', { name: '练习 · 第 100 / 100 题' })).toBeVisible()
   await expect(lastNumber).toHaveAttribute('aria-current', 'step')
   await expect(lastNumber).toBeInViewport({ ratio: 1 })
+})
+
+test('题库自动组卷跳过其他练习中已保存的答案', async ({ page }) => {
+  await page.goto('/#/bank')
+  await page.getByLabel('题型').selectOption('single_choice')
+  await page.getByLabel('题目数量').fill('1')
+  await page.getByRole('button', { name: '开始 1 题练习' }).click()
+  const questionCard = page.getByRole('article')
+  const firstOption = questionCard.getByRole('radio').first()
+  const originalText = await firstOption.locator('..').innerText()
+  await firstOption.check()
+  await expect(page.getByRole('status').filter({ hasText: '进度已保存' })).toBeVisible()
+
+  await page.getByRole('navigation', { name: '主导航' }).getByRole('link', { name: '题库', exact: true }).click()
+  await page.getByLabel('题型').selectOption('single_choice')
+  await page.getByLabel('题目数量').fill('1')
+  await page.getByRole('button', { name: '开始 1 题练习' }).click()
+  await expect(firstOption.locator('..')).not.toHaveText(originalText)
 })
 
 test('多选题提交后才显示解析', async ({ page }) => {

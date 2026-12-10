@@ -10,7 +10,7 @@ import type { AttemptSubmittedEvent, SessionFinalizedEvent, StudyEvent } from '@
 import { gradeAttempt } from '@/domain/grading.ts'
 import type { Projection } from '@/domain/projection.ts'
 import { useLearning } from '@/features/learning/learning-context.ts'
-import { answerText, correctAnswerText, formatPercent, QUESTION_TYPE_LABELS, recordsForSession } from '@/features/learning/question-utils.ts'
+import { answerText, correctAnswerLetters, formatPercent, QUESTION_TYPE_LABELS, recordsForSession } from '@/features/learning/question-utils.ts'
 
 import type { DraftAiGrade } from './draft-ai-feedback.tsx'
 import { QuestionCard, SubjectiveMarkdown } from './question-card.tsx'
@@ -89,6 +89,7 @@ function ResultQuestion({ row, index, bank, favorite, initiallyOpen, draftGrade,
               answer={answer}
               onChange={() => undefined}
               disabled
+              revealAnswer
               favorite={favorite}
               onToggleFavorite={onToggleFavorite}
               terms={bank.subjects.find(({ id }) => id === question.subject_id)?.terms.filter(({ id }) => question.term_ids.includes(id)) ?? []}
@@ -101,13 +102,8 @@ function ResultQuestion({ row, index, bank, favorite, initiallyOpen, draftGrade,
                   <p className="leading-7 whitespace-pre-wrap wrap-anywhere text-slate-700">{answerText(answer, question)}</p>
                 </div>
                 <div className="grid gap-2">
-                  <h4 className="font-semibold text-violet-950">参考答案</h4>
-                  {subjective ? <SubjectiveMarkdown>{question.reference_answer}</SubjectiveMarkdown> : (
-                    <>
-                      <MarkdownContent>{correctAnswerText(question)}</MarkdownContent>
-                      <MarkdownContent>{question.analysis}</MarkdownContent>
-                    </>
-                  )}
+                  <h4 className="font-semibold text-violet-950">{subjective ? '参考答案' : `正确答案 ${correctAnswerLetters(question)}`}</h4>
+                  {subjective ? <SubjectiveMarkdown>{question.reference_answer}</SubjectiveMarkdown> : <MarkdownContent>{question.analysis}</MarkdownContent>}
                   {question.source.answer_page && <p className="text-sm text-slate-600">来源 PDF 第 {question.source.answer_page} 页</p>}
                 </div>
                 {grade && <p className="font-semibold text-violet-900">自评得分：{grade.payload.self_score} / {grade.payload.max_score}</p>}

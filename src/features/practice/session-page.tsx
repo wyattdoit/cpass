@@ -6,19 +6,20 @@ import { cn } from '@/components/ui/cn.ts'
 import { Dialog } from '@/components/ui/Dialog.tsx'
 import { Empty } from '@/components/ui/Empty.tsx'
 import { Loading } from '@/components/ui/Loading.tsx'
-import { Progress } from '@/components/ui/Progress.tsx'
 import { MarkdownContent } from '@/components/markdown/markdown-content.tsx'
 import { CHECKPOINT_DEBOUNCE_MS } from '@/data/local/session-service.ts'
 import { gradeAttempt } from '@/domain/grading.ts'
 import type { Bank, Question } from '@/domain/content.ts'
 import type { AttemptAnswer } from '@/domain/events.ts'
+import { QUESTION_TYPES } from '@/domain/primitives.ts'
 import { useLearning } from '@/features/learning/learning-context.ts'
-import { correctAnswerText, isAnswered, recordsForSession, sessionDefinitions, toggleMultipleChoice } from '@/features/learning/question-utils.ts'
+import { correctAnswerLetters, formatPercent, isAnswered, QUESTION_TYPE_LABELS, recordsForSession, sessionDefinitions, toggleMultipleChoice } from '@/features/learning/question-utils.ts'
 import { useSessionTimer } from '@/hooks/use-session-timer.ts'
 
 import { DraftAiFeedback } from './draft-ai-feedback.tsx'
 import type { DraftAiGrade } from './draft-ai-feedback.tsx'
 import { CountdownDisplay, PracticeCountdown } from './practice-countdown.tsx'
+import { chapterProgress, practicedQuestionIds } from './practice-progress.ts'
 import { QuestionCard } from './question-card.tsx'
 import { SessionResults } from './session-results.tsx'
 
@@ -53,7 +54,7 @@ export function SessionPage() {
 }
 
 function ActiveSession({ sessionId }: { sessionId: string }) {
-  const { projection, events, sessions, loadRelease, refreshData, toggleFavorite, requestAiGrade, dataLoading, error: learningError } = useLearning()
+  const { projection, events, sessions, manifest, loadRelease, refreshData, toggleFavorite, requestAiGrade, dataLoading, error: learningError } = useLearning()
   const session = projection?.sessions[sessionId]
   const checkpoint = session?.checkpoint ?? null
   const finalPayload = session?.final ?? null
@@ -101,6 +102,18 @@ function ActiveSession({ sessionId }: { sessionId: string }) {
     return recordsForSession(bank, checkpoint.questions)
   }, [bank, checkpoint])
   const definitions = useMemo(() => sessionDefinitions(records), [records])
+  const sheetGroups = useMemo(() => QUESTION_TYPES.map((type) => ({
+    type,
+    items: records.flatMap(({ question }, index) => question.type === type ? [{ id: question.id, index }] : []),
+  })).filter(({ items }) => items.length > 0), [records])
+  const chapterTotals = useMemo(() => {
+    const practiced = practicedQuestionIds(projection)
+    const archivedTotals = chapterProgress(bank?.questions.map(({ question }) => question) ?? [], practiced)
+    if (manifest && manifest.release !== bank?.release) {
+      for (const [id, total] of chapterProgress(manifest.questions, practiced)) archivedTotals.set(id, total)
+    }
+    return archivedTotals
+  }, [bank, manifest, projection])
 
   useEffect(() => {
     if (!bank || !checkpoint || !sessions || initialized.current === sessionId || records.length === 0) return
@@ -229,6 +242,8 @@ function ActiveSession({ sessionId }: { sessionId: string }) {
   const record = records[index]
   if (!record) return <Empty title="题目不可用" description="会话题目与题库归档不一致。" />
   const { question } = record
+  const chapter = bank.chapters.find((item) => item.id === question.chapter_id)
+  const chapterTotal = chapterTotals.get(question.chapter_id)
   const result = feedback[question.id]
   const isExam = checkpoint?.mode === 'exam'
   const immediateFeedback = !isExam && question.type === 'single_choice'
@@ -344,8 +359,8 @@ function ActiveSession({ sessionId }: { sessionId: string }) {
   const questionActions = (
     <>
       <Button variant="secondary" className="px-3" aria-keyshortcuts="ArrowLeft" disabled={finishing || !canGoBack} onClick={() => goToQuestion(index - 1)}>上一题</Button>
-      {(!immediateFeedback || pendingChoice) && (
-        <Button variant="secondary" className="px-3" aria-keyshortcuts={question.type === 'subjective' ? undefined : 'Enter'} disabled={finishing || result !== undefined} onClick={() => void submitCurrent()}>
+      {result === undefined && (!immediateFeedback || pendingChoice) && (
+        <Button variant="secondary" className="px-3" aria-keyshortcuts={question.type === 'subjective' ? undefined : 'Enter'} disabled={finishing} onClick={() => void submitCurrent()}>
           {question.type === 'subjective' ? '保存草稿' : isExam ? '保存答案' : '提交本题'}
         </Button>
       )}
@@ -356,140 +371,144 @@ function ActiveSession({ sessionId }: { sessionId: string }) {
   return (
     <div className="-mt-4 grid gap-2 sm:-mt-2 sm:gap-3">
       <SessionShortcuts onKeyDown={handleShortcut} />
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-        <div>
-          <h1 ref={headingRef} tabIndex={-1} className="session-heading text-xl font-bold text-violet-950">{isExam ? '模拟考试' : '练习'} · 第 {index + 1} / {records.length} 题</h1>
-          <p role="status" className="text-sm text-slate-600">{pendingChoice ? '已暂选，提交后保存' : saveLabels[saveState]}</p>
-        </div>
-        {isExam ? <CountdownDisplay label="整卷剩余" milliseconds={timer.remainingMs} /> : (
-          <PracticeCountdown key={question.id} sessionId={sessionId} question={question} running={running && result === undefined} initialElapsedMs={initialDurations[index] ?? 0} />
-        )}
-        <div className="flex flex-wrap gap-1 sm:gap-2">
-          {isExam && questionActions}
-          <Button variant={isExam ? 'danger' : 'secondary'} className="px-3" disabled={finishing} onClick={finish}>{finishing ? '正在提交…' : finishLabel}</Button>
-        </div>
-      </div>
-      {!finishing && (finalizeError || saveState === 'failed') && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
-          <p role="alert" className="leading-6">
-            <strong>{finalizeError ? (isExam ? '交卷失败' : '练习暂未完成') : '进度保存失败'}。</strong>
-            {' 当前答案仍在此页，可以重试。'}
-          </p>
-          <Button variant="secondary" onClick={() => {
-            if (finalizeError) void finalize(finalizeError)
-            else void saveCheckpoint()
-          }}>
-            {finalizeError ? `重试${finishLabel}` : '重新保存'}
-          </Button>
-        </div>
-      )}
-      <div className="grid min-w-0 gap-2 sm:gap-3">
-        <div className={cn(
-          'grid gap-2',
-          isExam ? 'sm:gap-3' : 'lg:flex lg:items-center lg:gap-3 lg:rounded-2xl lg:border lg:border-violet-100 lg:bg-white/65 lg:px-3 lg:py-2',
-        )}>
-          <div className={cn('flex min-w-0 items-center gap-3', !isExam && 'lg:w-36 lg:shrink-0')}>
-            <Progress className="min-w-0 flex-1" value={answeredCount} max={records.length} label={`已作答 ${answeredCount} / ${records.length}`} />
-            {!isExam && canReturn && (
-              <Button variant="secondary" className="shrink-0 px-3 lg:hidden" aria-expanded={answerSheetOpen} aria-controls="session-answer-sheet" onClick={() => setAnswerSheetOpen(!answerSheetOpen)}>
-                答题卡
-              </Button>
-            )}
-          </div>
-          {canReturn && (
-            <nav
-              id="session-answer-sheet"
-              ref={answerSheetRef}
-              aria-label="答题卡"
-              className={cn(
-                'relative max-h-28 flex-wrap content-start gap-2 overflow-y-auto p-1',
-                isExam || answerSheetOpen ? 'flex' : 'hidden',
-                !isExam && 'lg:flex lg:max-h-25 lg:min-w-0 lg:flex-1 lg:gap-1',
+      <div className={cn('grid min-w-0 items-start gap-2 sm:gap-3', canReturn && 'lg:grid-cols-[12rem_minmax(0,1fr)]')}>
+        {((chapter && chapterTotal) || canReturn) && (
+          <aside className={cn('glass-panel grid min-w-0 gap-2 rounded-2xl p-2 sm:p-3', canReturn && 'lg:sticky lg:top-[4.75rem]')}>
+            <div className="flex min-w-0 items-center gap-2">
+              {chapter && chapterTotal && (
+                <section aria-label="章节进度" className="min-w-0 flex-1">
+                  <h2 className="text-sm font-semibold wrap-anywhere text-violet-950">{chapter.title}</h2>
+                  <p className="text-sm tabular-nums text-slate-700">
+                    已完成 {chapterTotal.completed} / {chapterTotal.total} 题 · {formatPercent(chapterTotal.completed / chapterTotal.total)}
+                  </p>
+                  <progress aria-label={chapter.title + '完成进度'} className="mt-1 hidden h-1.5 w-full accent-violet-700 lg:block" value={chapterTotal.completed} max={chapterTotal.total} />
+                </section>
               )}
-            >
-              {records.map((item, itemIndex) => {
-                const result = feedback[item.question.id]
-                const isCurrent = itemIndex === index
-                const hasPendingChoice = Boolean(pendingChoices[item.question.id])
-                const hasAnswer = hasPendingChoice || isAnswered(drafts[item.question.id])
-                const answerStatus = hasPendingChoice ? '已暂选' : hasAnswer ? '已作答' : '未作答'
-                const status = result === true ? '回答正确' : result === false ? '回答错误' : answerStatus
-                const color = result === true
-                  ? 'border-emerald-500 bg-emerald-200 text-emerald-950 aria-[current=step]:bg-emerald-800'
-                  : result === false
-                    ? 'border-red-500 bg-red-200 text-red-950 aria-[current=step]:bg-red-800'
-                    : cn(
-                      'aria-[current=step]:bg-violet-700',
-                      hasAnswer ? 'border-violet-400 bg-violet-200 text-violet-950' : 'border-slate-300 bg-slate-100 text-slate-800',
-                    )
-                return (
-                  <button
-                    key={item.question.id}
-                    type="button"
-                    aria-label={`转到第 ${itemIndex + 1} 题，${status}`}
-                    aria-current={isCurrent ? 'step' : undefined}
-                    onClick={() => selectQuestion(itemIndex)}
-                    className={cn(
-                      'relative min-h-11 min-w-11 rounded-lg border px-2 aria-[current=step]:font-bold aria-[current=step]:text-white',
-                      color,
-                      !isExam && 'lg:size-11 lg:shrink-0 lg:px-0 lg:text-sm lg:tabular-nums lg:hover:border-violet-400 lg:focus-visible:outline-offset-1',
-                    )}
-                  >
-                    {itemIndex + 1}
-                    {result !== undefined && (
-                      <span aria-hidden="true" className="absolute top-1 right-1 text-[10px] leading-none font-bold">
-                        {result ? '✓' : '×'}
-                      </span>
-                    )}
-                  </button>
-                )
-              })}
-            </nav>
-          )}
-        </div>
-        <div className="grid min-w-0 gap-2 sm:gap-3">
-          <p className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs leading-5 text-slate-600">
-            {question.type !== 'subjective' && (
-              <>
-                <span><kbd className="font-semibold">1–4</kbd> 选中 / 取消</span>
-                <span><kbd className="font-semibold">Enter</kbd> {isExam ? '保存' : '提交'}</span>
-              </>
-            )}
-            <span><kbd className="font-semibold">{canReturn ? '← / →' : '→'}</kbd> {canReturn ? '切题' : '下一题'}</span>
-          </p>
-          <div key={question.id} className={`grid items-start gap-2 sm:gap-3 ${result === undefined ? '' : isExam ? 'lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]' : 'xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]'}`}>
-            <div className="grid min-w-0 gap-2">
-              <QuestionCard
-                record={record}
-                answer={answer}
-                onChange={changeAnswer}
-                disabled={finishing || result !== undefined}
-                favorite={projection?.favorites[question.id] ?? false}
-                onToggleFavorite={() => { void toggleFavorite(record) }}
-                shortcuts
-                answerActions={!isExam && question.type === 'subjective' && (requestAiGrade || draftGrade) && (
-                  <DraftAiFeedback question={question} answer={draftText} grade={draftGrade} available={Boolean(requestAiGrade)} disabled={finishing} onGrade={() => void gradeDraft()} />
-                )}
-              />
-              {!isExam && <div role="group" aria-label="作答操作" className="flex flex-wrap justify-end gap-2">{questionActions}</div>}
+              {canReturn && (
+                <Button variant="secondary" className="shrink-0 px-3 lg:hidden" aria-expanded={answerSheetOpen} aria-controls="session-answer-sheet" onClick={() => setAnswerSheetOpen(!answerSheetOpen)}>
+                  答题卡
+                </Button>
+              )}
             </div>
-            {result !== undefined && (
-              <details open className="glass-panel min-w-0 rounded-2xl p-2 sm:p-4">
+            {canReturn && (
+              <nav
+                id="session-answer-sheet"
+                ref={answerSheetRef}
+                aria-label="答题卡"
+                className={cn(
+                  'relative max-h-48 content-start gap-3 overflow-y-auto overscroll-contain p-1 lg:grid lg:max-h-[calc(100dvh-11rem)]',
+                  answerSheetOpen ? 'grid' : 'hidden',
+                )}
+              >
+                {sheetGroups.map(({ type, items }) => (
+                  <section key={type} role="group" aria-labelledby={`answer-sheet-${type}`} className="grid gap-1">
+                    <h3 id={`answer-sheet-${type}`} className="text-sm font-semibold text-slate-800">{QUESTION_TYPE_LABELS[type]}</h3>
+                    <div className="flex flex-wrap gap-1">
+                      {items.map(({ id, index: itemIndex }) => {
+                        const result = feedback[id]
+                        const isCurrent = itemIndex === index
+                        const hasPendingChoice = Boolean(pendingChoices[id])
+                        const hasAnswer = hasPendingChoice || isAnswered(drafts[id])
+                        const answerStatus = hasPendingChoice ? '已暂选' : hasAnswer ? '已作答' : '未作答'
+                        const status = result === true ? '回答正确' : result === false ? '回答错误' : answerStatus
+                        const color = result === true
+                          ? 'border-emerald-500 bg-emerald-200 text-emerald-950 aria-[current=step]:bg-emerald-800'
+                          : result === false
+                            ? 'border-red-500 bg-red-200 text-red-950 aria-[current=step]:bg-red-800'
+                            : cn(
+                              'aria-[current=step]:bg-violet-700',
+                              hasAnswer ? 'border-violet-400 bg-violet-200 text-violet-950' : 'border-slate-300 bg-slate-100 text-slate-800',
+                            )
+                        return (
+                          <button
+                            key={id}
+                            type="button"
+                            aria-label={`转到第 ${itemIndex + 1} 题，${status}`}
+                            aria-current={isCurrent ? 'step' : undefined}
+                            onClick={() => selectQuestion(itemIndex)}
+                            className={cn(
+                              'relative size-11 rounded-lg border text-sm tabular-nums hover:border-violet-400 focus-visible:outline-offset-1 aria-[current=step]:font-bold aria-[current=step]:text-white',
+                              color,
+                            )}
+                          >
+                            {itemIndex + 1}
+                            {result !== undefined && (
+                              <span aria-hidden="true" className="absolute top-1 right-1 text-[10px] leading-none font-bold">
+                                {result ? '✓' : '×'}
+                              </span>
+                            )}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </section>
+                ))}
+              </nav>
+            )}
+          </aside>
+        )}
+        <div className="session-reading flex min-w-0 flex-col gap-2 sm:gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+            <div>
+              <h1 ref={headingRef} tabIndex={-1} className="session-heading text-lg font-bold text-violet-950 sm:text-xl">{isExam ? '模拟考试' : '练习'} · 第 {index + 1} / {records.length} 题</h1>
+              <p role="status" className="text-xs text-slate-600 sm:text-sm">{pendingChoice ? '已暂选，提交后保存' : saveLabels[saveState]}</p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {isExam ? <CountdownDisplay label="整卷剩余" milliseconds={timer.remainingMs} /> : (
+                <PracticeCountdown key={question.id} sessionId={sessionId} question={question} running={running && result === undefined} initialElapsedMs={initialDurations[index] ?? 0} />
+              )}
+              <Button variant={isExam ? 'danger' : 'secondary'} className="px-3" disabled={finishing} onClick={finish}>{finishing ? '正在提交…' : finishLabel}</Button>
+            </div>
+          </div>
+          {!finishing && (finalizeError || saveState === 'failed') && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+              <p role="alert" className="leading-6">
+                <strong>{finalizeError ? (isExam ? '交卷失败' : '练习暂未完成') : '进度保存失败'}。</strong>
+                {' 当前答案仍在此页，可以重试。'}
+              </p>
+              <Button variant="secondary" onClick={() => {
+                if (finalizeError) void finalize(finalizeError)
+                else void saveCheckpoint()
+              }}>
+                {finalizeError ? `重试${finishLabel}` : '重新保存'}
+              </Button>
+            </div>
+          )}
+          <div key={question.id} className="grid min-w-0 gap-2">
+            <QuestionCard
+              record={record}
+              answer={answer}
+              onChange={changeAnswer}
+              disabled={finishing || result !== undefined}
+              revealAnswer={!isExam && result !== undefined}
+              favorite={projection?.favorites[question.id] ?? false}
+              onToggleFavorite={() => { void toggleFavorite(record) }}
+              shortcuts
+              answerActions={!isExam && question.type === 'subjective' && (requestAiGrade || draftGrade) && (
+                <DraftAiFeedback question={question} answer={draftText} grade={draftGrade} available={Boolean(requestAiGrade)} disabled={finishing} onGrade={() => void gradeDraft()} />
+              )}
+            />
+            {!isExam && result !== undefined && question.type !== 'subjective' && (
+              <details open className="glass-panel min-w-0 rounded-2xl px-3 py-2 sm:px-4 sm:py-3">
                 <summary className="cursor-pointer font-bold text-violet-950">
                   答案与解析
-                  <span role="status" className={`ml-2 inline-block rounded-lg px-2 py-1 text-xs ${result ? 'bg-emerald-50 text-emerald-900' : 'bg-red-50 text-red-900'}`}>
+                  <span role="status" className={cn('ml-2 inline-block rounded-lg px-2 py-1 text-xs', result ? 'bg-emerald-50 text-emerald-900' : 'bg-red-50 text-red-900')}>
                     {result ? '回答正确' : '回答错误'}
                   </span>
                 </summary>
-                <div className="mt-2 text-sm leading-5 sm:text-base sm:leading-6">
-                  <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2">
-                    <p className="font-semibold">参考答案</p>
-                    <MarkdownContent>{correctAnswerText(question)}</MarkdownContent>
-                  </div>
-                  {question.type !== 'subjective' && <MarkdownContent className="mt-2">{question.analysis}</MarkdownContent>}
-                </div>
+                <p className="mt-1 font-semibold text-violet-950">正确答案 {correctAnswerLetters(question)}</p>
+                <MarkdownContent className="mt-1 text-sm leading-6">{question.analysis}</MarkdownContent>
               </details>
             )}
+          </div>
+          <div role="group" aria-label="作答操作" className="session-action-bar glass-panel sticky bottom-0 z-10 mt-auto flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-t-xl px-2 pt-1.5 sm:px-3">
+            <div className="min-w-0">
+              <p className="text-sm font-medium tabular-nums text-slate-700">已作答 {answeredCount} / {records.length}</p>
+              <p className="hidden text-xs text-slate-600 sm:block">
+                {question.type !== 'subjective' && `1–4 选项 · Enter ${isExam ? '保存' : '提交'} · `}{canReturn ? '← / → 切题' : '→ 下一题'}
+              </p>
+            </div>
+            <div className="ml-auto flex flex-wrap items-center justify-end gap-1 sm:gap-2">{questionActions}</div>
           </div>
         </div>
       </div>

@@ -35,6 +35,7 @@ export interface CreateSessionInput {
   config_version?: number
   remaining_ms?: number
   questions: readonly SessionQuestionDefinition[]
+  preserve_question_order?: boolean
   client_at?: string
 }
 
@@ -104,7 +105,7 @@ export class SessionService {
     const clientAt = input.client_at ?? iso(new Date())
     const sessionId = UuidSchema.parse(input.session_id ?? globalThis.crypto.randomUUID())
     const exam = input.mode === 'exam'
-    const questions = exam ? input.questions : [...input.questions].sort(
+    const questions = exam || input.preserve_question_order ? input.questions : [...input.questions].sort(
       (left, right) => QUESTION_TYPES.indexOf(left.question_type) - QUESTION_TYPES.indexOf(right.question_type),
     )
     const event = await createEvent({

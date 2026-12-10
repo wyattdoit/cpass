@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 
@@ -91,11 +91,13 @@ describe('练习即时反馈', () => {
     const user = userEvent.setup()
     renderSession()
 
-    await user.click(await screen.findByRole('radio', { name: answer }))
+    await user.click(await screen.findByRole('radio', { name: new RegExp(answer) }))
 
     expect(screen.getByText(label, { exact: true })).toBeInTheDocument()
     const summary = screen.getByText('答案与解析', { exact: true })
     expect(summary.closest('details')).toHaveAttribute('open')
+    expect(screen.getByText('正确答案 B', { exact: true })).toBeInTheDocument()
+    expect(screen.getByText('正确选项', { exact: true })).toBeInTheDocument()
     expect(screen.getByText(/运输费等必要支出应当计入成本/)).toBeInTheDocument()
     const questionNumber = screen.getByRole('button', { name: `转到第 1 题，${label}` })
     expect(questionNumber).toHaveClass(color)
@@ -103,10 +105,17 @@ describe('练习即时反馈', () => {
   })
 })
 
+it('按题型分组题号，并保留会话中的编号', async () => {
+  renderSession(true)
+  const sheet = await screen.findByRole('navigation', { name: '答题卡' })
+  expect(within(within(sheet).getByRole('group', { name: '单选题' })).getByRole('button')).toHaveTextContent('1')
+  expect(within(within(sheet).getByRole('group', { name: '多选题' })).getByRole('button')).toHaveTextContent('2')
+})
+
 it('数字键可暂选和取消单选，切题保留暂选，回车提交后锁定', async () => {
   const user = userEvent.setup()
   renderSession(true)
-  const first = await screen.findByRole('radio', { name: '100 万元' })
+  const first = await screen.findByRole('radio', { name: /A\s*100 万元/ })
 
   await user.keyboard('{ArrowLeft}1')
   expect(first).toBeChecked()
@@ -119,7 +128,7 @@ it('数字键可暂选和取消单选，切题保留暂选，回车提交后锁�
   expect(screen.getByRole('heading', { name: '练习 · 第 2 / 2 题' })).toBeInTheDocument()
   expect(screen.getByRole('button', { name: '转到第 1 题，已暂选' })).toHaveClass('bg-violet-200')
   await user.keyboard('{ArrowRight}{ArrowLeft}')
-  const second = screen.getByRole('radio', { name: '102 万元' })
+  const second = screen.getByRole('radio', { name: /B\s*102 万元/ })
   expect(second).toBeChecked()
   await user.keyboard('{Enter}2')
   expect(second).toBeChecked()
@@ -131,7 +140,7 @@ it('数字键可暂选和取消单选，切题保留暂选，回车提交后锁�
 it('多选可用数字和鼠标增减选项，回车提交后锁定', async () => {
   const user = userEvent.setup()
   renderSession(true)
-  await screen.findByRole('radio', { name: '102 万元' })
+  await screen.findByRole('radio', { name: /B\s*102 万元/ })
   await user.keyboard('{ArrowRight}')
   const [first, second] = screen.getAllByRole('checkbox')
   if (!first || !second) throw new Error('missing options')
@@ -152,7 +161,7 @@ it('多选可用数字和鼠标增减选项，回车提交后锁定', async () =
 it('答错后切到不同题型时只显示当前题', async () => {
   const user = userEvent.setup()
   renderSession(true)
-  await user.click(await screen.findByRole('radio', { name: '100 万元' }))
+  await user.click(await screen.findByRole('radio', { name: /A\s*100 万元/ }))
   expect(screen.getByText('回答错误', { exact: true })).toBeVisible()
 
   await user.click(screen.getByRole('button', { name: '下一题' }))
@@ -199,7 +208,7 @@ it('逐题倒计时在切题时暂停，归零后仍能答题', async () => {
     expect(screen.getByRole('timer')).toHaveTextContent('00:01:59')
     await act(async () => vi.advanceTimersByTime(119_000))
     expect(screen.getByRole('timer')).toHaveTextContent('00:00:00')
-    expect(screen.getByRole('radio', { name: '102 万元' })).toBeEnabled()
+    expect(screen.getByRole('radio', { name: /B\s*102 万元/ })).toBeEnabled()
     expect(screen.getByText('建议用时已到，可继续作答。')).toBeVisible()
   } finally {
     vi.useRealTimers()
