@@ -116,29 +116,27 @@ export function SmartPracticePage() {
       />
       {!sessions && workspaceError && <p role="alert" className="text-sm text-red-700">{workspaceError}</p>}
       <section aria-labelledby="chapter-practice-title" className="grid min-w-0 gap-3">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h2 id="chapter-practice-title" className="text-xl font-bold text-violet-950">按章练习</h2>
-            <p className="mt-1 text-sm text-slate-600">每章最多抽取 {chapterCount} 题，优先练习未做题。</p>
-          </div>
+        <h2 id="chapter-practice-title" className="text-xl font-bold text-violet-950">按章练习</h2>
+        <div className="flex flex-wrap items-end gap-3">
+          <label className="grid w-44 max-w-full gap-2 text-sm font-semibold">科目
+            <select className="glass-input min-h-11 rounded-xl border px-3" value={subject ?? ''} disabled={starting !== null} onChange={(event) => changeSubject(event.target.value)}>
+              {bank.subjects.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+            </select>
+          </label>
           <Button variant="secondary" onClick={() => {
             customFilters.current?.focus({ preventScroll: true })
             customFilters.current?.scrollIntoView({ block: 'start' })
           }}>自定义组卷</Button>
         </div>
-        <label className="grid max-w-xs gap-2 text-sm font-semibold">科目
-          <select className="glass-input min-h-11 rounded-xl border px-3" value={subject ?? ''} disabled={starting !== null} onChange={(event) => changeSubject(event.target.value)}>
-            {bank.subjects.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-          </select>
-        </label>
+        <p className="text-sm text-slate-600">每章最多抽取 {chapterCount} 题，优先练习未做题。</p>
         {chapters.length === 0 ? <p className="text-sm text-slate-600">本科目暂无章节。</p> : (
-          <ul className="grid gap-2 lg:grid-cols-2">
+          <ul role="list" className="divide-y divide-slate-200">
             {chapters.map((item) => {
               const pool = questionsByChapter.get(item.id) ?? noQuestions
               const { completed, total } = chapterTotals.get(item.id) ?? { completed: 0, total: 0 }
               return (
-                <li key={item.id} className="glass-list-item min-w-0 rounded-xl p-3 sm:px-4">
-                  <div className="flex items-center justify-between gap-2">
+                <li key={item.id} className="py-2">
+                  <div className="flex items-center justify-between gap-3">
                     <div className="min-w-0">
                       <h3 className="text-sm font-semibold text-violet-950">{item.title}</h3>
                       <p className="mt-1 text-sm tabular-nums text-slate-600">已完成 {completed} / {total} 题 · {formatPercent(total ? completed / total : 0)}</p>
@@ -147,7 +145,7 @@ export function SmartPracticePage() {
                     {pool.length > 0 && (
                       <Button
                         variant="secondary"
-                        className="shrink-0 px-3"
+                        className="shrink-0 px-3 whitespace-nowrap"
                         aria-label={`开始练习 ${item.title}`}
                         aria-busy={starting === item.id}
                         disabled={startDisabled}

@@ -198,6 +198,45 @@ test('截图中的练习题可用键盘作答，桌面和手机首屏可见解�
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
 })
 
+test('章节练习在桌面和手机上每行显示一章', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await page.goto('/#/practice?subject=accounting')
+  const chapters = page.getByRole('region', { name: '按章练习' })
+  const rows = chapters.getByRole('listitem')
+  const subject = chapters.getByLabel('科目')
+  const customPractice = chapters.getByRole('button', { name: '自定义组卷' })
+  const longTitle = chapters.getByRole('heading', { name: '第六章 长期股权投资与合营安排' })
+  const start = chapters.getByRole('button', { name: '开始练习 第六章 长期股权投资与合营安排' })
+  await expect(longTitle).toBeVisible()
+  await expect(start).toBeVisible()
+
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 900 })
+    const sectionBox = (await chapters.boundingBox())!
+    const boxes = await rows.evaluateAll((items) => items.map((item) => {
+      const { top, bottom, left, width } = item.getBoundingClientRect()
+      return { top, bottom, left, width }
+    }))
+    expect(boxes.length).toBeGreaterThan(1)
+    let previousBottom = sectionBox.y
+    for (const box of boxes) {
+      expect(box.left).toBe(sectionBox.x)
+      expect(box.width).toBe(sectionBox.width)
+      expect(box.top).toBeGreaterThanOrEqual(previousBottom)
+      previousBottom = box.bottom
+    }
+    const subjectBox = (await subject.boundingBox())!
+    const customPracticeBox = (await customPractice.boundingBox())!
+    expect(subjectBox.x + subjectBox.width).toBeLessThan(customPracticeBox.x)
+    expect(subjectBox.y + subjectBox.height).toBeCloseTo(customPracticeBox.y + customPracticeBox.height)
+    const titleBox = (await longTitle.boundingBox())!
+    const startBox = (await start.boundingBox())!
+    expect(titleBox.x + titleBox.width).toBeLessThanOrEqual(startBox.x)
+    expect(startBox.x + startBox.width).toBeLessThanOrEqual(width)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+  }
+})
+
 test('章节练习按章节、来源和题型随机组卷', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/#/practice?subject=taxation')
