@@ -206,9 +206,17 @@ test('章节练习在桌面和手机上每行显示一章', async ({ page }) => 
   const subject = chapters.getByLabel('科目')
   const customPractice = chapters.getByRole('button', { name: '自定义组卷' })
   const longTitle = chapters.getByRole('heading', { name: '第六章 长期股权投资与合营安排' })
+  const longRow = rows.filter({ has: page.getByRole('heading', { name: '第六章 长期股权投资与合营安排' }) })
+  const progress = longRow.getByText(/^已完成 \d+ \/ \d+ 题 · \d+%$/)
   const start = chapters.getByRole('button', { name: '开始练习 第六章 长期股权投资与合营安排' })
   await expect(longTitle).toBeVisible()
   await expect(start).toBeVisible()
+  await expect(progress).toBeVisible()
+
+  const desktopTitle = (await longTitle.boundingBox())!
+  const desktopProgress = (await progress.boundingBox())!
+  expect(desktopProgress.x).toBeGreaterThan(desktopTitle.x + desktopTitle.width)
+  expect(desktopProgress.y).toBeLessThan(desktopTitle.y + desktopTitle.height)
 
   for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: 900 })
@@ -235,6 +243,16 @@ test('章节练习在桌面和手机上每行显示一章', async ({ page }) => 
     expect(startBox.x + startBox.width).toBeLessThanOrEqual(width)
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
   }
+
+  await page.setViewportSize({ width: 320, height: 720 })
+  const mobileTitle = (await longTitle.boundingBox())!
+  const mobileProgress = (await progress.boundingBox())!
+  const mobileStart = (await start.boundingBox())!
+  expect(mobileProgress.x).toBe(mobileTitle.x)
+  expect(mobileProgress.y).toBeGreaterThanOrEqual(mobileTitle.y + mobileTitle.height)
+  expect(mobileProgress.x + mobileProgress.width).toBeLessThan(mobileStart.x)
+  expect(mobileStart.x + mobileStart.width).toBeLessThanOrEqual(320)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
 })
 
 test('章节练习按章节、来源和题型随机组卷', async ({ page }) => {

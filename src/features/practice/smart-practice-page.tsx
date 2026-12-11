@@ -134,12 +134,20 @@ export function SmartPracticePage() {
             {chapters.map((item) => {
               const pool = questionsByChapter.get(item.id) ?? noQuestions
               const { completed, total } = chapterTotals.get(item.id) ?? { completed: 0, total: 0 }
+              const percentage = formatPercent(total ? completed / total : 0)
               return (
                 <li key={item.id} className="py-2">
                   <div className="flex items-center justify-between gap-3">
                     <div className="min-w-0">
-                      <h3 className="text-sm font-semibold text-violet-950">{item.title}</h3>
-                      <p className="mt-1 text-sm tabular-nums text-slate-600">已完成 {completed} / {total} 题 · {formatPercent(total ? completed / total : 0)}</p>
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                        <h3 className="min-w-0 text-sm font-semibold wrap-anywhere text-violet-950">{item.title}</h3>
+                        <p className="text-sm whitespace-nowrap tabular-nums text-slate-600">
+                          已完成 {completed} / {total} 题 ·{' '}
+                          <span className={`inline-block rounded-full px-2 py-1 text-xs font-semibold ${percentage === '0%' ? 'bg-slate-100 text-slate-600' : 'bg-violet-100 text-violet-800'}`}>
+                            {percentage}
+                          </span>
+                        </p>
+                      </div>
                       {total === 0 && <p className="text-xs text-slate-600">暂无题目</p>}
                     </div>
                     {pool.length > 0 && (
