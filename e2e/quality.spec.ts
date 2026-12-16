@@ -19,6 +19,18 @@ for (const viewport of viewports) {
   })
 }
 
+test('题库长章节名称不会把下拉框撑出筛选列', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 768 })
+  await page.goto('/#/bank')
+  const chapter = page.getByRole('combobox', { name: '章节', exact: true })
+  await expect(chapter.locator('option').nth(1)).toBeAttached()
+  const fitsColumn = await chapter.evaluate((select) => {
+    const column = select.closest('label')
+    return column && select.getBoundingClientRect().width <= column.getBoundingClientRect().width
+  })
+  expect(fitsColumn).toBe(true)
+})
+
 test('手机题库可展开筛选、重置条件并管理选择', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 })
   await page.goto('/#/bank')
@@ -79,6 +91,22 @@ test('首页背景静止，减少动态效果时禁用科目箭头过渡', async
   const arrow = page.getByRole('region', { name: '公开题库一览' }).getByRole('link', { name: /^税法/ }).locator('[aria-hidden="true"]')
   const duration = await arrow.evaluate((element) => Number.parseFloat(getComputedStyle(element).transitionDuration))
   expect(duration).toBeLessThan(0.001)
+})
+
+test('减少透明度时导航、首页和弹窗使用实色背景', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', '使用 Chromium 模拟系统的透明度偏好')
+  const client = await page.context().newCDPSession(page)
+  await client.send('Emulation.setEmulatedMedia', {
+    features: [{ name: 'prefers-reduced-transparency', value: 'reduce' }],
+  })
+  await page.goto('/')
+  for (const surface of [page.getByRole('banner'), page.getByRole('region', { name: '公开题库一览' }), page.getByRole('contentinfo')]) {
+    await expect(surface).toHaveCSS('backdrop-filter', 'none')
+    await expect(surface).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+  }
+  await page.getByRole('button', { name: '登录', exact: true }).click()
+  await expect(page.getByRole('dialog')).toHaveCSS('backdrop-filter', 'none')
+  await expect(page.getByRole('dialog')).toHaveCSS('background-color', 'rgb(255, 255, 255)')
 })
 
 test('访客显式下载题库后可断网打开并开始练习', async ({ page, context }) => {

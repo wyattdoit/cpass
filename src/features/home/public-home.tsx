@@ -48,10 +48,10 @@ export function PublicHome() {
 
   return (
     <div className="grid gap-8 sm:gap-10">
-      <section aria-labelledby="home-title" className="home-intro grid gap-8 rounded-3xl border border-violet-100 px-4 py-6 sm:p-8 lg:grid-cols-[2fr_3fr] lg:items-center lg:gap-8 xl:p-10">
+      <section aria-labelledby="home-title" className="home-intro grid gap-8 rounded-3xl px-4 py-6 sm:p-8 lg:grid-cols-[2fr_3fr] lg:items-center lg:gap-8 xl:p-10">
         <div>
           <p className="text-sm font-semibold text-violet-800">注册会计师考试 · 专业阶段</p>
-          <h1 id="home-title" className="mt-3 text-4xl font-bold tracking-tight text-violet-950 sm:text-5xl lg:text-6xl">CPA PASS</h1>
+          <h1 id="home-title" className="mt-3 text-4xl font-bold tracking-[-0.045em] text-violet-950 sm:text-5xl lg:text-6xl">CPA PASS</h1>
           <p className="mt-4 max-w-md leading-7 text-slate-700 sm:text-lg">
             按章节练习，也可以用做题记录组一套复习题。登录后，学习记录可跨设备同步。
           </p>
@@ -70,7 +70,7 @@ export function PublicHome() {
             <p className="text-sm text-slate-600">访客可练</p>
           </div>
           {manifest ? (
-            <dl className="mt-4 grid grid-cols-3 divide-x divide-violet-100 rounded-xl border border-violet-100 bg-white/55 py-2 text-center">
+            <dl className="glass-stat mt-4 grid grid-cols-3 divide-x divide-violet-200/70 rounded-xl py-2 text-center">
               {totals.map(([label, value]) => (
                 <div key={label} className="flex flex-col-reverse gap-1 px-1">
                   <dt className="text-xs text-slate-600">{label}</dt>
@@ -94,13 +94,13 @@ export function PublicHome() {
               const summary = manifest?.subjects.find((subject) => subject.id === id)
               return (
                 <li key={id}>
-                  <Link to={`/bank?subject=${id}`} className="group flex h-full min-h-11 flex-col gap-2 rounded-xl border border-violet-100 bg-white/55 px-3 py-2.5 transition-colors hover:border-violet-300 hover:bg-violet-50 sm:px-4">
+                  <Link to={`/bank?subject=${id}`} className="glass-panel-interactive group flex h-full min-h-11 flex-col gap-2 rounded-xl px-3 py-2.5 sm:px-4">
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <span className="block text-sm font-semibold text-violet-950">{name}</span>
                         {summary && <span className="mt-1 block text-xs tabular-nums text-violet-800">{summary.chapter_count} 章 · {summary.question_count} 题</span>}
                       </div>
-                      <span aria-hidden="true" className="shrink-0 text-violet-700 group-hover:translate-x-0.5 motion-safe:transition-transform">→</span>
+                      <span aria-hidden="true" className="grid size-6 shrink-0 place-items-center rounded-full bg-violet-100/70 text-violet-800 motion-safe:transition-transform motion-safe:group-hover:translate-x-0.5">→</span>
                     </div>
                     {summary && <p className="text-xs leading-5 text-slate-600">{summary.description}</p>}
                   </Link>

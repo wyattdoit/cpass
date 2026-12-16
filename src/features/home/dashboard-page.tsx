@@ -97,7 +97,7 @@ export function DashboardPage() {
 
   return (
     <div className="grid gap-6 sm:gap-8">
-      <section aria-labelledby="dashboard-title" className="home-intro grid gap-6 rounded-3xl border p-4 sm:p-8 lg:grid-cols-[1fr_auto] lg:items-end">
+      <section aria-labelledby="dashboard-title" className="home-intro grid gap-6 rounded-3xl p-4 sm:p-8 lg:grid-cols-[1fr_auto] lg:items-end">
         <div>
           <time dateTime={date} className="text-sm font-semibold tabular-nums text-violet-800">{date}</time>
           <h1 id="dashboard-title" className="mt-2 text-3xl font-bold tracking-tight text-violet-950 sm:text-4xl">今日学习</h1>
@@ -142,10 +142,10 @@ export function DashboardPage() {
             const subject = manifest.subjects.find((item) => item.id === progress.subjectId)
             if (!subject) return null
             return (
-              <Card key={subject.id} title={subject.name} className="flex flex-col p-4 shadow-none sm:p-5">
+              <Card key={subject.id} title={subject.name} className="flex flex-col p-4 sm:p-5">
                 <Progress value={progress.covered} max={progress.total} label={`${subject.name}题库覆盖率`} />
                 <p className="mt-2 text-sm tabular-nums text-slate-600">{progress.covered} / {progress.total} 题</p>
-                <dl className="mt-4 grid grid-cols-2 gap-3 rounded-xl bg-white/55 p-3">
+                <dl className="glass-stat mt-4 grid grid-cols-2 gap-3 rounded-xl p-3">
                   <div>
                     <dt className="text-xs text-slate-600">客观题正确率</dt>
                     <dd className="mt-1 text-xl font-semibold tabular-nums text-violet-950">

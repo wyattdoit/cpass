@@ -108,7 +108,7 @@ export function AppShell({ updatePrompt }: { updatePrompt?: ReactNode }) {
   }, [pathname])
 
   return (
-    <div className="app-canvas flex min-h-screen flex-col text-slate-900">
+    <div className="app-canvas flex min-h-screen flex-col">
       <a
         href="#main-content"
         className="skip-link"
@@ -126,7 +126,7 @@ export function AppShell({ updatePrompt }: { updatePrompt?: ReactNode }) {
             <img aria-hidden="true" src="./favicon.svg" className="size-9 rounded-xl" alt="" />
             <span>CPA PASS</span>
           </NavLink>
-          <nav aria-label="主导航" className="relative col-span-2 row-start-2 flex min-w-0 flex-wrap gap-x-1 border-t border-violet-100 pt-1 lg:col-span-1 lg:col-start-2 lg:row-start-1 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-4">
+          <nav aria-label="主导航" className="relative col-span-2 row-start-2 flex min-w-0 flex-wrap gap-x-1 border-t border-violet-300/40 pt-1 lg:col-span-1 lg:col-start-2 lg:row-start-1 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-4">
             {publicNavigation.map(([to, label]) => (
               <NavLink key={to} to={to} end className={navItemStyle}>{label}</NavLink>
             ))}
@@ -134,12 +134,12 @@ export function AppShell({ updatePrompt }: { updatePrompt?: ReactNode }) {
           </nav>
           <div className="col-start-2 row-start-1 min-w-0 justify-self-end lg:col-start-3">
             {signedIn ? (
-              <NavLink to="/settings" aria-label={displayName ? `${displayName}，个人中心` : undefined} className={({ isActive }) => `${navItemStyle({ isActive })} site-account-button gap-2 px-2 sm:px-3`}>
+              <NavLink to="/settings" aria-label={displayName ? `${displayName}，个人中心` : undefined} className={({ isActive }) => `${navItemStyle({ isActive })} gap-2 px-2 sm:px-3`}>
                 <AccountAvatar avatar={avatar} />
                 <span>个人中心</span>
               </NavLink>
             ) : (
-              <Button variant="secondary" className="site-account-button" aria-haspopup="dialog" onClick={() => setAccountOpen(true)}>登录</Button>
+              <Button variant="secondary" aria-haspopup="dialog" onClick={() => setAccountOpen(true)}>登录</Button>
             )}
           </div>
         </div>
