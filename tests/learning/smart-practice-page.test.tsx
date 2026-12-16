@@ -196,7 +196,7 @@ describe('章节练习页面', () => {
       },
     } })
     const chapterRow = screen.getByRole('heading', { name: firstChapter.title }).closest('li')
-    expect(chapterRow).toHaveTextContent('已完成 1 / 3 题 · 33%')
+    expect(chapterRow).toHaveTextContent('已完成 1 / 3 题 33%')
     await user.click(screen.getByRole('button', { name: `开始练习 ${firstChapter.title}` }))
     const input = createSession.mock.calls[0]?.[0]
     expect(input?.preserve_question_order).toBe(true)

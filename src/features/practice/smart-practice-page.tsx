@@ -16,6 +16,26 @@ import { filterPracticeQuestions, pickPracticeQuestions } from './practice-selec
 const filterOption = 'flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white/70 px-3 text-sm text-slate-700 has-checked:border-violet-500 has-checked:bg-violet-50 has-checked:text-violet-950'
 const noQuestions: readonly QuestionVersionRecord[] = []
 
+function ChapterProgress({ completed, total }: { completed: number; total: number }) {
+  if (!total) return <p className="text-xs text-slate-600">暂无题目</p>
+
+  const percentage = formatPercent(completed / total)
+  const badge = completed ? 'bg-violet-700 text-white' : 'bg-slate-100 text-slate-600'
+  return (
+    <div className="grid gap-1 md:flex md:items-center md:gap-4">
+      <p className="flex items-center justify-between gap-2 text-xs whitespace-nowrap text-slate-600 tabular-nums sm:text-sm md:w-52">
+        <span>
+          已完成 <strong className={`text-sm font-bold sm:text-base ${completed ? 'text-violet-800' : ''}`}>{completed}</strong> / {total} 题{' '}
+        </span>
+        <span className={`w-13 rounded-full py-1 text-center font-bold sm:w-14 ${badge}`}>{percentage}</span>
+      </p>
+      <div aria-hidden="true" className="h-1 overflow-hidden rounded-full bg-slate-300/70 md:h-1.5 md:max-w-48 md:flex-1">
+        <div className="h-full rounded-full bg-violet-600" style={{ width: percentage }} />
+      </div>
+    </div>
+  )
+}
+
 export function SmartPracticePage() {
   const { bank, loading, error: loadError } = useCurrentBank()
   const { createSession, dataLoading, sessions, projection, error: workspaceError } = useLearning()
@@ -134,21 +154,12 @@ export function SmartPracticePage() {
             {chapters.map((item) => {
               const pool = questionsByChapter.get(item.id) ?? noQuestions
               const { completed, total } = chapterTotals.get(item.id) ?? { completed: 0, total: 0 }
-              const percentage = formatPercent(total ? completed / total : 0)
               return (
                 <li key={item.id} className="py-2">
                   <div className="flex items-center justify-between gap-3">
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-                        <h3 className="min-w-0 text-sm font-semibold wrap-anywhere text-violet-950">{item.title}</h3>
-                        <p className="text-sm whitespace-nowrap tabular-nums text-slate-600">
-                          已完成 {completed} / {total} 题 ·{' '}
-                          <span className={`inline-block rounded-full px-2 py-1 text-xs font-semibold ${percentage === '0%' ? 'bg-slate-100 text-slate-600' : 'bg-violet-100 text-violet-800'}`}>
-                            {percentage}
-                          </span>
-                        </p>
-                      </div>
-                      {total === 0 && <p className="text-xs text-slate-600">暂无题目</p>}
+                    <div className="grid min-w-0 flex-1 items-center gap-x-4 gap-y-1 md:grid-cols-[36%_1fr]">
+                      <h3 className="min-w-0 text-sm font-semibold wrap-anywhere text-violet-950">{item.title}</h3>
+                      <ChapterProgress completed={completed} total={total} />
                     </div>
                     {pool.length > 0 && (
                       <Button

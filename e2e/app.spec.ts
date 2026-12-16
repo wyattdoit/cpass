@@ -207,7 +207,8 @@ test('章节练习在桌面和手机上每行显示一章', async ({ page }) => 
   const customPractice = chapters.getByRole('button', { name: '自定义组卷' })
   const longTitle = chapters.getByRole('heading', { name: '第六章 长期股权投资与合营安排' })
   const longRow = rows.filter({ has: page.getByRole('heading', { name: '第六章 长期股权投资与合营安排' }) })
-  const progress = longRow.getByText(/^已完成 \d+ \/ \d+ 题 · \d+%$/)
+  const progressText = /^已完成 \d+ \/ \d+ 题 \d+%$/
+  const progress = longRow.getByText(progressText)
   const start = chapters.getByRole('button', { name: '开始练习 第六章 长期股权投资与合营安排' })
   await expect(longTitle).toBeVisible()
   await expect(start).toBeVisible()
@@ -215,6 +216,8 @@ test('章节练习在桌面和手机上每行显示一章', async ({ page }) => 
 
   const desktopTitle = (await longTitle.boundingBox())!
   const desktopProgress = (await progress.boundingBox())!
+  const firstProgress = (await rows.first().getByText(progressText).boundingBox())!
+  expect(desktopProgress.x).toBe(firstProgress.x)
   expect(desktopProgress.x).toBeGreaterThan(desktopTitle.x + desktopTitle.width)
   expect(desktopProgress.y).toBeLessThan(desktopTitle.y + desktopTitle.height)
 
