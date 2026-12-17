@@ -10,6 +10,7 @@ import type { Projection } from '@/domain/projection.ts'
 import { LearningContext } from '@/features/learning/learning-context.ts'
 import type { LearningContextValue } from '@/features/learning/learning-context.ts'
 import { SmartPracticePage } from '@/features/practice/smart-practice-page.tsx'
+import { projectFixtures, submitted } from '../domain/fixtures.ts'
 import { contentBank, contentManifest } from './content-fixtures.ts'
 import { createLearningValue } from './page-test-utils.ts'
 
@@ -33,11 +34,13 @@ function renderPractice(options: { initialEntry?: string; projection?: Projectio
     const record = recordOfType(type)
     return { ...record, question: { ...record.question, subject_id: 'accounting' as const, chapter_id: chapterId, source: { ...record.question.source, label: sourceLabel } } }
   }
+  const secondSingle = makeRecord('single_choice', secondChapter.id, '斯尔')
+  secondSingle.question.id = crypto.randomUUID()
   const records = [
     makeRecord('single_choice', firstChapter.id, '东奥'),
     makeRecord('multiple_choice', firstChapter.id, '斯尔'),
     makeRecord('subjective', firstChapter.id, '斯尔'),
-    makeRecord('single_choice', secondChapter.id, '斯尔'),
+    secondSingle,
     ...Array.from({ length: options.extraQuestions ?? 0 }, () => {
       const record = makeRecord('single_choice', firstChapter.id, '斯尔')
       return { ...record, question: { ...record.question, id: globalThis.crypto.randomUUID() } }
@@ -197,10 +200,59 @@ describe('章节练习页面', () => {
     } })
     const chapterRow = screen.getByRole('heading', { name: firstChapter.title }).closest('li')
     expect(chapterRow).toHaveTextContent('已完成 1 / 3 题 33%')
+    await user.click(screen.getByRole('button', { name: `章节诊断 ${firstChapter.title}` }))
+    expect(chapterRow).toHaveTextContent('满分 0 / 已评分 0 题')
+    expect(chapterRow).toHaveTextContent('样本不足')
+    expect(screen.queryByRole('button', { name: /专项补弱/ })).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: `开始练习 ${firstChapter.title}` }))
     const input = createSession.mock.calls[0]?.[0]
     expect(input?.preserve_question_order).toBe(true)
     expect(input?.questions.map(({ question_type }) => question_type).at(-1)).toBe('multiple_choice')
+  })
+
+  it('按失分推荐补弱题型，显示真实可练题量，失败可重试且不混入其他章节', async () => {
+    const user = userEvent.setup()
+    const single = recordOfType('single_choice')
+    const multi = recordOfType('multiple_choice')
+    if (multi.question.type !== 'multiple_choice') throw new Error('缺少多选题')
+    const selected = multi.question.answer.slice(0, 1)
+    const attempts = [single, multi].map(({ question, content_hash }) => submitted({
+      event_id: crypto.randomUUID(), aggregate_id: question.id,
+      payload: {
+        question_type: question.type, question_version: question.version, content_hash,
+        answer: question.type === 'single_choice' ? { selected_option: 'X' } : { selected_options: selected },
+        max_score: question.max_score, correct: false, score: 0,
+      },
+    }))
+    const { firstChapter, createSession } = renderPractice({ projection: await projectFixtures(attempts) })
+    await user.click(screen.getByRole('button', { name: `章节诊断 ${firstChapter.title}` }))
+    const panel = within(screen.getByRole('region', { name: `${firstChapter.title} 章节诊断` }))
+    expect(panel.getByText(/漏选 1 题/)).toBeVisible()
+    expect(panel.getByLabelText('补练题型')).toHaveValue(multi.question.max_score > single.question.max_score ? 'multiple_choice' : 'single_choice')
+    await user.selectOptions(panel.getByLabelText('补练题型'), 'multiple_choice')
+    await user.selectOptions(panel.getByLabelText('训练题量'), '20')
+    createSession.mockRejectedValueOnce(new Error('写入失败'))
+    const start = panel.getByRole('button', { name: '专项补弱 1 题' })
+    await user.click(start)
+    expect(await screen.findByRole('alert')).toHaveTextContent('写入失败')
+    await user.click(start)
+    expect(createSession.mock.calls[1]?.[0].questions).toMatchObject([{ question_id: multi.question.id, chapter_id: firstChapter.id }])
+    expect(await screen.findByText('会话已创建')).toBeVisible()
+  })
+
+  it('诊断链接恢复已展开的章节，切换科目后清除诊断', async () => {
+    const user = userEvent.setup()
+    const firstChapter = bank.chapters.find(chapter => chapter.subject_id === 'accounting')!
+    renderPractice({ initialEntry: `/practice?subject=accounting&diagnosis=${firstChapter.id}` })
+    const toggle = screen.getByRole('button', { name: `章节诊断 ${firstChapter.title}` })
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    await user.click(toggle)
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    await user.click(toggle)
+    await user.selectOptions(screen.getByLabelText('科目'), 'taxation')
+    expect(screen.queryByRole('region', { name: /章节诊断/ })).not.toBeInTheDocument()
+    await user.selectOptions(screen.getByLabelText('科目'), 'accounting')
+    expect(screen.getByRole('button', { name: `章节诊断 ${firstChapter.title}` })).toHaveAttribute('aria-expanded', 'false')
   })
 
   it.each(['按章快捷', '自定义组卷'])('%s兼容超出单场上限的历史偏好', async (entry) => {

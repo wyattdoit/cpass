@@ -14,6 +14,7 @@ import { answerText, correctAnswerLetters, formatPercent, QUESTION_TYPE_LABELS, 
 
 import type { DraftAiGrade } from './draft-ai-feedback.tsx'
 import { QuestionCard, SubjectiveMarkdown } from './question-card.tsx'
+import { TrainingSummary } from './training-summary.tsx'
 import { SelfGradeForm } from './self-grade-form.tsx'
 
 interface SessionResultsProps {
@@ -168,6 +169,7 @@ export function SessionResults({ bank, final, events, projection, draftGrades }:
           {counts.assessed > 0 && <Badge variant="info">已自评 {counts.assessed}</Badge>}
           {exam && counts.pending === 0 && <Badge variant={passed ? 'success' : 'error'}>{passed ? '达到合格分' : '未达到合格分'}</Badge>}
         </div>
+        {final.mode === 'practice' && <TrainingSummary bank={bank} final={final} />}
       </Card>
       <Card aria-labelledby="session-question-results">
         <h2 id="session-question-results" className="mb-3 text-lg font-bold text-violet-950">逐题结果</h2>

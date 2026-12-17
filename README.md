@@ -44,6 +44,12 @@ VITE_SUPABASE_PUBLISHABLE_KEY=
 
 `secret`、`service_role`、数据库密码、访问令牌以及 OAuth Client Secret 均不得写入任何 `VITE_` 变量、前端源码或本仓库的示例环境文件。
 
+## 章节诊断与专项补弱
+
+进入「章节练习」，点任一章的「诊断」。练习进度包含已保存的作答草稿。掌握率只看当前版本每题最近一次有效作答，按满分题数除以已评分题数计算。待自评不计失分，部分得分的主观题只扣未拿到的分数。满 20 次评分后可比较前后两组各 10 次作答的满分率。
+
+「优先补练」列出本科目至少有 5 道已评分题、仍有失分且掌握率最低的 3 章。专项补弱默认推荐失分最多的题型，先练连续两次失分的题，再练其余失分题，最后用同章同题型的新题补足。章节自测优先抽本章新题。交卷后可查看旧错题纠正情况，单章练习还能返回该章诊断。
+
 ## 主观题 AI 批改
 
 **管理员配置。** 打开本站使用的 Supabase 项目，进入 **Edge Functions → Secrets**。新增 `DEEPSEEK_API_KEY`，将已有的 DeepSeek Platform Key 粘贴到值里并保存。Key 由 `grade-subjective` 服务端函数读取。配置入口见 [Supabase 官方文档](https://supabase.com/docs/guides/functions/secrets)。

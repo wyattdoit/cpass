@@ -10,6 +10,8 @@ import { useLearning } from '@/features/learning/learning-context.ts'
 import { QuestionCollectionHeader, QuestionFilterCard } from '@/features/learning/question-collection-layout.tsx'
 import { formatPercent, QUESTION_TYPE_LABELS, sessionDefinitions } from '@/features/learning/question-utils.ts'
 import { useCurrentBank } from '@/features/learning/use-current-bank.ts'
+import { chapterDiagnostics } from './chapter-diagnostics.ts'
+import { ChapterPanel, WeakChapters } from './chapter-report.tsx'
 import { chapterProgress, practicedQuestionIds } from './practice-progress.ts'
 import { filterPracticeQuestions, pickPracticeQuestions } from './practice-selection.ts'
 
@@ -75,6 +77,8 @@ export function SmartPracticePage() {
     subjectId: subject, chapterId: chapter, sources, types,
   }) : [], [chapterPool, chapter, subject, sources, types])
   const practiced = useMemo(() => practicedQuestionIds(projection), [projection])
+  const reports = useMemo(() => chapterDiagnostics(subjectQuestions, projection), [subjectQuestions, projection])
+  const diagnosis = search.get('diagnosis')
   const chapterTotals = useMemo(() => chapterProgress(subjectQuestions.map(({ question }) => question), practiced), [subjectQuestions, practiced])
 
   if (loading || dataLoading) return <Loading label={dataLoading ? '正在读取练习偏好…' : '正在加载并校验题库'} />
@@ -89,6 +93,18 @@ export function SmartPracticePage() {
     setSources([])
     setStartError(undefined)
     setSearch({ subject: value }, { replace: true })
+  }
+
+  function showDiagnosis(id: string | null) {
+    if (!subject) return
+    if (id && id === diagnosis) {
+      const panel = document.getElementById(`diagnosis-${id}`)
+      panel?.focus({ preventScroll: true })
+      panel?.scrollIntoView({ block: 'start' })
+      return
+    }
+    setStartError(undefined)
+    setSearch(id ? { subject, diagnosis: id } : { subject }, { replace: true })
   }
 
   function changeChapter(value: string) {
@@ -107,12 +123,15 @@ export function SmartPracticePage() {
     setStartError(undefined)
   }
 
-  async function start(entry: string, pool: readonly QuestionVersionRecord[], limit: number) {
-    if (!bank || !subject || startDisabled || pool.length === 0) return
+  function start(entry: string, pool: readonly QuestionVersionRecord[], limit: number) {
+    return startSelected(entry, pickPracticeQuestions(pool, limit, practiced, 'random-selection'))
+  }
+
+  async function startSelected(entry: string, records: readonly QuestionVersionRecord[]) {
+    if (!bank || !subject || startDisabled || records.length === 0) return
     setStarting(entry)
     setStartError(undefined)
     try {
-      const records = pickPracticeQuestions(pool, limit, practiced, 'random-selection')
       const sessionId = await createSession({ mode: 'practice', bank_release: bank.release, subject_id: subject, questions: sessionDefinitions(records), preserve_question_order: true })
       navigate(`/session/${sessionId}`)
     } catch (cause) {
@@ -149,10 +168,13 @@ export function SmartPracticePage() {
           }}>自定义组卷</Button>
         </div>
         <p className="text-sm text-slate-600">每章最多抽取 {chapterCount} 题，优先练习未做题。</p>
+        <WeakChapters chapters={chapters} reports={reports} onOpen={showDiagnosis} />
         {chapters.length === 0 ? <p className="text-sm text-slate-600">本科目暂无章节。</p> : (
           <ul role="list" className="divide-y divide-slate-200">
             {chapters.map((item) => {
               const pool = questionsByChapter.get(item.id) ?? noQuestions
+              const report = reports.get(item.id)
+              const expanded = diagnosis === item.id
               const { completed, total } = chapterTotals.get(item.id) ?? { completed: 0, total: 0 }
               return (
                 <li key={item.id} className="py-2">
@@ -162,18 +184,39 @@ export function SmartPracticePage() {
                       <ChapterProgress completed={completed} total={total} />
                     </div>
                     {pool.length > 0 && (
-                      <Button
-                        variant="secondary"
-                        className="shrink-0 px-3 whitespace-nowrap"
-                        aria-label={`开始练习 ${item.title}`}
-                        aria-busy={starting === item.id}
-                        disabled={startDisabled}
-                        onClick={() => void start(item.id, pool, chapterCount)}
-                      >
-                        {starting === item.id ? '正在组卷…' : '开始练习'}
-                      </Button>
+                      <div className="flex shrink-0 flex-col items-stretch gap-1 sm:flex-row sm:items-center sm:gap-2">
+                        <Button
+                          variant="ghost"
+                          className="px-3"
+                          aria-label={`章节诊断 ${item.title}`}
+                          aria-expanded={expanded}
+                          aria-controls={expanded ? `diagnosis-${item.id}` : undefined}
+                          disabled={starting !== null}
+                          onClick={() => showDiagnosis(expanded ? null : item.id)}
+                        >
+                          {expanded ? '收起' : '诊断'}<span aria-hidden="true">{expanded ? '⌃' : '⌄'}</span>
+                        </Button>
+                        <Button
+                          variant="secondary"
+                          className="shrink-0 px-3 whitespace-nowrap"
+                          aria-label={`开始练习 ${item.title}`}
+                          aria-busy={starting === item.id}
+                          disabled={startDisabled}
+                          onClick={() => void start(item.id, pool, chapterCount)}
+                        >
+                          {starting === item.id ? '正在组卷…' : '开始练习'}
+                        </Button>
+                      </div>
                     )}
                   </div>
+                  {expanded && report && <ChapterPanel
+                    chapter={item}
+                    report={report}
+                    records={pool}
+                    practiced={practiced}
+                    disabled={startDisabled}
+                    onStart={records => void startSelected(item.id, records)}
+                  />}
                   {startError?.entry === item.id && <p role="alert" className="mt-2 text-sm text-red-700">{startError.message}</p>}
                 </li>
               )
