@@ -1,6 +1,7 @@
 import { createContext, useContext } from 'react'
 
 import type { LocalEventStore } from '@/data/local/event-store.ts'
+import type { RequestAiDiagnosis } from '@/data/supabase/chapter-diagnosis-api.ts'
 import type { AiGradingUsage, RequestAiGrade } from '@/data/supabase/subjective-grading-api.ts'
 import type { SyncEngine } from '@/data/sync/sync-engine.ts'
 
@@ -12,6 +13,7 @@ export interface AuthContextValue extends AuthSnapshot {
   sync: SyncEngine | null
   avatar: AvatarId
   requestAiGrade?: RequestAiGrade | undefined
+  requestAiDiagnosis?: RequestAiDiagnosis | undefined
   getAiGradingUsage?: (() => Promise<AiGradingUsage>) | undefined
   signInWithPassword?: ((username: string, password: string) => Promise<void>) | undefined
   signUpWithPassword?: ((username: string, password: string) => Promise<void>) | undefined

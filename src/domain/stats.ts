@@ -7,7 +7,7 @@ export function shanghaiDate(timestamp: string): string {
   return dayFormatter.format(new Date(timestamp))
 }
 
-function addDays(date: string, amount: number): string {
+export function addDays(date: string, amount: number): string {
   const [year = 1970, month = 1, day = 1] = date.split('-').map(Number)
   return new Date(Date.UTC(year, month - 1, day + amount)).toISOString().slice(0, 10)
 }

@@ -6,7 +6,7 @@ import { DashboardPage } from './dashboard-page.tsx'
 export function AuthenticatedHome() {
   const auth = useAuth()
   return (
-    <LearningProvider key={auth.userId} store={auth.store} requestAiGrade={auth.requestAiGrade}>
+    <LearningProvider key={auth.userId} store={auth.store} requestAiGrade={auth.requestAiGrade} requestAiDiagnosis={auth.requestAiDiagnosis}>
       <div className="grid grid-cols-1 gap-5">
         <div className="empty:hidden text-sm text-slate-600"><SyncStatus /></div>
         <DashboardPage />

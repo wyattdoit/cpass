@@ -7,11 +7,13 @@ import { Card } from '@/components/ui/Card.tsx'
 import { Empty } from '@/components/ui/Empty.tsx'
 import { Loading } from '@/components/ui/Loading.tsx'
 import { Progress } from '@/components/ui/Progress.tsx'
+import { MAX_SESSION_QUESTIONS } from '@/domain/primitives.ts'
+import { useReviewSchedule } from '@/features/learning/use-review-schedule.ts'
 import { planDay } from '@/domain/planner.ts'
 import { useLearning } from '@/features/learning/learning-context.ts'
 import { sessionOrder } from '@/domain/session-order.ts'
 import { useStatistics } from '@/features/learning/use-statistics.ts'
-import { formatDuration, formatPercent, latestPlan, recordForQuestion, sessionDefinitions, today } from '@/features/learning/question-utils.ts'
+import { formatDuration, formatPercent, latestPlan, recordForQuestion, sessionDefinitions } from '@/features/learning/question-utils.ts'
 import { practicedQuestionIds } from '@/features/practice/practice-progress.ts'
 import { buildSubjectProgress } from './subject-progress.ts'
 import { SubjectSettings } from './subject-settings.tsx'
@@ -22,7 +24,7 @@ export function DashboardPage() {
   const navigate = useNavigate()
   const [starting, setStarting] = useState(false)
   const [startError, setStartError] = useState<string | null>(null)
-  const date = today()
+  const { date, schedule } = useReviewSchedule()
   const plan = latestPlan(projection)
   const hasLearningHistory = (projection?.effectiveAttempts.length ?? 0) > 0 || Object.keys(projection?.sessions ?? {}).length > 0
   const subjectProgress = useMemo(
@@ -33,13 +35,13 @@ export function DashboardPage() {
   )
   const currentIds = manifest?.questions.filter((question) => !plan || plan.subject_ids.includes(question.subject_id)).map((question) => question.id) ?? []
   const attempted = [...practicedQuestionIds(projection)]
-  const unmastered = Object.entries(projection?.questions ?? {}).filter(([, value]) => value.mastery === 'unmastered').map(([id]) => id)
-  const dayPlan = plan && projection ? planDay({ plan, currentQuestionIds: currentIds, attemptedQuestionIds: attempted, unmasteredQuestionIds: unmastered, projection, today: date }) : null
-  const dailyIds = [...(dayPlan?.new_question_ids ?? []), ...(dayPlan?.review_question_ids ?? [])]
+  const dayPlan = plan && projection ? planDay({ plan, currentQuestionIds: currentIds, attemptedQuestionIds: attempted, schedule, projection, today: date }) : null
+  const dailyIds = [...(dayPlan?.review_question_ids ?? []), ...(dayPlan?.new_question_ids ?? [])]
+  const overdue = schedule.filter(item => item.due < date && (!plan || plan.subject_ids.includes(item.subject))).length
   const questionsById = new Map(manifest?.questions.map((question) => [question.id, question]))
   const firstDailyId = dailyIds[0]
   const nextSubject = firstDailyId ? questionsById.get(firstDailyId)?.subject_id : undefined
-  const nextBatchIds = dailyIds.filter((id) => questionsById.get(id)?.subject_id === nextSubject)
+  const nextBatchIds = dailyIds.filter((id) => questionsById.get(id)?.subject_id === nextSubject).slice(0, MAX_SESSION_QUESTIONS)
   const activeSessions = Object.values(projection?.sessions ?? {}).filter((session) => session.status === 'active' && session.checkpoint).sort((a, b) => (b.checkpoint?.checkpoint_client_at ?? '').localeCompare(a.checkpoint?.checkpoint_client_at ?? ''))
   const recentSessions = Object.values(projection?.sessions ?? {}).filter((session) => session.status === 'finalized' && session.final).sort((a, b) => (b.final?.final_at ?? '').localeCompare(a.final?.final_at ?? '')).slice(0, 5)
   const coveredIds = new Set(statistics?.stats.current_covered_question_ids)
@@ -119,9 +121,12 @@ export function DashboardPage() {
               : <Button asChild variant="ghost"><Link to="/plan">设置学习计划</Link></Button>)}
           </div>
           {nextBatchIds.length > 0 && <p className="mt-3 text-sm text-slate-600">今日任务按科目分场练习，完成本科后可继续下一科。</p>}
+          <Link className="mt-2 inline-flex min-h-11 items-center text-sm font-semibold text-violet-800 underline underline-offset-4" to="/review?type=spaced">
+            间隔复习与未来 7 天安排{overdue > 0 && ` · ${overdue} 题逾期`}
+          </Link>
           {startError && <p role="alert" className="mt-3 text-sm text-red-700">{startError}</p>}
         </div>
-        <dl className="glass-stat grid grid-cols-4 divide-x divide-violet-100/70 rounded-xl py-3 text-center">
+        <dl className="glass-stat grid grid-cols-3 divide-x divide-violet-100/70 rounded-xl py-3 text-center">
           {tasks.map(([label, value]) => (
             <div key={label} className="px-1 sm:px-4">
               <dt className="text-xs font-medium text-slate-600 sm:text-sm">{label}</dt>

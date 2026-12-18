@@ -7,6 +7,7 @@ import type { ChapterMeta, QuestionType, QuestionVersionRecord } from '@/domain/
 import { QUESTION_TYPES } from '@/domain/primitives.ts'
 import { formatPercent, QUESTION_TYPE_LABELS, shuffled } from '@/features/learning/question-utils.ts'
 import { MIN_GRADED, rankWeakChapters, trainingPool, type ChapterReport } from './chapter-diagnostics.ts'
+import { AiChapterAdvice } from './ai-chapter-advice.tsx'
 import { pickPracticeQuestions } from './practice-selection.ts'
 
 export function WeakChapters({ chapters, reports, onOpen }: {
@@ -78,6 +79,7 @@ function DiagnosisSummary({ report, total }: { report: ChapterReport; total: num
 }
 
 interface ChapterPanelProps {
+  subject: string
   chapter: ChapterMeta
   report: ChapterReport
   records: readonly QuestionVersionRecord[]
@@ -86,7 +88,7 @@ interface ChapterPanelProps {
   onStart(records: readonly QuestionVersionRecord[]): void
 }
 
-export function ChapterPanel({ chapter, report, records, practiced, disabled, onStart }: ChapterPanelProps) {
+export function ChapterPanel({ subject, chapter, report, records, practiced, disabled, onStart }: ChapterPanelProps) {
   const panel = useRef<HTMLElement>(null)
   const [count, setCount] = useState(10)
   const [choice, setChoice] = useState<QuestionType | null>(null)
@@ -112,6 +114,7 @@ export function ChapterPanel({ chapter, report, records, practiced, disabled, on
   return (
     <section ref={panel} tabIndex={-1} id={`diagnosis-${chapter.id}`} aria-label={`${chapter.title} 章节诊断`} className="glass-well mt-2 grid min-w-0 scroll-mt-56 gap-4 sm:scroll-mt-36 rounded-2xl p-4 text-sm text-slate-700 tabular-nums sm:p-5 lg:grid-cols-2 lg:gap-x-8">
       <DiagnosisSummary report={report} total={records.length} />
+      {report.graded > 0 && <AiChapterAdvice subject={subject} chapter={chapter.title} report={report} stems={missed.map(record => record.question.stem)} />}
       <div className="grid min-w-0 content-start gap-3 lg:border-l lg:border-slate-300/70 lg:pl-8">
         <div>
           <h4 className="font-bold text-violet-950">{report.weakest ? `${QUESTION_TYPE_LABELS[report.weakest]}失分最多 · ${report.types[report.weakest].lost} 分` : '章节自测'}</h4>

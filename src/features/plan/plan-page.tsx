@@ -4,6 +4,8 @@ import { Button } from '@/components/ui/Button.tsx'
 import { Card } from '@/components/ui/Card.tsx'
 import { Input } from '@/components/ui/Input.tsx'
 import { Loading } from '@/components/ui/Loading.tsx'
+import { useReviewSchedule } from '@/features/learning/use-review-schedule.ts'
+import { practicedQuestionIds } from '@/features/practice/practice-progress.ts'
 import { planDay } from '@/domain/planner.ts'
 import type { Manifest, SubjectId } from '@/domain/content.ts'
 import type { Plan } from '@/domain/events.ts'
@@ -33,6 +35,7 @@ function PlanForm({ manifest, projection, saved, onMessage }: {
   onMessage: (message: PlanMessage | null) => void
 }) {
   const { savePlan } = useLearning()
+  const { date, schedule: reviews } = useReviewSchedule()
   const [examDate, setExamDate] = useState(saved?.exam_date ?? today())
   const [subjects, setSubjects] = useState<SubjectId[]>(saved?.subject_ids ?? manifest.subjects.map((subject) => subject.id))
   const [dailyNew, setDailyNew] = useState(saved?.daily_new_questions ?? 10)
@@ -53,10 +56,10 @@ function PlanForm({ manifest, projection, saved, onMessage }: {
   const dayPlan = projection ? planDay({
     plan: previewPlan,
     currentQuestionIds: currentIds,
-    attemptedQuestionIds: projection.effectiveAttempts.map((attempt) => attempt.aggregate_id),
-    unmasteredQuestionIds: Object.entries(projection.questions).filter(([, value]) => value.mastery === 'unmastered').map(([id]) => id),
+    attemptedQuestionIds: [...practicedQuestionIds(projection)],
+    schedule: reviews,
     projection,
-    today: today(),
+    today: date,
   }) : null
 
   const submit = async () => {
@@ -82,7 +85,7 @@ function PlanForm({ manifest, projection, saved, onMessage }: {
 
   return (
     <div className="grid gap-6">
-      <div><h1 className="text-3xl font-bold text-violet-950">学习计划</h1><p className="mt-2 text-slate-600">每天优先分配未做题和未掌握错题，不为凑数量重复造题。</p></div>
+      <div><h1 className="text-3xl font-bold text-violet-950">学习计划</h1><p className="mt-2 text-slate-600">今天先复习到期题，再练新题。首次满分 7 天后复习，失分次日再练。每日复习设为 0 可关闭计划内复习。</p></div>
       <Card title="计划设置">
         <div className="grid gap-4 sm:grid-cols-3"><Input id="exam-date" label="目标考试日" type="date" value={examDate} onChange={(event) => setExamDate(event.target.value)} /><Input id="daily-new" label="每日新题" type="number" min={0} max={100} value={dailyNew} onChange={(event) => setDailyNew(Math.max(0, Number(event.target.value)))} /><Input id="daily-review" label="每日复习" type="number" min={0} max={100} value={dailyReview} onChange={(event) => setDailyReview(Math.max(0, Number(event.target.value)))} /></div>
         <fieldset className="mt-5"><legend className="font-semibold">目标科目</legend><div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{manifest.subjects.map((subject) => <label key={subject.id} className="flex min-h-11 items-center gap-2 rounded-xl border border-slate-200 p-3"><input type="checkbox" className="size-5" checked={subjects.includes(subject.id)} onChange={() => setSubjects((previous) => previous.includes(subject.id) ? previous.filter((id) => id !== subject.id) : [...previous, subject.id])} />{subject.name}</label>)}</div></fieldset>

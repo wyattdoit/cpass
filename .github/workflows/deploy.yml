@@ -47,6 +47,7 @@ jobs:
       - name: Deploy account and grading functions
         run: |
           npx --yes supabase@3.4.0 functions deploy grade-subjective --use-api --yes
+          npx --yes supabase@3.4.0 functions deploy diagnose-chapter --use-api --yes
           npx --yes supabase@3.4.0 functions deploy account-credentials --no-verify-jwt --use-api --yes
       - name: Verify account function responds
         run: |
@@ -58,6 +59,9 @@ jobs:
           status="$(curl "${curl_args[@]}" "https://${SUPABASE_PROJECT_REF}.supabase.co/functions/v1/account-credentials")"
           echo "Account function returned HTTP $status for invalid input"
           test "$status" = 400
+          status="$(curl "${curl_args[@]}" --header "Authorization: Bearer invalid" "https://${SUPABASE_PROJECT_REF}.supabase.co/functions/v1/diagnose-chapter")"
+          echo "Chapter diagnosis function returned HTTP $status for invalid credentials"
+          test "$status" = 401
 
   pages:
     needs: [verify, migrate]

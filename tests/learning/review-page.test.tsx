@@ -82,3 +82,43 @@ describe('个人错题集', () => {
     expect(screen.queryByText(record.question.stem)).not.toBeInTheDocument()
   })
 })
+
+describe('间隔复习', () => {
+  it('逾期题按到期顺序分科组卷，切换科目和重试不打乱顺序', async () => {
+    const user = userEvent.setup()
+    const single = testBank.questions.find(item => item.question.type === 'single_choice')!
+    const items = ['accounting', 'taxation', 'accounting'] as const
+    const questions = items.map(subject_id => ({
+      ...single, question: { ...single.question, subject_id, id: crypto.randomUUID() },
+    }))
+    const attempts = [2, 1, 0].map((i, day) => {
+      const { question, content_hash } = questions[i]!
+      return submitted({
+        event_id: crypto.randomUUID(), aggregate_id: question.id, client_at: new Date(Date.UTC(2020, 0, day + 1)).toISOString(),
+        payload: { subject_id: question.subject_id, content_hash, question_version: question.version, max_score: question.max_score, score: question.max_score },
+      })
+    })
+    const createSession = vi.fn().mockRejectedValueOnce(new Error('保存失败')).mockResolvedValue('session')
+    const value = createLearningValue({ createSession, projection: { ...emptyProjection, effectiveAttempts: attempts } })
+    value.bank = { ...testBank, questions }
+    value.manifest = { ...value.manifest!, questions: questions.map(({ question, content_hash }) => ({ ...question, content_hash })) }
+    render(
+      <MemoryRouter initialEntries={['/review?type=spaced']}>
+        <LearningContext.Provider value={value}><ReviewPage /></LearningContext.Provider>
+      </MemoryRouter>,
+    )
+    expect(screen.getByText(/其中 3 题逾期/)).toBeVisible()
+    const scope = screen.getByLabelText('复习范围')
+    await user.selectOptions(scope, 'taxation')
+    expect(screen.getByRole('button', { name: '开始复习 · 税法 1 题' })).toBeVisible()
+    await user.selectOptions(scope, 'all')
+    const button = screen.getByRole('button', { name: '开始复习 · 会计 2 题' })
+    await user.click(button)
+    expect(await screen.findByRole('alert')).toHaveTextContent('保存失败')
+    await user.click(button)
+    expect(createSession.mock.calls[1]?.[0]).toMatchObject({
+      subject_id: 'accounting', preserve_question_order: true,
+      questions: [{ question_id: questions[2]!.question.id }, { question_id: questions[0]!.question.id }],
+    })
+  })
+})

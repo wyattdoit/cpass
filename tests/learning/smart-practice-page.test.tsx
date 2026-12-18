@@ -26,7 +26,7 @@ function recordOfType(type: QuestionType): QuestionVersionRecord {
   return record
 }
 
-function renderPractice(options: { initialEntry?: string; projection?: Projection; dataLoading?: boolean; extraQuestions?: number } = {}) {
+function renderPractice(options: { initialEntry?: string; projection?: Projection; dataLoading?: boolean; extraQuestions?: number; requestAiDiagnosis?: LearningContextValue['requestAiDiagnosis'] } = {}) {
   const chapters = bank.chapters.filter((chapter) => chapter.subject_id === 'accounting')
   const [firstChapter, secondChapter] = chapters
   if (!firstChapter || !secondChapter) throw new Error('missing chapter fixtures')
@@ -73,6 +73,7 @@ function renderPractice(options: { initialEntry?: string; projection?: Projectio
     submitSelfGrade: vi.fn(),
     savePlan: vi.fn(),
     savePracticePreferences: vi.fn(),
+    requestAiDiagnosis: options.requestAiDiagnosis,
   }
   render(
     <MemoryRouter initialEntries={[options.initialEntry ?? '/practice?subject=accounting']}>
@@ -283,5 +284,39 @@ describe('章节练习页面', () => {
     }
     expect(screen.getByRole('button', { name: '开始随机练习' })).toBeDisabled()
     expect(screen.getByText('请至少选择一种题型。')).toBeInTheDocument()
+  })
+  it('AI 只在点击后解读本章，发送统计和错题题干但不发送作答', async () => {
+    const user = userEvent.setup()
+    const single = recordOfType('single_choice')
+    const event = submitted({
+      event_id: crypto.randomUUID(), aggregate_id: single.question.id,
+      payload: { content_hash: single.content_hash, question_version: single.question.version, max_score: single.question.max_score, answer: { selected_option: '私密作答' }, correct: false, score: 0 },
+    })
+    const requestAiDiagnosis = vi.fn().mockResolvedValue({ summary: '先练本章单选题', steps: ['纠正错题', '完成专项练习', '按期复习'] })
+    const { firstChapter } = renderPractice({ projection: await projectFixtures([event]), requestAiDiagnosis })
+    await user.click(screen.getByRole('button', { name: `章节诊断 ${firstChapter.title}` }))
+    expect(requestAiDiagnosis).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('button', { name: 'AI 解读本章' }))
+    expect(await screen.findByText('先练本章单选题')).toBeVisible()
+    expect(screen.getByText('纠正错题')).toBeVisible()
+    const input = requestAiDiagnosis.mock.calls[0]?.[0]
+    expect(input).toMatchObject({ chapter: firstChapter.title, graded: 1, mastered: 0, examples: [single.question.stem] })
+    expect(JSON.stringify(input)).not.toContain('私密作答')
+    expect(input).not.toHaveProperty('answer')
+    expect(screen.getByRole('button', { name: /专项补弱/ })).toBeEnabled()
+  })
+
+  it('AI 服务失败时保留章节统计和专项练习，可重试', async () => {
+    const user = userEvent.setup()
+    const single = recordOfType('single_choice')
+    const event = submitted({ aggregate_id: single.question.id, payload: { content_hash: single.content_hash, question_version: single.question.version, max_score: single.question.max_score, correct: false, score: 0 } })
+    const requestAiDiagnosis = vi.fn().mockRejectedValueOnce(new Error('AI 暂时不可用')).mockResolvedValueOnce({ summary: '重试成功', steps: ['一', '二', '三'] })
+    const { firstChapter } = renderPractice({ projection: await projectFixtures([event]), requestAiDiagnosis })
+    await user.click(screen.getByRole('button', { name: `章节诊断 ${firstChapter.title}` }))
+    await user.click(screen.getByRole('button', { name: 'AI 解读本章' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('AI 暂时不可用')
+    expect(screen.getByRole('button', { name: /专项补弱/ })).toBeEnabled()
+    await user.click(screen.getByRole('button', { name: 'AI 解读本章' }))
+    expect(await screen.findByText('重试成功')).toBeVisible()
   })
 })

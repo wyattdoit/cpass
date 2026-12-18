@@ -4,6 +4,7 @@ import type { ReactNode } from 'react'
 import { useAppConfig } from '@/app/config.ts'
 import { SupabaseEventApi } from '@/data/supabase/event-api.ts'
 import type { EventGateway } from '@/data/supabase/event-api.ts'
+import type { RequestAiDiagnosis } from '@/data/supabase/chapter-diagnosis-api.ts'
 import type { AiGradingUsage, RequestAiGrade } from '@/data/supabase/subjective-grading-api.ts'
 import { SyncEngine } from '@/data/sync/sync-engine.ts'
 import type { SyncEngineOptions } from '@/data/sync/sync-engine.ts'
@@ -43,6 +44,7 @@ type CloudServices = {
   gateway: AuthGateway
   events: EventGateway
   requestAiGrade: RequestAiGrade
+  requestAiDiagnosis: RequestAiDiagnosis
   getAiGradingUsage: () => Promise<AiGradingUsage>
 }
 
@@ -73,6 +75,10 @@ export function AuthProvider({ children, gateway: suppliedGateway, eventGateway:
         requestAiGrade: async (question, answer) => {
           const { requestSubjectiveGrade } = await import('@/data/supabase/subjective-grading-api.ts')
           return requestSubjectiveGrade(client, question, answer)
+        },
+        requestAiDiagnosis: async (input) => {
+          const { requestChapterDiagnosis } = await import('@/data/supabase/chapter-diagnosis-api.ts')
+          return requestChapterDiagnosis(client, input)
         },
         getAiGradingUsage: async () => {
           const { getSubjectiveGradingUsage } = await import('@/data/supabase/subjective-grading-api.ts')
@@ -151,6 +157,7 @@ export function AuthProvider({ children, gateway: suppliedGateway, eventGateway:
     store,
     sync,
     requestAiGrade: onlineCloud?.requestAiGrade,
+    requestAiDiagnosis: onlineCloud?.requestAiDiagnosis,
     getAiGradingUsage: onlineCloud?.getAiGradingUsage,
     signInWithPassword: controller && gateway?.authenticateWithPassword
       ? (username, password) => controller.authenticateWithPassword('sign-in', username, password) : undefined,

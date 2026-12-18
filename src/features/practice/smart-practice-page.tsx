@@ -148,6 +148,7 @@ export function SmartPracticePage() {
         description="选择一章直接开练，也可以按题型和来源自定义组卷。"
         actions={(
           <>
+            <Button asChild variant="secondary"><Link to="/review?type=spaced">间隔复习</Link></Button>
             <Button asChild><Link to="/cases">实务案例</Link></Button>
             <Button asChild variant="secondary"><Link to={subject ? `/bank?subject=${subject}` : '/bank'}>去题库手动选题</Link></Button>
           </>
@@ -210,6 +211,7 @@ export function SmartPracticePage() {
                     )}
                   </div>
                   {expanded && report && <ChapterPanel
+                    subject={bank.subjects.find(entry => entry.id === item.subject_id)?.name ?? item.subject_id}
                     chapter={item}
                     report={report}
                     records={pool}

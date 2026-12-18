@@ -26,9 +26,10 @@ interface LearningProviderProps {
   storeLoading?: boolean
   storeError?: string | undefined
   requestAiGrade?: LearningContextValue['requestAiGrade']
+  requestAiDiagnosis?: LearningContextValue['requestAiDiagnosis']
 }
 
-export function LearningProvider({ children, store, storeLoading = false, storeError, requestAiGrade }: LearningProviderProps) {
+export function LearningProvider({ children, store, storeLoading = false, storeError, requestAiGrade, requestAiDiagnosis }: LearningProviderProps) {
   const repository = useMemo(() => new QuestionRepository(), [])
   const downloads = useMemo(() => new QuestionDownloads(repository), [repository])
   const sessions = useMemo(() => store ? new SessionService(store) : null, [store])
@@ -221,6 +222,7 @@ export function LearningProvider({ children, store, storeLoading = false, storeE
     toggleFavorite,
     submitSelfGrade,
     requestAiGrade,
+    requestAiDiagnosis,
     savePlan,
     savePracticePreferences,
   }

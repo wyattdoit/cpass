@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 
 import { Badge } from '@/components/ui/Badge.tsx'
 import { Button } from '@/components/ui/Button.tsx'
@@ -16,9 +16,9 @@ import { useLearning } from '@/features/learning/learning-context.ts'
 import { useCurrentBank } from '@/features/learning/use-current-bank.ts'
 import { formatPercent, sessionDefinitions } from '@/features/learning/question-utils.ts'
 import { SelfGradeForm } from '@/features/practice/self-grade-form.tsx'
-import { useNavigate } from 'react-router-dom'
+import { SpacedReviewPanel } from './spaced-review-panel.tsx'
 
-const tabs = [{ id: 'wrong', label: '个人错题集' }, { id: 'favorites', label: '收藏' }, { id: 'pending', label: '待自评' }, { id: 'history', label: '历史记录' }] as const
+const tabs = [{ id: 'wrong', label: '个人错题集' }, { id: 'spaced', label: '间隔复习' }, { id: 'favorites', label: '收藏' }, { id: 'pending', label: '待自评' }, { id: 'history', label: '历史记录' }] as const
 
 type ReviewTab = (typeof tabs)[number]['id']
 
@@ -82,7 +82,7 @@ export function ReviewPage() {
     setError(null)
     setStarting(true)
     try {
-      const sessionId = await createSession({ mode: 'practice', bank_release: bank.release, subject_id: subjectId, questions: sessionDefinitions(selectedRecords) })
+      const sessionId = await createSession({ mode: 'practice', bank_release: bank.release, subject_id: subjectId, questions: sessionDefinitions(selectedRecords), preserve_question_order: selected === 'spaced' })
       navigate(`/session/${sessionId}`)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause))
@@ -97,6 +97,7 @@ export function ReviewPage() {
     <div className="grid gap-6">
       <h1 className="text-3xl font-bold text-violet-950">{selected === 'wrong' ? '个人错题集' : '学习复盘'}</h1>
       <div role="group" aria-label="复盘类型" className="flex flex-wrap gap-2">{tabs.map((tab) => <Button key={tab.id} aria-pressed={selected === tab.id} variant={selected === tab.id ? 'primary' : 'secondary'} onClick={() => setParameters({ type: tab.id })}>{tab.label}{tab.id === 'pending' ? ` ${pendingAttempts.length}` : tab.id === 'wrong' ? ` ${wrongIds.size}` : ''}</Button>)}</div>
+      {selected === 'spaced' && <SpacedReviewPanel bank={bank} starting={starting} onStart={records => void practiceRecords(records)} />}
       {selected === 'wrong' && lastWrong.size > 0 && (
         <label className="flex min-h-11 w-fit items-center gap-2 text-sm text-slate-700">
           <input type="checkbox" className="size-4" checked={includeMastered} onChange={(event) => setIncludeMastered(event.target.checked)} />

@@ -4,6 +4,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { Button } from '@/components/ui/Button.tsx'
 import type { Bank } from '@/domain/content.ts'
 import type { SessionFinalizedEvent } from '@/domain/events.ts'
+import { memoryStage, sessionReviews } from '@/domain/spaced-review.ts'
 import { useLearning } from '@/features/learning/learning-context.ts'
 import { QUESTION_TYPE_LABELS, sessionDefinitions, shuffled } from '@/features/learning/question-utils.ts'
 import { chapterDiagnostics, trainingFeedback, trainingPool } from './chapter-diagnostics.ts'
@@ -18,6 +19,13 @@ export function TrainingSummary({ bank, final }: { bank: Bank; final: SessionFin
     const ids = final.questions.flatMap(item => item.answer.status === 'answered' ? [item.answer.attempt_id] : [])
     return projection && ids.length ? trainingFeedback(ids, projection) : null
   }, [final, projection])
+  const scheduled = useMemo(() => {
+    if (!projection || !manifest || bank.release !== manifest.release) return []
+    const numbers = new Map(final.questions.map((item, index) => [item.question_id, index + 1]))
+    const ids = final.questions.flatMap(item => item.answer.status === 'answered' ? [item.answer.attempt_id] : [])
+    const questions = manifest.questions.filter(item => numbers.has(item.id))
+    return sessionReviews(questions, projection, ids).map(item => ({ ...item, number: numbers.get(item.id) }))
+  }, [bank.release, final, manifest, projection])
   const chapter = useMemo(() => {
     const ids = new Set(final.questions.map(item => item.question_id))
     const records = bank.questions.filter(record => ids.has(record.question.id))
@@ -51,6 +59,17 @@ export function TrainingSummary({ bank, final }: { bank: Bank; final: SessionFin
         <span>旧错题仍有失分 {feedback.stillWrong} 题</span>
         <span>首次作答 {feedback.first} 题</span>
       </p> : <p className="text-sm text-slate-600">本次没有可比较的作答记录。</p>}
+      {scheduled[0] && (
+        <div className="flex flex-wrap items-start justify-between gap-x-4 text-sm">
+          <details>
+            <summary className="min-h-11 cursor-pointer py-3 font-semibold text-violet-800">本次复习安排 · 最早 {scheduled[0].due}</summary>
+            <ol className="grid gap-2 pb-2 tabular-nums">
+              {scheduled.map(item => <li key={item.id}>第 {item.number} 题 · {item.interval} 天间隔 · {memoryStage(item.interval)} · <time dateTime={item.due}>{item.due}</time></li>)}
+            </ol>
+          </details>
+          <Link className="inline-flex min-h-11 items-center font-semibold text-violet-800 underline underline-offset-4" to="/review?type=spaced">查看复习日历</Link>
+        </div>
+      )}
       {chapter && bank.release === manifest?.release && (
         <div className="flex flex-wrap gap-2">
           {chapter.report.weakest && <Button disabled={!sessions || starting} aria-busy={starting} onClick={() => void continueTraining()}>
