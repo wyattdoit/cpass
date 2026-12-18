@@ -76,7 +76,7 @@ describe('主观题批改接口', () => {
       model: 'deepseek-chat',
       response_format: { type: 'json_object' },
       messages: [
-        { role: 'system', content: expect.any(String) },
+        { role: 'system', content: expect.stringMatching(/\bjson\b/) },
         { role: 'user', content: JSON.stringify(submission) },
       ],
     })

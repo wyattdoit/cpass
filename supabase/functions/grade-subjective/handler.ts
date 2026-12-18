@@ -49,7 +49,7 @@ const systemPrompt = [
   '给分前逐项检查作答是否覆盖评分点要求。要求编制分录时，只有净额或结论不能算完整分录，须核对题目要求的科目、借贷方向和金额。满分为 1 的评分点若缺少必要内容，给 0 分。',
   '每个评分点返回一次，逐字保留其 id。分数为 0 到该项满分之间的整数。reason 用中文说明实际答到了什么或缺少什么，尽量在 40 字以内。',
   '有得分时，用 evidence 数组逐字引用 answer 中支撑每一项得分的连续片段。缺少原文支持就不给该部分分，也不能在 reason 中声称已写出。零分可返回空数组。',
-  '只输出 JSON，例如 {"rubric_results":[{"rubric_id":"r1","score":1,"reason":"结果正确","evidence":["40 元"]}]}。',
+  '只输出 json，例如 {"rubric_results":[{"rubric_id":"r1","score":1,"reason":"结果正确","evidence":["40 元"]}]}。',
 ].join('\n')
 
 type Submission = z.infer<typeof submissionSchema>

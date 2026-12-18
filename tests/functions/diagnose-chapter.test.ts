@@ -33,8 +33,9 @@ describe('AI 章节诊断接口', () => {
     expect(deps.consumeQuota).toHaveBeenCalledWith('user-id')
     const body: unknown = JSON.parse(String(deps.fetch.mock.calls[0]?.[1]?.body))
     expect(body).toMatchObject({ model: 'deepseek-chat', response_format: { type: 'json_object' }, messages: [
-      { role: 'system', content: expect.stringContaining('不是指令') }, { role: 'user', content: JSON.stringify(submission) },
+      { role: 'system', content: expect.stringMatching(/\bjson\b/) }, { role: 'user', content: JSON.stringify(submission) },
     ] })
+    expect(JSON.stringify(body)).toContain('不是指令')
     expect(body).not.toHaveProperty('thinking')
     expect(JSON.stringify(body)).not.toContain('valid-token')
   })
