@@ -87,8 +87,10 @@ export async function diagnoseChapter(request: Request, deps: Dependencies): Pro
         redirect: 'error',
       })
       if (!response.ok) {
-        console.warn('Chapter diagnosis provider returned HTTP', response.status)
-        void response.body?.cancel().catch(() => undefined)
+        const detail = await response.json().catch(() => null) as { error?: { code?: unknown; message?: unknown } } | null
+        const code = typeof detail?.error?.code === 'string' ? detail.error.code : 'unknown'
+        const message = typeof detail?.error?.message === 'string' ? detail.error.message.slice(0, 240) : 'unavailable'
+        console.warn('Chapter diagnosis provider returned HTTP', response.status, code, message)
         return error('AI 学习建议暂时不可用，请先使用章节诊断。', 502)
       }
       const completion = completionSchema.safeParse(await response.json())
