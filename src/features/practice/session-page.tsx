@@ -13,7 +13,7 @@ import { gradeAttempt } from '@/domain/grading.ts'
 import type { Bank, Question } from '@/domain/content.ts'
 import type { AttemptAnswer } from '@/domain/events.ts'
 import { useLearning } from '@/features/learning/learning-context.ts'
-import { correctAnswerLetters, formatPercent, isAnswered, QUESTION_TYPE_LABELS, recordsForSession, sessionDefinitions, toggleMultipleChoice } from '@/features/learning/question-utils.ts'
+import { correctAnswerLetters, formatPercent, isAnswered, isMultipleChoiceComplete, QUESTION_TYPE_LABELS, recordsForSession, sessionDefinitions, toggleMultipleChoice } from '@/features/learning/question-utils.ts'
 import { useSessionTimer } from '@/hooks/use-session-timer.ts'
 
 import { DraftAiFeedback } from './draft-ai-feedback.tsx'
@@ -31,6 +31,7 @@ const saveLabels = {
   saving: '正在保存…',
   saved: '进度已保存',
   unanswered: '请先作答，再提交本题',
+  incompleteMultiple: '多选题至少选择 2 项，请再选择 1 项后提交',
   failed: '',
 }
 
@@ -168,6 +169,20 @@ function ActiveSession({ sessionId }: { sessionId: string }) {
     }
   }), [definitions, initialDurations, timer.durations])
 
+  const validateMultipleChoices = useCallback(() => {
+    const incompleteIndex = definitions.findIndex((definition) => {
+      if (definition.question_type !== 'multiple_choice') return false
+      const draft = draftsRef.current[definition.question_id]
+      return isAnswered(draft) && !isMultipleChoiceComplete(draft)
+    })
+    if (incompleteIndex === -1) return true
+    setPosition(incompleteIndex)
+    setSaveState('incompleteMultiple')
+    setConfirmFinish(false)
+    headingRef.current?.focus({ preventScroll: true })
+    return false
+  }, [definitions])
+
   const saveCheckpoint = useCallback(async () => {
     if (!sessions || !ready || finalizedRef.current) return
     const savingDrafts = draftsRef.current
@@ -190,6 +205,7 @@ function ActiveSession({ sessionId }: { sessionId: string }) {
 
   const finalize = useCallback(async (reason: 'manual' | 'timeout') => {
     if (!sessions || finalizedRef.current) return
+    if (reason === 'manual' && !validateMultipleChoices()) return
     finalizedRef.current = true
     setFinishing(true)
     setConfirmFinish(false)
@@ -210,7 +226,7 @@ function ActiveSession({ sessionId }: { sessionId: string }) {
       setFinishing(false)
       setFinalizeError(reason)
     }
-  }, [currentDrafts, deadline, definitions, pendingChoices, refreshData, sessionId, sessions, timer])
+  }, [currentDrafts, deadline, definitions, pendingChoices, refreshData, sessionId, sessions, timer, validateMultipleChoices])
   useEffect(() => { finalizeRef.current = finalize }, [finalize])
 
   useEffect(() => {
@@ -311,6 +327,10 @@ function ActiveSession({ sessionId }: { sessionId: string }) {
       setSaveState('unanswered')
       return
     }
+    if (question.type === 'multiple_choice' && !isMultipleChoiceComplete(answer)) {
+      setSaveState('incompleteMultiple')
+      return
+    }
     if (immediateFeedback) {
       changeAnswer(answer)
       return
@@ -363,6 +383,7 @@ function ActiveSession({ sessionId }: { sessionId: string }) {
       void finalize('timeout')
       return
     }
+    if (!validateMultipleChoices()) return
     setConfirmFinish(true)
   }
 

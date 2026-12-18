@@ -88,6 +88,12 @@ export function isAnswered(answer: AttemptAnswer | { text: '' } | null | undefin
   return answer.text.trim().length > 0
 }
 
+export const MIN_MULTIPLE_CHOICE_SELECTIONS = 2
+
+export function isMultipleChoiceComplete(answer: AttemptAnswer | { text: '' } | null | undefined): boolean {
+  return Boolean(answer && 'selected_options' in answer && answer.selected_options.length >= MIN_MULTIPLE_CHOICE_SELECTIONS)
+}
+
 export function toggleMultipleChoice(answer: AttemptAnswer | { text: '' } | null, optionId: string): AttemptAnswer | null {
   const selected = answer && 'selected_options' in answer ? answer.selected_options : []
   const next = selected.includes(optionId) ? selected.filter((id) => id !== optionId) : [...selected, optionId]

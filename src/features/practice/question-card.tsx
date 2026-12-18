@@ -7,7 +7,7 @@ import { MarkdownContent } from '@/components/markdown/markdown-content.tsx'
 import type { QuestionVersionRecord, Term } from '@/domain/content.ts'
 import type { AttemptAnswer } from '@/domain/events.ts'
 
-import { correctChoiceIds, optionLetter, QUESTION_TYPE_LABELS, toggleMultipleChoice } from '@/features/learning/question-utils.ts'
+import { correctChoiceIds, MIN_MULTIPLE_CHOICE_SELECTIONS, optionLetter, QUESTION_TYPE_LABELS, toggleMultipleChoice } from '@/features/learning/question-utils.ts'
 
 interface QuestionCardProps {
   record: QuestionVersionRecord
@@ -37,6 +37,8 @@ export function QuestionCard({ record, answer, onChange, disabled = false, favor
   const selectedMany = answer && 'selected_options' in answer ? answer.selected_options : []
   const text = answer && 'text' in answer ? answer.text : ''
   const subjective = question.type === 'subjective'
+  const multipleChoice = question.type === 'multiple_choice'
+  const missingSelections = Math.max(MIN_MULTIPLE_CHOICE_SELECTIONS - selectedMany.length, 0)
   const correctIds = revealAnswer && question.type !== 'subjective' ? correctChoiceIds(question) : []
 
   return (
@@ -64,7 +66,7 @@ export function QuestionCard({ record, answer, onChange, disabled = false, favor
         </section>
       ) : <MarkdownContent className={shortcuts ? 'text-base leading-6' : 'text-lg leading-8'}>{question.stem}</MarkdownContent>}
       {question.type !== 'subjective' && (
-        <fieldset className="min-w-0" disabled={disabled}>
+        <fieldset className="min-w-0" disabled={disabled} aria-describedby={multipleChoice && !revealAnswer ? `selection-hint-${question.id}` : undefined}>
           <legend className="sr-only">{question.type === 'single_choice' ? '选择一个答案' : '选择所有正确答案'}</legend>
           <div className="grid min-w-0 divide-y divide-slate-200 border-y border-slate-200">
             {question.options.map((option, index) => {
@@ -99,6 +101,13 @@ export function QuestionCard({ record, answer, onChange, disabled = false, favor
               )
             })}
           </div>
+          {multipleChoice && !revealAnswer && (
+            <p id={`selection-hint-${question.id}`} role="status" className={cn('mt-2 text-sm font-medium', missingSelections > 0 ? 'text-amber-800' : 'text-emerald-800')}>
+              {missingSelections > 0
+                ? `多选题至少选择 2 项${selectedMany.length > 0 ? `，还需选择 ${missingSelections} 项` : ''}`
+                : `已选择 ${selectedMany.length} 项，可以提交`}
+            </p>
+          )}
         </fieldset>
       )}
       {subjective && showSubjectiveEditor && (

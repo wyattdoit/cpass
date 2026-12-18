@@ -377,15 +377,20 @@ test('题库自动组卷跳过其他练习中已保存的答案', async ({ page 
   await expect(firstOption.locator('..')).not.toHaveText(originalText)
 })
 
-test('多选题提交后才显示解析', async ({ page }) => {
+test('多选题至少选择两项，提交后才显示解析', async ({ page }) => {
   await page.goto('/#/bank')
   await page.getByLabel('题型').selectOption('multiple_choice')
   await page.getByLabel('题目数量').fill('1')
   await page.getByRole('button', { name: '开始 1 题练习' }).click()
 
   const analysis = page.locator('details').filter({ hasText: '答案与解析' })
-  await page.getByRole('group', { name: '选择所有正确答案' }).getByRole('checkbox').first().check()
+  const options = page.getByRole('group', { name: '选择所有正确答案' }).getByRole('checkbox')
+  await options.first().check()
   await expect(analysis).toHaveCount(0)
+  await page.getByRole('group', { name: '作答操作' }).getByRole('button', { name: '提交本题' }).click()
+  await expect(page.getByText('多选题至少选择 2 项，请再选择 1 项后提交', { exact: true })).toBeVisible()
+  await expect(analysis).toHaveCount(0)
+  await options.nth(1).check()
   await page.getByRole('group', { name: '作答操作' }).getByRole('button', { name: '提交本题' }).click()
   await expect(analysis).toBeVisible()
 })
@@ -495,7 +500,9 @@ test('通过薄弱章节排名定位多选题失分并重练', async ({ page }) 
   await page.getByRole('button', { name: '开始 5 题练习' }).click()
   for (let index = 1; index <= 5; index++) {
     await expect(page.getByRole('heading', { name: `练习 · 第 ${index} / 5 题` })).toBeVisible()
-    await page.getByRole('group', { name: '选择所有正确答案' }).getByRole('checkbox').first().check()
+    const options = page.getByRole('group', { name: '选择所有正确答案' }).getByRole('checkbox')
+    await options.first().check()
+    await options.nth(1).check()
     if (index < 5) await page.keyboard.press('ArrowRight')
   }
   await page.getByRole('button', { name: '完成练习' }).click()

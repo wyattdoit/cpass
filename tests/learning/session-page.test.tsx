@@ -149,7 +149,7 @@ it('数字键可暂选和取消单选，切题保留暂选，回车提交后锁�
   expect(screen.getByRole('button', { name: '转到第 1 题，回答正确' })).toHaveClass('bg-emerald-200')
 })
 
-it('多选可用数字和鼠标增减选项，回车提交后锁定', async () => {
+it('多选至少选择两项，回车提交后锁定', async () => {
   const user = userEvent.setup()
   renderSession(true)
   await screen.findByRole('radio', { name: /B\s*102 万元/ })
@@ -164,10 +164,32 @@ it('多选可用数字和鼠标增减选项，回车提交后锁定', async () =
   await user.keyboard('1')
   expect(first).not.toBeChecked()
   expect(second).toBeChecked()
-  await user.keyboard('{Enter}2')
+  await user.keyboard('{Enter}')
+  expect(screen.getByText('多选题至少选择 2 项，请再选择 1 项后提交')).toBeVisible()
+  expect(second).toBeEnabled()
+  expect(screen.queryByText('答案与解析')).not.toBeInTheDocument()
+  await user.keyboard('1{Enter}')
   expect(second).toBeChecked()
   expect(second).toBeDisabled()
   expect(screen.getByText('答案与解析')).toBeInTheDocument()
+})
+
+it('多选只选一项时阻止完成练习，补足两项后可继续', async () => {
+  const user = userEvent.setup()
+  renderSession(true)
+  await screen.findByRole('radio', { name: /B\s*102 万元/ })
+  await user.keyboard('{ArrowRight}')
+  const [first, second] = screen.getAllByRole('checkbox')
+  if (!first || !second) throw new Error('missing options')
+
+  await user.click(first)
+  await user.click(screen.getByRole('button', { name: '完成练习' }))
+
+  expect(screen.queryByRole('dialog', { name: '完成练习' })).not.toBeInTheDocument()
+  expect(screen.getByText('多选题至少选择 2 项，请再选择 1 项后提交')).toBeVisible()
+  await user.click(second)
+  await user.click(screen.getByRole('button', { name: '完成练习' }))
+  expect(screen.getByRole('dialog', { name: '完成练习' })).toBeVisible()
 })
 
 it('答错后切到不同题型时只显示当前题', async () => {
