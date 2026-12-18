@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 
@@ -19,7 +19,7 @@ function renderSession(includeMultiple = false, requestAiGrade?: RequestAiGrade,
   const multiple = testBank.questions.find(({ question }) => question.type === 'multiple_choice')
   const subjective = testBank.questions.find(({ question }) => question.type === 'subjective')
   if (!record || !multiple || !subjective) throw new Error('missing question fixture')
-  const records = requestAiGrade ? [subjective, record] : includeMultiple ? [record, multiple] : [record]
+  const records = requestAiGrade ? [subjective, multiple, record] : includeMultiple ? [record, multiple] : [record]
   const exam = mode === 'exam' ? testBank.exams.find((item) => item.allow_return) : undefined
   if (mode === 'exam' && !exam) throw new Error('missing exam fixture')
   const checkpoint: SessionCheckpointedEvent['payload'] = {
@@ -105,17 +105,23 @@ describe('练习即时反馈', () => {
   })
 })
 
-it('混合题型的答题卡按会话顺序连续编号，点击题号跳到对应题目', async () => {
+it('旧练习按题型连续编号，恢复原题，跳题和键盘切题沿用显示顺序', async () => {
   const user = userEvent.setup()
-  renderSession(false, vi.fn())
-  const sheet = await screen.findByRole('navigation', { name: '答题卡' })
-  const numbers = within(sheet).getAllByRole('button')
-  expect(numbers.map((button) => button.textContent)).toEqual(['1', '2'])
-  expect(numbers[0]).toHaveAttribute('aria-current', 'step')
-  expect(numbers[0]).toHaveAttribute('title', '主观题')
-  await user.click(within(sheet).getByRole('button', { name: '转到第 2 题，未作答' }))
-  expect(numbers[1]).toHaveAttribute('aria-current', 'step')
-  expect(screen.getByRole('radio', { name: /B\s*102 万元/ })).toBeInTheDocument()
+  const { sessions } = renderSession(false, vi.fn())
+  const sheet = within(await screen.findByRole('navigation', { name: '答题卡' }))
+  const groups = sheet.getAllByRole('group')
+  expect(groups.map((group) => within(group).getByRole('heading').textContent)).toEqual(['单选题', '多选题', '主观题'])
+  expect(groups.map((group) => within(group).getByRole('button').textContent)).toEqual(['1', '2', '3'])
+  expect(screen.getByRole('heading', { name: '练习 · 第 3 / 3 题' })).toBeVisible()
+  expect(screen.getByRole('textbox', { name: /作答内容/ })).toBeVisible()
+  await user.click(sheet.getByRole('button', { name: '转到第 1 题，未作答' }))
+  expect(screen.getByRole('radio', { name: /B\s*102 万元/ })).toBeVisible()
+  await waitFor(() => expect(sessions.saveCheckpoint).toHaveBeenCalledWith(expect.objectContaining({ position: 2 })))
+  await user.keyboard('{ArrowRight}')
+  expect(sheet.getByRole('button', { name: '转到第 2 题，未作答' })).toHaveAttribute('aria-current', 'step')
+  expect(screen.getAllByRole('checkbox').length).toBeGreaterThan(0)
+  await user.click(screen.getByRole('button', { name: '下一题' }))
+  expect(screen.getByRole('textbox', { name: /作答内容/ })).toBeVisible()
 })
 
 it('数字键可暂选和取消单选，切题保留暂选，回车提交后锁定', async () => {
@@ -192,8 +198,8 @@ it('可批改主观题草稿并在切题后查看；改答案时隐藏旧建议'
   expect(requestAiGrade).toHaveBeenCalledExactlyOnceWith(subjective, '我的答案')
   expect(screen.queryByText('参考答案')).not.toBeInTheDocument()
 
-  await user.click(screen.getByRole('button', { name: '下一题' }))
   await user.click(screen.getByRole('button', { name: '上一题' }))
+  await user.click(screen.getByRole('button', { name: '下一题' }))
   expect(screen.getAllByText('需要补充计算步骤。')).not.toHaveLength(0)
   await user.type(screen.getByRole('textbox', { name: /作答内容/ }), '和计算步骤')
   expect(screen.queryByText('需要补充计算步骤。')).not.toBeInTheDocument()

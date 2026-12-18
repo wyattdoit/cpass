@@ -340,6 +340,10 @@ test('100 题练习在键盘切题和恢复进度时显示当前题号', async (
   const sheet = page.getByRole('navigation', { name: '答题卡' })
   const lastNumber = sheet.getByRole('button', { name: '转到第 100 题，未作答' })
   await expect(sheet.getByRole('button')).toHaveCount(100)
+  const titles = await sheet.getByRole('heading').allTextContents()
+  expect(titles).toEqual(['单选题', '多选题', '主观题'].filter((title) => titles.includes(title)))
+  expect(titles.length).toBeGreaterThan(0)
+  await expect(sheet.getByRole('button')).toHaveText(Array.from({ length: 100 }, (_, index) => String(index + 1)))
   expect(await sheet.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true)
   await sheet.getByRole('button', { name: '转到第 99 题，未作答' }).click()
   await sheet.evaluate((element) => { element.scrollTop = 0 })
@@ -351,6 +355,7 @@ test('100 题练习在键盘切题和恢复进度时显示当前题号', async (
   await page.reload()
   await expect(page.getByRole('heading', { name: '练习 · 第 100 / 100 题' })).toBeVisible()
   await expect(lastNumber).toHaveAttribute('aria-current', 'step')
+  await expect(sheet.getByRole('group').filter({ has: page.getByRole('button', { name: '转到第 100 题，未作答' }) }).getByRole('heading')).toBeInViewport({ ratio: 1 })
   await expect(lastNumber).toBeInViewport({ ratio: 1 })
 })
 

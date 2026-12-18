@@ -46,6 +46,7 @@ describe('session service', () => {
     const resumed = await sessions.resumeSession(created.aggregate_id, questions)
 
     expect(resumed.checkpoint?.questions.map(({ question_id }) => question_id)).toEqual([id(1), id(3), id(0)])
+    expect(resumed.checkpoint?.position).toBe(1)
   })
 
   it('grades the actual objective answer instead of trusting a static result', async () => {

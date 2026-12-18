@@ -8,6 +8,7 @@ import { Empty } from '@/components/ui/Empty.tsx'
 import { Loading } from '@/components/ui/Loading.tsx'
 import { MarkdownContent } from '@/components/markdown/markdown-content.tsx'
 import { CHECKPOINT_DEBOUNCE_MS } from '@/data/local/session-service.ts'
+import { sessionOrder } from '@/domain/session-order.ts'
 import { gradeAttempt } from '@/domain/grading.ts'
 import type { Bank, Question } from '@/domain/content.ts'
 import type { AttemptAnswer } from '@/domain/events.ts'
@@ -35,6 +36,16 @@ const saveLabels = {
 
 function gradeChoice(question: Exclude<Question, { type: 'subjective' }>, answer: AttemptAnswer): boolean {
   return gradeAttempt({ question_type: question.type, max_score: question.max_score, answer }, { answer: question.answer }).correct === true
+}
+
+function answerSheetGroups(order: ReturnType<typeof sessionOrder>) {
+  const groups: { type: Question['type']; start: number; positions: number[] }[] = []
+  order.forEach(({ type, position }, index) => {
+    const previous = groups.at(-1)
+    if (previous?.type === type) previous.positions.push(position)
+    else groups.push({ type, start: index, positions: [position] })
+  })
+  return groups
 }
 
 function SessionShortcuts({ onKeyDown }: { onKeyDown(event: KeyboardEvent): void }) {
@@ -101,6 +112,8 @@ function ActiveSession({ sessionId }: { sessionId: string }) {
     return recordsForSession(bank, checkpoint.questions)
   }, [bank, checkpoint])
   const definitions = useMemo(() => sessionDefinitions(records), [records])
+  const order = useMemo(() => sessionOrder(checkpoint?.mode ?? 'practice', records.map(({ question }) => question.type)), [checkpoint?.mode, records])
+  const sheetGroups = useMemo(() => answerSheetGroups(order), [order])
   const chapterTotals = useMemo(() => {
     const practiced = practicedQuestionIds(projection)
     const archivedTotals = chapterProgress(bank?.questions.map(({ question }) => question) ?? [], practiced)
@@ -221,8 +234,9 @@ function ActiveSession({ sessionId }: { sessionId: string }) {
     const sheet = answerSheetRef.current
     const current = sheet?.querySelector<HTMLElement>('[aria-current="step"]')
     if (!sheet?.clientHeight || !current) return
-    const top = current.offsetTop - 4
-    const bottom = top + current.offsetHeight + 8
+    const title = current.closest('section')?.querySelector('h3')
+    const top = current.offsetTop - (title?.offsetHeight ?? 0) - 8
+    const bottom = current.offsetTop + current.offsetHeight + 4
     if (top < sheet.scrollTop) sheet.scrollTop = top
     else if (bottom > sheet.scrollTop + sheet.clientHeight) sheet.scrollTop = bottom - sheet.clientHeight
   }, [position, ready, answerSheetOpen])
@@ -233,8 +247,8 @@ function ActiveSession({ sessionId }: { sessionId: string }) {
   if (finalPayload && bank) return <SessionResults bank={bank} final={finalPayload} events={events} projection={projection} draftGrades={draftGrades} />
   if (!bank || !ready || records.length === 0) return <Loading label="正在恢复题目与作答进度" />
 
-  const index = Math.min(position, records.length - 1)
-  const record = records[index]
+  const index = order.findIndex((item) => item.position === position)
+  const record = records[position]
   if (!record) return <Empty title="题目不可用" description="会话题目与题库归档不一致。" />
   const { question } = record
   const chapter = bank.chapters.find((item) => item.id === question.chapter_id)
@@ -253,8 +267,9 @@ function ActiveSession({ sessionId }: { sessionId: string }) {
   const canGoForward = index < records.length - 1
 
   const goToQuestion = (next: number) => {
-    if (finishing || next === index) return
-    setPosition(next)
+    const target = order[next]
+    if (finishing || !target || next === index) return
+    setPosition(target.position)
     headingRef.current?.focus({ preventScroll: true })
     if (window.scrollY > 0) window.scrollTo({ top: 0, behavior: 'instant' })
   }
@@ -391,47 +406,58 @@ function ActiveSession({ sessionId }: { sessionId: string }) {
                 ref={answerSheetRef}
                 aria-label="答题卡"
                 className={cn(
-                  'relative max-h-48 flex-wrap content-start gap-1 overflow-y-auto overscroll-contain p-1 lg:flex lg:max-h-[calc(100dvh-11rem)]',
-                  answerSheetOpen ? 'flex' : 'hidden',
+                  'relative max-h-48 scroll-pt-7 content-start gap-3 overflow-y-auto overscroll-contain p-1 lg:grid lg:max-h-[calc(100dvh-11rem)]',
+                  answerSheetOpen ? 'grid' : 'hidden',
                 )}
               >
-                {records.map(({ question: { id, type } }, itemIndex) => {
-                  const result = feedback[id]
-                  const isCurrent = itemIndex === index
-                  const hasPendingChoice = Boolean(pendingChoices[id])
-                  const hasAnswer = hasPendingChoice || isAnswered(drafts[id])
-                  const answerStatus = hasPendingChoice ? '已暂选' : hasAnswer ? '已作答' : '未作答'
-                  const status = result === true ? '回答正确' : result === false ? '回答错误' : answerStatus
-                  const color = result === true
-                    ? 'border-emerald-500 bg-emerald-200 text-emerald-950 aria-[current=step]:bg-emerald-800'
-                    : result === false
-                      ? 'border-red-500 bg-red-200 text-red-950 aria-[current=step]:bg-red-800'
-                      : cn(
-                        'aria-[current=step]:bg-violet-700',
-                        hasAnswer ? 'border-violet-400 bg-violet-200 text-violet-950' : 'border-slate-300 bg-slate-100 text-slate-800',
-                      )
-                  return (
-                    <button
-                      key={id}
-                      type="button"
-                      title={QUESTION_TYPE_LABELS[type]}
-                      aria-label={`转到第 ${itemIndex + 1} 题，${status}`}
-                      aria-current={isCurrent ? 'step' : undefined}
-                      onClick={() => selectQuestion(itemIndex)}
-                      className={cn(
-                        'relative size-11 rounded-lg border text-sm tabular-nums hover:border-violet-400 focus-visible:outline-offset-1 aria-[current=step]:font-bold aria-[current=step]:text-white',
-                        color,
-                      )}
-                    >
-                      {itemIndex + 1}
-                      {result !== undefined && (
-                        <span aria-hidden="true" className="absolute top-1 right-1 text-[10px] leading-none font-bold">
-                          {result ? '✓' : '×'}
-                        </span>
-                      )}
-                    </button>
-                  )
-                })}
+                {sheetGroups.map(({ type, start, positions }) => (
+                  <section key={start} role="group" aria-labelledby={`answer-sheet-${start}`} className="grid gap-1">
+                    <h3 id={`answer-sheet-${start}`} className="sticky top-0 z-10 rounded bg-violet-50 px-1 text-sm font-semibold text-slate-800">
+                      {QUESTION_TYPE_LABELS[type]}
+                    </h3>
+                    <div className="flex flex-wrap gap-1">
+                      {positions.map((savedPosition, offset) => {
+                        const id = records[savedPosition]!.question.id
+                        const itemIndex = start + offset
+                        const result = feedback[id]
+                        const isCurrent = itemIndex === index
+                        const hasPendingChoice = Boolean(pendingChoices[id])
+                        const hasAnswer = hasPendingChoice || isAnswered(drafts[id])
+                        const answerStatus = hasPendingChoice ? '已暂选' : hasAnswer ? '已作答' : '未作答'
+                        const status = result === true ? '回答正确' : result === false ? '回答错误' : answerStatus
+                        const color = result === true
+                          ? 'border-emerald-500 bg-emerald-200 text-emerald-950 aria-[current=step]:bg-emerald-800'
+                          : result === false
+                            ? 'border-red-500 bg-red-200 text-red-950 aria-[current=step]:bg-red-800'
+                            : cn(
+                              'aria-[current=step]:bg-violet-700',
+                              hasAnswer ? 'border-violet-400 bg-violet-200 text-violet-950' : 'border-slate-300 bg-slate-100 text-slate-800',
+                            )
+                        return (
+                          <button
+                            key={id}
+                            type="button"
+                            title={QUESTION_TYPE_LABELS[type]}
+                            aria-label={`转到第 ${itemIndex + 1} 题，${status}`}
+                            aria-current={isCurrent ? 'step' : undefined}
+                            onClick={() => selectQuestion(itemIndex)}
+                            className={cn(
+                              'relative size-11 rounded-lg border text-sm tabular-nums hover:border-violet-400 focus-visible:outline-offset-1 aria-[current=step]:font-bold aria-[current=step]:text-white',
+                              color,
+                            )}
+                          >
+                            {itemIndex + 1}
+                            {result !== undefined && (
+                              <span aria-hidden="true" className="absolute top-1 right-1 text-[10px] leading-none font-bold">
+                                {result ? '✓' : '×'}
+                              </span>
+                            )}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </section>
+                ))}
               </nav>
             )}
           </aside>
@@ -444,7 +470,7 @@ function ActiveSession({ sessionId }: { sessionId: string }) {
             </div>
             <div className="flex flex-wrap items-center gap-2">
               {isExam ? <CountdownDisplay label="整卷剩余" milliseconds={timer.remainingMs} /> : (
-                <PracticeCountdown key={question.id} sessionId={sessionId} question={question} running={running && result === undefined} initialElapsedMs={initialDurations[index] ?? 0} />
+                <PracticeCountdown key={question.id} sessionId={sessionId} question={question} running={running && result === undefined} initialElapsedMs={initialDurations[position] ?? 0} />
               )}
               <Button variant={isExam ? 'danger' : 'secondary'} className="px-3" disabled={finishing} onClick={finish}>{finishing ? '正在提交…' : finishLabel}</Button>
             </div>

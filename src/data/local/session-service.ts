@@ -3,7 +3,8 @@ import { gradeAttempt } from '@/domain/grading.ts'
 import type { AttemptAnswer, AttemptSubmittedEvent, NewStudyEvent, SessionCheckpointedEvent, SessionFinalizedEvent } from '@/domain/events.ts'
 import { examDeadline, recoverRemainingMs } from '@/domain/exam.ts'
 import type { QuestionType, SubjectId } from '@/domain/content.ts'
-import { QUESTION_TYPES, UuidSchema } from '@/domain/primitives.ts'
+import { sessionOrder } from '@/domain/session-order.ts'
+import { UuidSchema } from '@/domain/primitives.ts'
 import { compareBusinessOrder } from '@/domain/projection.ts'
 
 import type { LocalEventStore } from './event-store.ts'
@@ -105,9 +106,8 @@ export class SessionService {
     const clientAt = input.client_at ?? iso(new Date())
     const sessionId = UuidSchema.parse(input.session_id ?? globalThis.crypto.randomUUID())
     const exam = input.mode === 'exam'
-    const questions = exam || input.preserve_question_order ? input.questions : [...input.questions].sort(
-      (left, right) => QUESTION_TYPES.indexOf(left.question_type) - QUESTION_TYPES.indexOf(right.question_type),
-    )
+    const order = sessionOrder(input.mode, input.questions.map((question) => question.question_type))
+    const questions = input.preserve_question_order ? input.questions : order.map(({ position }) => input.questions[position]!)
     const event = await createEvent({
       user_id: this.owner,
       event_id: globalThis.crypto.randomUUID(),
@@ -123,7 +123,7 @@ export class SessionService {
         exam_id: exam ? UuidSchema.parse(input.exam_id) : null,
         config_version: exam ? input.config_version ?? 1 : null,
         questions: questions.map((question) => ({ question_id: question.question_id, version: question.version, content_hash: question.content_hash, duration_ms: 0, draft: null })),
-        position: 0,
+        position: input.preserve_question_order ? order[0]?.position ?? 0 : 0,
         checkpoint_client_at: clientAt,
         remaining_ms: exam ? Math.max(0, input.remaining_ms ?? 0) : 0,
       },

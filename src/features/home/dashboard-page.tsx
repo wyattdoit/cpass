@@ -9,6 +9,7 @@ import { Loading } from '@/components/ui/Loading.tsx'
 import { Progress } from '@/components/ui/Progress.tsx'
 import { planDay } from '@/domain/planner.ts'
 import { useLearning } from '@/features/learning/learning-context.ts'
+import { sessionOrder } from '@/domain/session-order.ts'
 import { useStatistics } from '@/features/learning/use-statistics.ts'
 import { formatDuration, formatPercent, latestPlan, recordForQuestion, sessionDefinitions, today } from '@/features/learning/question-utils.ts'
 import { practicedQuestionIds } from '@/features/practice/practice-progress.ts'
@@ -35,10 +36,10 @@ export function DashboardPage() {
   const unmastered = Object.entries(projection?.questions ?? {}).filter(([, value]) => value.mastery === 'unmastered').map(([id]) => id)
   const dayPlan = plan && projection ? planDay({ plan, currentQuestionIds: currentIds, attemptedQuestionIds: attempted, unmasteredQuestionIds: unmastered, projection, today: date }) : null
   const dailyIds = [...(dayPlan?.new_question_ids ?? []), ...(dayPlan?.review_question_ids ?? [])]
-  const dailySubjects = new Map(manifest?.questions.map((question) => [question.id, question.subject_id]))
+  const questionsById = new Map(manifest?.questions.map((question) => [question.id, question]))
   const firstDailyId = dailyIds[0]
-  const nextSubject = firstDailyId ? dailySubjects.get(firstDailyId) : undefined
-  const nextBatchIds = dailyIds.filter((id) => dailySubjects.get(id) === nextSubject)
+  const nextSubject = firstDailyId ? questionsById.get(firstDailyId)?.subject_id : undefined
+  const nextBatchIds = dailyIds.filter((id) => questionsById.get(id)?.subject_id === nextSubject)
   const activeSessions = Object.values(projection?.sessions ?? {}).filter((session) => session.status === 'active' && session.checkpoint).sort((a, b) => (b.checkpoint?.checkpoint_client_at ?? '').localeCompare(a.checkpoint?.checkpoint_client_at ?? ''))
   const recentSessions = Object.values(projection?.sessions ?? {}).filter((session) => session.status === 'finalized' && session.final).sort((a, b) => (b.final?.final_at ?? '').localeCompare(a.final?.final_at ?? '')).slice(0, 5)
   const coveredIds = new Set(statistics?.stats.current_covered_question_ids)
@@ -187,12 +188,19 @@ export function DashboardPage() {
         <Card aria-labelledby="active-sessions-title">
           <h2 id="active-sessions-title" className="text-xl font-bold text-violet-950">进行中的学习</h2>
           <div className="mt-3 divide-y divide-slate-200">
-            {activeSessions.map((session) => (
-              <div key={session.session_id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm text-slate-700">
-                <span>{session.checkpoint?.mode === 'exam' ? '模拟考试' : '练习'} · {session.checkpoint?.questions.length ?? 0} 题 · 第 {(session.checkpoint?.position ?? 0) + 1} 题</span>
-                <Button asChild variant="secondary"><Link to={`/session/${session.session_id}`}>继续</Link></Button>
-              </div>
-            ))}
+            {activeSessions.map(({ session_id, checkpoint }) => {
+              if (!checkpoint) return null
+              const types = checkpoint.questions.map(({ question_id }) => questionsById.get(question_id)?.type)
+              const index = types.every((type) => type !== undefined)
+                ? sessionOrder(checkpoint.mode, types).findIndex(({ position }) => position === checkpoint.position)
+                : -1
+              return (
+                <div key={session_id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm text-slate-700">
+                  <span>{checkpoint.mode === 'exam' ? '模拟考试' : '练习'} · {checkpoint.questions.length} 题{index >= 0 && ` · 第 ${index + 1} 题`}</span>
+                  <Button asChild variant="secondary"><Link to={`/session/${session_id}`}>继续</Link></Button>
+                </div>
+              )
+            })}
           </div>
         </Card>
       )}

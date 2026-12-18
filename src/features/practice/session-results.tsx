@@ -7,6 +7,7 @@ import { Card } from '@/components/ui/Card.tsx'
 import { MarkdownContent } from '@/components/markdown/markdown-content.tsx'
 import type { Bank } from '@/domain/content.ts'
 import type { AttemptSubmittedEvent, SessionFinalizedEvent, StudyEvent } from '@/domain/events.ts'
+import { sessionOrder } from '@/domain/session-order.ts'
 import { gradeAttempt } from '@/domain/grading.ts'
 import type { Projection } from '@/domain/projection.ts'
 import { useLearning } from '@/features/learning/learning-context.ts'
@@ -39,8 +40,10 @@ function resultRows(bank: Bank, final: SessionResultsProps['final'], events: Ses
     if (event.event_type === 'attempt.submitted') attempts.set(event.event_id, event)
   }
   const records = recordsForSession(bank, final.questions)
-  return final.questions.map(({ answer: saved }, index) => {
-    const record = records[index]!
+  const order = sessionOrder(final.mode, records.map(({ question }) => question.type))
+  return order.map(({ position }) => {
+    const { answer: saved } = final.questions[position]!
+    const record = records[position]!
     const { question } = record
     const answer = saved.status === 'answered' ? saved.answer : null
     const attempt = saved.status === 'answered' ? attempts.get(saved.attempt_id) : undefined
