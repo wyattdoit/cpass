@@ -133,8 +133,7 @@ async function requestGrade(submission: Submission, apiKey: string, fetchModel: 
       signal,
       redirect: 'error',
       body: JSON.stringify({
-        model: 'deepseek-flash',
-        thinking: { type: 'disabled' },
+        model: 'deepseek-chat',
         response_format: { type: 'json_object' },
         max_tokens: 4096,
         temperature: 0.1,

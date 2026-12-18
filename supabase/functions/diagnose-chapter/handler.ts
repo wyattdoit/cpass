@@ -79,7 +79,7 @@ export async function diagnoseChapter(request: Request, deps: Dependencies): Pro
         method: 'POST',
         headers: { authorization: 'Bearer ' + deps.apiKey.trim(), 'content-type': 'application/json' },
         body: JSON.stringify({
-          model: 'deepseek-flash', thinking: { type: 'disabled' }, response_format: { type: 'json_object' },
+          model: 'deepseek-chat', response_format: { type: 'json_object' },
           max_tokens: 1200, temperature: 0.2,
           messages: [{ role: 'system', content: systemPrompt }, { role: 'user', content: JSON.stringify(parsed.data) }],
         }),
@@ -87,6 +87,7 @@ export async function diagnoseChapter(request: Request, deps: Dependencies): Pro
         redirect: 'error',
       })
       if (!response.ok) {
+        console.warn('Chapter diagnosis provider returned HTTP', response.status)
         void response.body?.cancel().catch(() => undefined)
         return error('AI 学习建议暂时不可用，请先使用章节诊断。', 502)
       }
@@ -95,6 +96,7 @@ export async function diagnoseChapter(request: Request, deps: Dependencies): Pro
       if (!result?.success) return error('AI 暂未生成有效建议，请重试或先使用章节诊断。', 502)
       return json(result.data, 200)
     } catch {
+      console.warn('Chapter diagnosis provider request failed')
       return error(signal.aborted ? 'AI 学习建议超时，请稍后重试。' : 'AI 学习建议暂时不可用，请先使用章节诊断。', signal.aborted ? 504 : 502)
     }
   } catch {

@@ -71,9 +71,9 @@ describe('主观题批改接口', () => {
     expect(deps.consumeQuota).toHaveBeenCalledWith('user-id')
     expect(deps.fetch).toHaveBeenCalledWith('https://api.deepseek.com/chat/completions', expect.objectContaining({ method: 'POST' }))
     const body: unknown = JSON.parse(String(deps.fetch.mock.calls[0]?.[1]?.body))
+    expect(body).not.toHaveProperty('thinking')
     expect(body).toMatchObject({
-      model: 'deepseek-flash',
-      thinking: { type: 'disabled' },
+      model: 'deepseek-chat',
       response_format: { type: 'json_object' },
       messages: [
         { role: 'system', content: expect.any(String) },
