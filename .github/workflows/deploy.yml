@@ -62,6 +62,10 @@ jobs:
           status="$(curl "${curl_args[@]}" --header "Authorization: Bearer invalid" "https://${SUPABASE_PROJECT_REF}.supabase.co/functions/v1/diagnose-chapter")"
           echo "Chapter diagnosis function returned HTTP $status for invalid credentials"
           test "$status" = 401
+      - name: Inspect chapter diagnosis provider status
+        continue-on-error: true
+        run: |
+          npx --yes supabase@3.4.0 logs --remote="${SUPABASE_PROJECT_REF}" --service edge-runtime --search "Chapter diagnosis provider" --since 4h --output-format text
 
   pages:
     needs: [verify, migrate]
