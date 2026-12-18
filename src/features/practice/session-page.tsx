@@ -11,7 +11,6 @@ import { CHECKPOINT_DEBOUNCE_MS } from '@/data/local/session-service.ts'
 import { gradeAttempt } from '@/domain/grading.ts'
 import type { Bank, Question } from '@/domain/content.ts'
 import type { AttemptAnswer } from '@/domain/events.ts'
-import { QUESTION_TYPES } from '@/domain/primitives.ts'
 import { useLearning } from '@/features/learning/learning-context.ts'
 import { correctAnswerLetters, formatPercent, isAnswered, QUESTION_TYPE_LABELS, recordsForSession, sessionDefinitions, toggleMultipleChoice } from '@/features/learning/question-utils.ts'
 import { useSessionTimer } from '@/hooks/use-session-timer.ts'
@@ -102,10 +101,6 @@ function ActiveSession({ sessionId }: { sessionId: string }) {
     return recordsForSession(bank, checkpoint.questions)
   }, [bank, checkpoint])
   const definitions = useMemo(() => sessionDefinitions(records), [records])
-  const sheetGroups = useMemo(() => QUESTION_TYPES.map((type) => ({
-    type,
-    items: records.flatMap(({ question }, index) => question.type === type ? [{ id: question.id, index }] : []),
-  })).filter(({ items }) => items.length > 0), [records])
   const chapterTotals = useMemo(() => {
     const practiced = practicedQuestionIds(projection)
     const archivedTotals = chapterProgress(bank?.questions.map(({ question }) => question) ?? [], practiced)
@@ -396,53 +391,47 @@ function ActiveSession({ sessionId }: { sessionId: string }) {
                 ref={answerSheetRef}
                 aria-label="答题卡"
                 className={cn(
-                  'relative max-h-48 content-start gap-3 overflow-y-auto overscroll-contain p-1 lg:grid lg:max-h-[calc(100dvh-11rem)]',
-                  answerSheetOpen ? 'grid' : 'hidden',
+                  'relative max-h-48 flex-wrap content-start gap-1 overflow-y-auto overscroll-contain p-1 lg:flex lg:max-h-[calc(100dvh-11rem)]',
+                  answerSheetOpen ? 'flex' : 'hidden',
                 )}
               >
-                {sheetGroups.map(({ type, items }) => (
-                  <section key={type} role="group" aria-labelledby={`answer-sheet-${type}`} className="grid gap-1">
-                    <h3 id={`answer-sheet-${type}`} className="text-sm font-semibold text-slate-800">{QUESTION_TYPE_LABELS[type]}</h3>
-                    <div className="flex flex-wrap gap-1">
-                      {items.map(({ id, index: itemIndex }) => {
-                        const result = feedback[id]
-                        const isCurrent = itemIndex === index
-                        const hasPendingChoice = Boolean(pendingChoices[id])
-                        const hasAnswer = hasPendingChoice || isAnswered(drafts[id])
-                        const answerStatus = hasPendingChoice ? '已暂选' : hasAnswer ? '已作答' : '未作答'
-                        const status = result === true ? '回答正确' : result === false ? '回答错误' : answerStatus
-                        const color = result === true
-                          ? 'border-emerald-500 bg-emerald-200 text-emerald-950 aria-[current=step]:bg-emerald-800'
-                          : result === false
-                            ? 'border-red-500 bg-red-200 text-red-950 aria-[current=step]:bg-red-800'
-                            : cn(
-                              'aria-[current=step]:bg-violet-700',
-                              hasAnswer ? 'border-violet-400 bg-violet-200 text-violet-950' : 'border-slate-300 bg-slate-100 text-slate-800',
-                            )
-                        return (
-                          <button
-                            key={id}
-                            type="button"
-                            aria-label={`转到第 ${itemIndex + 1} 题，${status}`}
-                            aria-current={isCurrent ? 'step' : undefined}
-                            onClick={() => selectQuestion(itemIndex)}
-                            className={cn(
-                              'relative size-11 rounded-lg border text-sm tabular-nums hover:border-violet-400 focus-visible:outline-offset-1 aria-[current=step]:font-bold aria-[current=step]:text-white',
-                              color,
-                            )}
-                          >
-                            {itemIndex + 1}
-                            {result !== undefined && (
-                              <span aria-hidden="true" className="absolute top-1 right-1 text-[10px] leading-none font-bold">
-                                {result ? '✓' : '×'}
-                              </span>
-                            )}
-                          </button>
-                        )
-                      })}
-                    </div>
-                  </section>
-                ))}
+                {records.map(({ question: { id, type } }, itemIndex) => {
+                  const result = feedback[id]
+                  const isCurrent = itemIndex === index
+                  const hasPendingChoice = Boolean(pendingChoices[id])
+                  const hasAnswer = hasPendingChoice || isAnswered(drafts[id])
+                  const answerStatus = hasPendingChoice ? '已暂选' : hasAnswer ? '已作答' : '未作答'
+                  const status = result === true ? '回答正确' : result === false ? '回答错误' : answerStatus
+                  const color = result === true
+                    ? 'border-emerald-500 bg-emerald-200 text-emerald-950 aria-[current=step]:bg-emerald-800'
+                    : result === false
+                      ? 'border-red-500 bg-red-200 text-red-950 aria-[current=step]:bg-red-800'
+                      : cn(
+                        'aria-[current=step]:bg-violet-700',
+                        hasAnswer ? 'border-violet-400 bg-violet-200 text-violet-950' : 'border-slate-300 bg-slate-100 text-slate-800',
+                      )
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      title={QUESTION_TYPE_LABELS[type]}
+                      aria-label={`转到第 ${itemIndex + 1} 题，${status}`}
+                      aria-current={isCurrent ? 'step' : undefined}
+                      onClick={() => selectQuestion(itemIndex)}
+                      className={cn(
+                        'relative size-11 rounded-lg border text-sm tabular-nums hover:border-violet-400 focus-visible:outline-offset-1 aria-[current=step]:font-bold aria-[current=step]:text-white',
+                        color,
+                      )}
+                    >
+                      {itemIndex + 1}
+                      {result !== undefined && (
+                        <span aria-hidden="true" className="absolute top-1 right-1 text-[10px] leading-none font-bold">
+                          {result ? '✓' : '×'}
+                        </span>
+                      )}
+                    </button>
+                  )
+                })}
               </nav>
             )}
           </aside>

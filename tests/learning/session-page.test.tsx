@@ -105,11 +105,17 @@ describe('练习即时反馈', () => {
   })
 })
 
-it('按题型分组题号，并保留会话中的编号', async () => {
-  renderSession(true)
+it('混合题型的答题卡按会话顺序连续编号，点击题号跳到对应题目', async () => {
+  const user = userEvent.setup()
+  renderSession(false, vi.fn())
   const sheet = await screen.findByRole('navigation', { name: '答题卡' })
-  expect(within(within(sheet).getByRole('group', { name: '单选题' })).getByRole('button')).toHaveTextContent('1')
-  expect(within(within(sheet).getByRole('group', { name: '多选题' })).getByRole('button')).toHaveTextContent('2')
+  const numbers = within(sheet).getAllByRole('button')
+  expect(numbers.map((button) => button.textContent)).toEqual(['1', '2'])
+  expect(numbers[0]).toHaveAttribute('aria-current', 'step')
+  expect(numbers[0]).toHaveAttribute('title', '主观题')
+  await user.click(within(sheet).getByRole('button', { name: '转到第 2 题，未作答' }))
+  expect(numbers[1]).toHaveAttribute('aria-current', 'step')
+  expect(screen.getByRole('radio', { name: /B\s*102 万元/ })).toBeInTheDocument()
 })
 
 it('数字键可暂选和取消单选，切题保留暂选，回车提交后锁定', async () => {

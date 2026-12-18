@@ -285,7 +285,7 @@ test('章节练习按章节、来源和题型随机组卷', async ({ page }) => 
   await expect(heading).toHaveCSS('outline-style', 'none')
 })
 
-test('手机可展开答题卡跳题，桌面按题型在左栏展示题号', async ({ page }) => {
+test('手机和桌面答题卡按练习顺序连续展示题号并支持跳题', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/#/practice?subject=taxation')
   const chapters = page.getByRole('region', { name: '按章练习' })
@@ -295,7 +295,9 @@ test('手机可展开答题卡跳题，桌面按题型在左栏展示题号', as
   const sheet = page.getByRole('navigation', { name: '答题卡' })
   await expect(toggle).toHaveAttribute('aria-expanded', 'false')
   await expect(sheet).toBeHidden()
+  const numbers = Array.from({ length: 20 }, (_, index) => String(index + 1))
   await toggle.click()
+  await expect(sheet.getByRole('button')).toHaveText(numbers)
   await sheet.getByRole('button', { name: '转到第 2 题，未作答' }).click()
   await expect(sheet).toBeHidden()
   await expect(page.getByRole('heading', { name: '练习 · 第 2 / 20 题' })).toBeFocused()
@@ -309,6 +311,7 @@ test('手机可展开答题卡跳题，桌面按题型在左栏展示题号', as
     await page.setViewportSize({ width, height: 720 })
     await expect(toggle).toBeHidden()
     await expect(sheet).toBeVisible()
+    await expect(sheet.getByRole('button')).toHaveText(numbers)
     const [sheetBox, questionBox] = await Promise.all([sheet.boundingBox(), question.boundingBox()])
     expect(sheetBox!.x + sheetBox!.width).toBeLessThan(questionBox!.x)
     expect(sheetBox!.y).toBeLessThan(questionBox!.y + questionBox!.height)
