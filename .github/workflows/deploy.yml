@@ -65,7 +65,7 @@ jobs:
       - name: Inspect chapter diagnosis provider status
         continue-on-error: true
         run: |
-          npx --yes supabase@3.4.0 logs --remote="${SUPABASE_PROJECT_REF}" --service edge-runtime --search "Chapter diagnosis provider" --since 4h --output-format text
+          npx --yes supabase@3.4.0 logs --remote="${SUPABASE_PROJECT_REF}" --service functions --service function-edge --search "Chapter diagnosis provider" --since 4h --output-format text
 
   pages:
     needs: [verify, migrate]
